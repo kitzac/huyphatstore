@@ -1,0 +1,934 @@
+/* ===== REVENUE DASHBOARD - MODERN SAAS STYLE ===== */
+
+/* COLOR VARIABLES */
+:root {
+    --color-primary: #3B82F6;
+    --color-primary-light: #60A5FA;
+    --color-background: #FFFFFF;
+    --color-surface: #F9FAFB;
+    --color-text-primary: #1F2937;
+    --color-text-secondary: #6B7280;
+    --color-border: #E5E7EB;
+    --color-grid: #F3F4F6;
+    --color-success: #10B981;
+    --color-danger: #EF4444;
+    --color-neutral: #9CA3AF;
+    
+    /* Spacing */
+    --spacing-xs: 4px;
+    --spacing-sm: 8px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 32px;
+    
+    /* Border Radius */
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    
+    /* Transitions */
+    --transition-fast: 150ms;
+    --transition-base: 200ms;
+    --transition-slow: 300ms;
+}
+
+/* DARK MODE */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-background: #1F2937;
+        --color-surface: #111827;
+        --color-text-primary: #F9FAFB;
+        --color-text-secondary: #9CA3AF;
+        --color-border: #4B5563;
+        --color-grid: #374151;
+        --color-primary: #60A5FA;
+    }
+}
+
+/* ===== DASHBOARD CONTAINER ===== */
+.dashboard-revenue-container {
+    padding: var(--spacing-xl) var(--spacing-lg);
+    background-color: var(--color-background);
+    transition: background-color var(--transition-base);
+    max-width: 1600px;
+}
+
+/* ===== HEADER SECTION ===== */
+.revenue-dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: var(--spacing-xl);
+    background: linear-gradient(135deg, #1F2937 0%, #111827 100%);
+    padding: var(--spacing-lg);
+    border-radius: var(--radius-lg);
+}
+
+.revenue-dashboard-title {
+    flex: 1;
+}
+
+.revenue-dashboard-title h2 {
+    font-size: 55.3px;
+    font-weight: 700;
+    color: #FFFFFF;
+    margin: 0 0 var(--spacing-md) 0;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+}
+
+.revenue-dashboard-subtitle {
+    font-size: 19px;
+    color: #FFFFFF;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.dashboard-top-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--spacing-lg);
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.dashboard-tabs {
+    display: inline-flex;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+}
+
+.dashboard-mode-button {
+    padding: 10px 18px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-text-primary);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.dashboard-mode-button.active,
+.dashboard-mode-button:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background-color: rgba(59, 130, 246, 0.08);
+}
+
+.dashboard-date-filter {
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.dashboard-date-filter .date-range-wrapper {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: flex-end;
+}
+
+.dashboard-date-filter .date-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dashboard-date-filter .date-input-group label {
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.dashboard-date-filter .date-input-group input[type="date"] {
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    min-width: 140px;
+    transition: border-color var(--transition-fast);
+}
+
+.dashboard-date-filter .date-input-group input[type="date"]:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.dashboard-date-filter .date-separator {
+    color: var(--color-text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+    padding-bottom: 10px;
+}
+
+.dashboard-date-filter .date-submit {
+    padding: 10px 20px;
+    border: none;
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary);
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    transition: all var(--transition-fast);
+    white-space: nowrap;
+}
+
+.dashboard-date-filter .date-submit:hover {
+    background-color: #2563eb;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+/* ===== FILTER BUTTONS ===== */
+.revenue-filter-buttons {
+    display: flex;
+    gap: var(--spacing-md);
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.filter-button {
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 2px solid var(--color-border);
+    background-color: var(--color-background);
+    color: var(--color-text-secondary);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-base);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.filter-button:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background-color: var(--color-surface);
+}
+
+.filter-button.active {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: white;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+}
+
+/* ===== KPI CARDS ===== */
+.kpi-cards-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--spacing-lg);
+    margin-bottom: var(--spacing-xl);
+}
+
+.kpi-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+    transition: all var(--transition-base);
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    cursor: pointer;
+}
+
+.kpi-card:hover,
+.kpi-card.active {
+    border-color: var(--color-primary);
+    box-shadow: 0 8px 28px rgba(59, 130, 246, 0.16);
+    transform: translateY(-1px);
+    background-color: rgba(59, 130, 246, 0.06);
+}
+
+.kpi-card-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    line-height: 1.4;
+}
+
+.kpi-card-value {
+    font-size: clamp(24px, 2.4vw, 32px);
+    font-weight: 800;
+    color: var(--color-text-primary);
+    line-height: 1.1;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
+.kpi-card-change {
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-sm);
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--color-border);
+    opacity: 0.85;
+}
+
+.kpi-card-change.increase {
+    color: var(--color-success);
+}
+
+.kpi-card-change.decrease {
+    color: var(--color-danger);
+}
+
+.kpi-card-change.neutral {
+    color: var(--color-neutral);
+}
+
+.kpi-card-change-icon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+}
+
+/* ===== CHART SECTION ===== */
+.revenue-chart-section {
+    background-color: #ffffff;
+    color: #111827;
+    border: 1px solid #e5e7eb;
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+    margin-bottom: var(--spacing-xl);
+    box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06);
+    display: flex;
+    flex-direction: column;
+}
+
+.chart-container-wrapper {
+    display: flex;
+    flex-direction: column;
+    min-height: 504px;
+    gap: var(--spacing-lg);
+}
+
+.dashboard-chart-container {
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 1rem;
+    min-height: 432px;
+    width: 100%;
+    padding: var(--spacing-lg);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* ===== AREA CHART ===== */
+.area-chart-container {
+    position: relative;
+    width: 100%;
+    height: 576px;
+    margin-top: var(--spacing-lg);
+    padding: 0 var(--spacing-lg);
+    padding-bottom: var(--spacing-lg);
+}
+
+.area-chart-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Chart SVG Styles */
+.revenue-area-chart {
+    width: 100%;
+    height: 100%;
+}
+
+.chart-area {
+    fill: url(#areaGradient);
+    opacity: 0.8;
+    transition: opacity var(--transition-fast);
+}
+
+.chart-line {
+    stroke: var(--color-primary);
+    stroke-width: 2.5px;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart-point {
+    fill: var(--color-primary);
+    stroke: var(--color-surface);
+    stroke-width: 2px;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    opacity: 0;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart-point:hover {
+    opacity: 1;
+    r: 5px;
+    filter: drop-shadow(0 2px 6px rgba(59, 130, 246, 0.35));
+}
+
+.chart-point.active {
+    opacity: 1;
+    filter: drop-shadow(0 2px 6px rgba(59, 130, 246, 0.35));
+}
+
+.chart-hover-zone {
+    fill: transparent;
+    cursor: crosshair;
+    outline: none;
+}
+
+.chart-hover-zone:focus-visible {
+    stroke: var(--color-primary);
+    stroke-width: 1px;
+    stroke-dasharray: 4;
+    vector-effect: non-scaling-stroke;
+}
+
+/* ===== CHART AXES & LABELS ===== */
+.chart-axis {
+    stroke: var(--color-border);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart-axis-label {
+    fill: var(--color-text-secondary);
+    font-weight: 400;
+}
+
+.chart-grid-line {
+    stroke: var(--color-grid);
+    stroke-width: 1px;
+    stroke-dasharray: 4;
+    vector-effect: non-scaling-stroke;
+}
+
+.chart-x-labels {
+    display: flex;
+    justify-content: space-between;
+    padding-top: var(--spacing-md);
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+
+.chart-y-axis {
+    position: absolute;
+    left: -40px;
+    top: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--color-text-secondary);
+    text-align: right;
+    padding-right: var(--spacing-md);
+}
+
+/* ===== TOOLTIP ===== */
+.chart-tooltip {
+    position: absolute;
+    background-color: var(--color-text-primary);
+    color: white;
+    padding: var(--spacing-md);
+    border-radius: var(--radius-md);
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--transition-fast), transform var(--transition-fast);
+    z-index: 100;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    transform: translateY(4px);
+}
+
+.chart-tooltip.active {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.chart-tooltip-header {
+    font-weight: 500;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.75);
+    margin-bottom: 4px;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.chart-tooltip-label {
+    font-weight: 500;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.chart-tooltip-value {
+    font-weight: 700;
+    font-size: 16px;
+    margin: 4px 0;
+    letter-spacing: -0.3px;
+}
+
+.chart-tooltip-change {
+    font-weight: 400;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.7);
+    margin-top: 4px;
+}
+
+/* ===== EMPTY STATE ===== */
+.chart-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 300px;
+    color: var(--color-text-secondary);
+    gap: var(--spacing-md);
+}
+
+.chart-empty-icon {
+    font-size: 48px;
+    opacity: 0.5;
+}
+
+.chart-empty-text {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.chart-empty-subtext {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    opacity: 0.8;
+}
+
+/* ===== LOADING STATE ===== */
+.chart-skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--color-grid) 25%,
+        var(--color-surface) 50%,
+        var(--color-grid) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-loading 1.5s infinite;
+}
+
+@keyframes skeleton-loading {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.dashboard-chart-shell {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 360px;
+    width: 100%;
+}
+
+.dashboard-donut-svg {
+    width: 100%;
+    max-width: 920px;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+}
+
+.donut-center-value {
+    font-size: 34px;
+    font-weight: 700;
+    fill: #1F2937 !important;
+    color: #1F2937 !important;
+    stroke: #1F2937 !important;
+}
+
+.donut-center-label,
+.donut-center-note {
+    font-size: 17px;
+    fill: #1F2937 !important;
+    color: #1F2937 !important;
+    stroke: #1F2937 !important;
+}
+
+.dashboard-donut-svg,
+.dashboard-donut-svg path {
+    outline: none !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+    -webkit-user-drag: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+    touch-action: none !important;
+}
+
+.dashboard-donut-svg path:hover,
+.dashboard-donut-svg path:focus {
+    outline: none !important;
+    stroke: none !important;
+}
+
+.dashboard-donut-svg {
+    shape-rendering: geometricPrecision;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Remove any potential drag-image overlay or selection artifact */
+.dashboard-chart-shell * {
+    -webkit-user-drag: none !important;
+    -webkit-tap-highlight-color: transparent !important;
+    touch-action: none !important;
+}
+
+/* Ensure no focus/active outline appears on paths */
+.dashboard-donut-svg path:focus,
+.dashboard-donut-svg path:active {
+    outline: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+}
+
+.dashboard-chart-legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--spacing-md);
+    margin-top: var(--spacing-lg);
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.legend-color {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.legend-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--color-text-primary);
+    font-size: 13px;
+}
+
+.legend-text strong {
+    font-size: 14px;
+}
+
+/* ===== DAILY REVENUE SELECTOR ===== */
+.daily-revenue-selector {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    width: 100%;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+}
+
+.daily-revenue-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    margin-bottom: var(--spacing-md);
+}
+
+.daily-revenue-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+}
+
+.daily-revenue-btn {
+    padding: 8px 14px;
+    border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-base);
+}
+
+.daily-revenue-btn:hover {
+    border-color: var(--color-primary);
+    background-color: rgba(59, 130, 246, 0.05);
+}
+
+.daily-revenue-btn.active {
+    background-color: var(--color-primary);
+    color: #FFFFFF;
+    border-color: var(--color-primary);
+    font-weight: 600;
+}
+
+/* ===== REVENUE DATE PICKER ===== */
+.revenue-date-picker {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+    margin-bottom: var(--spacing-lg);
+    display: none;
+}
+
+.revenue-date-picker.show {
+    display: block;
+}
+
+.revenue-date-picker-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+}
+
+.revenue-date-picker-content label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.revenue-date-picker-controls {
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: flex-end;
+}
+
+.date-input {
+    flex: 1;
+    max-width: 200px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 14px;
+    font-family: inherit;
+    transition: all var(--transition-base);
+}
+
+.date-input:hover {
+    border-color: var(--color-primary);
+}
+
+.date-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.revenue-search-btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-base);
+}
+
+.revenue-search-btn:hover {
+    background-color: var(--color-primary-light);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.revenue-search-btn:active {
+    transform: translateY(0);
+}
+
+.status-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.status-success {
+    background-color: rgba(34, 197, 94, 0.12);
+    color: #166534;
+}
+
+.status-warning {
+    background-color: rgba(245, 158, 11, 0.12);
+    color: #92400e;
+}
+
+.status-danger {
+    background-color: rgba(239, 68, 68, 0.12);
+    color: #991b1b;
+}
+
+.chart-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--spacing-lg);
+    flex-wrap: wrap;
+    margin-bottom: var(--spacing-lg);
+}
+
+/* ===== RESPONSIVE DESIGN ===== */
+
+/* Tablet (768px - 1024px) */
+@media (max-width: 1024px) {
+    .dashboard-revenue-container {
+        padding: var(--spacing-md);
+    }
+
+    .area-chart-container {
+        height: 350px;
+    }
+
+    .kpi-cards-row {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .revenue-dashboard-header {
+        flex-direction: column;
+        gap: var(--spacing-md);
+    }
+
+    .revenue-filter-buttons {
+        width: 100%;
+    }
+}
+
+/* Mobile (<768px) */
+@media (max-width: 768px) {
+    .dashboard-revenue-container {
+        padding: var(--spacing-md);
+    }
+
+    .revenue-dashboard-title h2 {
+        font-size: 22px;
+    }
+
+    .revenue-dashboard-subtitle {
+        font-size: 12px;
+    }
+
+    .kpi-cards-row {
+        grid-template-columns: 1fr;
+        gap: var(--spacing-sm);
+    }
+
+    .kpi-card {
+        padding: var(--spacing-md);
+    }
+
+    .kpi-card-value {
+        font-size: 24px;
+    }
+
+    .revenue-chart-section {
+        padding: var(--spacing-md);
+    }
+
+    .area-chart-container {
+        height: 300px;
+        margin-top: var(--spacing-sm);
+    }
+
+    .revenue-filter-buttons {
+        gap: var(--spacing-sm);
+    }
+
+    .filter-button {
+        padding: var(--spacing-xs) var(--spacing-sm);
+        font-size: 11px;
+    }
+
+    .chart-y-axis {
+        left: -35px;
+        font-size: 10px;
+    }
+
+    .chart-x-labels {
+        font-size: 10px;
+        padding-top: var(--spacing-sm);
+    }
+}
+
+/* ===== ACCESSIBILITY ===== */
+.filter-button:focus,
+.kpi-card:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+/* High contrast mode */
+@media (prefers-contrast: more) {
+    .kpi-card {
+        border-width: 2px;
+    }
+
+    .filter-button {
+        border-width: 2px;
+    }
+
+    .chart-line {
+        stroke-width: 3px;
+    }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* ===== PRINT STYLES ===== */
+@media print {
+    .revenue-filter-buttons {
+        display: none;
+    }
+
+    .kpi-card {
+        break-inside: avoid;
+    }
+
+    .revenue-chart-section {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}

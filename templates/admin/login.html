@@ -1,0 +1,65 @@
+{% load i18n static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>&#272;&#259;ng nh&#7853;p | HUY PHAT STORE Admin</title>
+    <link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}">
+</head>
+<body class="login-page">
+    <main class="login-shell">
+        <section class="login-panel" aria-label="Th&#244;ng tin qu&#7843;n tr&#7883;">
+            <div class="login-brand">
+                <span class="brand-mark">HP</span>
+                <div>
+                    <strong>HUY PHAT STORE</strong>
+                    <small>B&#7843;ng &#273;i&#7873;u khi&#7875;n qu&#7843;n tr&#7883;</small>
+                </div>
+            </div>
+            <h1>Qu&#7843;n l&#253; c&#7917;a h&#224;ng d&#7877; d&#224;ng h&#417;n m&#7895;i ng&#224;y.</h1>
+            <p>Theo d&#245;i s&#7843;n ph&#7849;m, ng&#432;&#7901;i d&#249;ng v&#224; h&#236;nh &#7843;nh b&#225;n h&#224;ng trong m&#7897;t khu v&#7921;c l&#224;m vi&#7879;c g&#7885;n g&#224;ng, b&#7843;o m&#7853;t v&#224; th&#226;n thi&#7879;n.</p>
+            <ul class="login-highlights">
+                <li>Tra c&#7913;u d&#7919; li&#7879;u nhanh</li>
+                <li>Bi&#7875;u m&#7851;u r&#245; r&#224;ng, d&#7877; nh&#7853;p li&#7879;u</li>
+                <li>Tr&#7843;i nghi&#7879;m &#7893;n &#273;&#7883;nh tr&#234;n m&#225;y t&#237;nh v&#224; di &#273;&#7897;ng</li>
+            </ul>
+        </section>
+
+        <section class="login-card" aria-label="&#272;&#259;ng nh&#7853;p">
+            <h2>&#272;&#259;ng nh&#7853;p</h2>
+            <p class="login-note">S&#7917; d&#7909;ng t&#224;i kho&#7843;n qu&#7843;n tr&#7883; &#273;&#7875; ti&#7871;p t&#7909;c.</p>
+
+            {% if form.errors and not form.non_field_errors %}
+                <p class="errornote">
+                    {% if form.errors.items|length == 1 %}
+                        Vui l&#242;ng ki&#7875;m tra tr&#432;&#7901;ng th&#244;ng tin b&#234;n d&#432;&#7899;i.
+                    {% else %}
+                        Vui l&#242;ng ki&#7875;m tra c&#225;c tr&#432;&#7901;ng th&#244;ng tin b&#234;n d&#432;&#7899;i.
+                    {% endif %}
+                </p>
+            {% endif %}
+
+            {% if form.non_field_errors %}
+                {% for error in form.non_field_errors %}
+                <p class="errornote">{{ error }}</p>
+                {% endfor %}
+            {% endif %}
+
+            <form method="post" id="login-form">
+                {% csrf_token %}
+                <div class="form-row">
+                    <label for="id_username">T&#234;n &#273;&#259;ng nh&#7853;p</label>
+                    <input type="text" name="username" id="id_username" autocomplete="username" required autofocus>
+                </div>
+                <div class="form-row">
+                    <label for="id_password">M&#7853;t kh&#7849;u</label>
+                    <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+                </div>
+                <input type="hidden" name="next" value="{{ next }}">
+                <button type="submit" class="button login-submit">&#272;&#259;ng nh&#7853;p</button>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

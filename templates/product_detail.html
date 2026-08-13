@@ -1,0 +1,661 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}{{ product.name }} - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<style>
+    header img { display: block; margin: 0 auto; }
+    nav, .menu-bar { margin: 0; padding: 0; }
+    nav ul, .menu-bar ul { margin: 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 20px; }
+    .col-md-5 { flex: 0 0 calc(41.666% - 10px); max-width: calc(41.666% - 10px); }
+    .col-md-7 { flex: 0 0 calc(58.333% - 10px); max-width: calc(58.333% - 10px); }
+    @media (max-width: 768px) {
+      .col-md-5, .col-md-7 { flex: 0 0 100%; max-width: 100%; }
+    }
+    .text-center { text-align: center; }
+    .img-fluid { max-width: 100%; height: auto; }
+    .mt-3 { margin-top: 1rem; }
+    .table { width: 100%; border-collapse: collapse; }
+    .product-container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      margin-top: 20px;
+    }
+    .product-title {
+      font-size: 22px;
+      font-weight: bold;
+      margin-bottom: 15px;
+    }
+    .price {
+      color: red;
+      font-size: 24px;
+      font-weight: bold;
+    }
+    .old-price {
+      text-decoration: line-through;
+      color: #888;
+    }
+    .buy-btn {
+      background: #ff6600;
+      color: #fff;
+      font-weight: bold;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .buy-btn:hover { background: #e65c00; }
+    .action-row{
+      display: flex;
+      gap: 12px;
+      margin-top: 1rem;
+    }
+    .action-row .buy-btn,
+    .action-row .cart-btn{
+      margin-top: 0;
+      width: auto;
+      flex: 1 1 0;
+    }
+    .cart-btn {
+      color: #0d6efd;
+      border: 2px solid #0d6efd;
+      background: transparent;
+      font-weight: bold;
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .cart-btn:hover { background: rgba(13, 110, 253, 0.08); }
+    .commitments {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #f5f5f5;
+    }
+    .commitments h6 {
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .commitment-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 20px;
+    }
+    .commitment-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
+      border-left: 3px solid #2f80ed;
+      padding-left: 8px;
+      transition: 0.2s;
+    }
+    .commitment-item:hover {
+      background: #eef4ff;
+      border-radius: 6px;
+    }
+    .commitment-item i {
+      color: #2f80ed;
+      font-size: 20px;
+      min-width: 20px;
+    }
+    .commitment-item p {
+      margin: 0;
+      line-height: 1.4;
+    }
+    .specs {
+      margin-top: 20px;
+    }
+    .specs h5 {
+      background: #e6f0ff;
+      padding: 10px;
+      border-radius: 6px;
+    }
+    table td {
+      padding: 10px;
+    }
+    table tr:nth-child(even) {
+      background: #f9f9f9;
+    }
+    .thumbnail img {
+      width: 60px;
+      height: 60px;
+      margin: 5px;
+      cursor: pointer;
+      border-radius: 5px;
+      border: 2px solid transparent;
+      box-sizing: border-box;
+      object-fit: cover;
+    }
+    .thumbnail img:hover {
+      border-color: #007bff;
+    }
+    .image-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    #mainImage {
+      width: 100%;
+      height: 320px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 10px;
+    }
+    .image-frame {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .nav-btn {
+      width: 40px;
+      height: 40px;
+      min-width: 40px;
+      min-height: 40px;
+      aspect-ratio: 1 / 1;
+      padding: 0;
+      border: 1px solid #ddd;
+      box-sizing: border-box;
+      background: #fff;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 18px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .nav-btn:hover {
+      background: #f6f6f6;
+      border-color: #cfcfcf;
+    }
+    .quantity-section {
+      margin-top: 20px;
+      padding: 15px;
+      background: #f9f9f9;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+    .quantity-label {
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    .quantity-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .qty-btn {
+      width: 35px;
+      height: 35px;
+      border: 1px solid #ddd;
+      background: #fff;
+      border-radius: 5px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    .qty-btn:hover {
+      background: #f0f0f0;
+    }
+    #quantity {
+      width: 50px;
+      height: 35px;
+      text-align: center;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      font-size: 14px;
+    }
+    .notification {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #28a745;
+      color: white;
+      padding: 15px 20px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 9999;
+      animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+    .notification.error {
+      background: #dc3545;
+    }
+  </style>
+
+<div id="notification"></div>
+
+  <div class="product-container">
+    <div class="row">
+
+      <!-- LEFT: IMAGE -->
+      <div class="col-md-5 text-center">
+        <div class="image-stage">
+          <button type="button" class="nav-btn" onclick="prevImage()">&lt;</button>
+          <div class="image-frame">
+            {% if images %}
+              <img id="mainImage" src="{{ images.0.image.url }}" class="img-fluid" alt="{{ product.name }}">
+            {% elif product.image %}
+              <img id="mainImage" src="{{ product.image.url }}" class="img-fluid" alt="{{ product.name }}">
+            {% else %}
+              <img id="mainImage" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Crect fill='%23f0f0f0' width='320' height='320'/%3E%3Ctext x='50%' y='50%' text-anchor='middle' dy='.3em' fill='%23999' font-size='18'%3EChưa có ảnh%3C/text%3E%3C/svg%3E" alt="Chưa có ảnh">
+            {% endif %}
+          </div>
+          <button type="button" class="nav-btn" onclick="nextImage()">&gt;</button>
+        </div>
+        <div class="thumbnail">
+          {% if images %}
+            {% for img in images %}
+              <img src="{{ img.image.url }}" onclick="changeImg(this)" alt="{{ product.name }}">
+            {% endfor %}
+          {% elif product.image %}
+            <img src="{{ product.image.url }}" onclick="changeImg(this)" alt="{{ product.name }}">
+          {% endif %}
+        </div>
+        <div class="action-row">
+          <button class="buy-btn mt-3" onclick="buyNow({{ product.id }})">MUA NGAY</button>
+          <button class="cart-btn mt-3" onclick="addToCart({{ product.id }})">THÊM VÀO GIỎ</button>
+        </div>
+
+        <div class="commitments">
+          <h6>Cam kết của Huy Phát Store:</h6>
+          <div class="commitment-grid">
+            <div class="commitment-item">
+              <i class="bi bi-patch-check"></i>
+              <p>Sản phẩm chính hãng 100%, đầy đủ hóa đơn chứng từ</p>
+            </div>
+            <div class="commitment-item">
+              <i class="bi bi-shield-check"></i>
+              <p>Bảo hành rõ ràng, hỗ trợ nhanh chóng tại trung tâm hoặc tại cửa hàng</p>
+            </div>
+            <div class="commitment-item">
+              <i class="bi bi-arrow-repeat"></i>
+              <p>Đổi trả dễ dàng trong vòng 7–30 ngày nếu lỗi từ nhà sản xuất</p>
+            </div>
+            <div class="commitment-item">
+              <i class="bi bi-truck"></i>
+              <p>Giao hàng toàn quốc, kiểm tra hàng trước khi thanh toán</p>
+            </div>
+            <div class="commitment-item">
+              <i class="bi bi-cash-stack"></i>
+              <p>Giá bán cạnh tranh, minh bạch, không phát sinh chi phí ẩn</p>
+            </div>
+            <div class="commitment-item">
+              <i class="bi bi-headset"></i>
+              <p>Đội ngũ tư vấn chuyên nghiệp, hỗ trợ khách hàng 24/7</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Product Info Table -->
+        <div class="specs">
+          <h5>Thông tin chi tiết</h5>
+          <table class="table">
+            <tr>
+              <td style="font-weight: bold; width: 30%;">Loại sản phẩm</td>
+              <td>
+                {% if product.category == 'smartphone' %}
+                  Điện Thoại
+                {% elif product.category == 'laptop' %}
+                  Laptop
+                {% elif product.category == 'tablet' %}
+                  Tablet
+                {% elif product.category == 'accessory' %}
+                  Phụ Kiện
+                {% else %}
+                  Sản Phẩm Khác
+                {% endif %}
+              </td>
+            </tr>
+            <tr>
+              <td style="font-weight: bold;">Giá bán</td>
+              <td>{{ product.price|money }}</td>
+            </tr>
+            {% if product.original_price %}
+            <tr>
+              <td style="font-weight: bold;">Giá gốc</td>
+              <td>{{ product.original_price|money }}</td>
+            </tr>
+            {% endif %}
+            {% if product.discount_percent > 0 %}
+            <tr>
+              <td style="font-weight: bold;">Giảm giá</td>
+              <td>{{ product.discount_percent }}%</td>
+            </tr>
+            {% endif %}
+            <tr>
+              <td style="font-weight: bold;">Ngày thêm</td>
+              <td>{{ product.created_at|date:"d/m/Y" }}</td>
+            </tr>
+          </table>
+        </div>
+      </div>
+
+      <!-- RIGHT: INFO -->
+      <div class="col-md-7">
+        <div class="product-title">
+          {{ product.name }}
+        </div>
+
+        <div class="price">{{ product.price|money }}</div>
+        {% if product.original_price %}
+          <div class="old-price">{{ product.original_price|money }}</div>
+        {% endif %}
+
+        <!-- Quantity Selection -->
+        <div class="quantity-section">
+          <div class="quantity-label">Số lượng:</div>
+          <div class="quantity-control">
+            <button type="button" class="qty-btn" onclick="decreaseQuantity()">−</button>
+            <input type="number" id="quantity" value="1" min="1" />
+            <button type="button" class="qty-btn" onclick="increaseQuantity()">+</button>
+          </div>
+        </div>
+
+        <!-- Description -->
+        {% if specs %}
+        <div class="specs" style="margin-top: 20px;">
+          <h5 style="background: #e8f4f8; padding: 12px 15px; margin: -10px -0px 0 -0px; border-radius: 6px 6px 0 0; border-left: 4px solid #0d6efd;">Thông số kỹ thuật</h5>
+          <div style="background: #f8fafb; border-radius: 0 0 6px 6px; border: 1px solid #e0e0e0; border-top: none; overflow: hidden;">
+            {% for key, value in specs %}
+              <div style="display: flex; border-bottom: 1px solid #e0e0e0;">
+                <div style="flex: 0 0 40%; padding: 12px 15px; background: {% cycle '#fff' '#f9f9f9' %}; font-weight: 500; color: #333;">{{ key }}</div>
+                <div style="flex: 0 0 60%; padding: 12px 15px; background: {% cycle '#fff' '#f9f9f9' %}; border-left: 1px solid #e0e0e0; color: #555;">{{ value }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="specs" style="margin-top: 20px;">
+          <h5 style="background: #fff3cd; padding: 12px 15px; margin: -10px -0px 0 -0px; border-radius: 6px 6px 0 0; border-left: 4px solid #ffc107;">Đánh giá sản phẩm</h5>
+          <div style="background: #fff; border-radius: 0 0 6px 6px; border: 1px solid #e0e0e0; border-top: none; padding: 15px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 18px; font-weight: 700;">{{ average_rating }} / 5</div>
+                <div style="color: #ffb400; font-size: 18px;">
+                  {% for i in "12345" %}
+                    <span style="margin-right: 2px;">{% if forloop.counter <= average_rating|floatformat:0 %}★{% else %}☆{% endif %}</span>
+                  {% endfor %}
+                </div>
+                <div style="font-size: 14px; color: #555;">({{ total_reviews }} nhận xét)</div>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <a href="{% url 'product_detail' product.id %}" class="cart-btn" style="padding: 8px 11px; font-size: 13px;{% if not selected_rating_filter %} background: #ffc107; color: #000; border-color: #ffc107;{% endif %}">Tất cả ({{ total_reviews }})</a>
+                {% for item in review_counts %}
+                  <a href="{% url 'product_detail' product.id %}?rating_filter={{ item.star }}" class="cart-btn" style="padding: 8px 11px; font-size: 13px;{% if selected_rating_filter == item.star %} background: #ffc107; color: #000; border-color: #ffc107;{% endif %}">{{ item.star }} sao ({{ item.count }})</a>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div style="margin-top: 20px; gap: 20px; display: grid; grid-template-columns: 1.4fr 1fr;">
+              <div>
+                {% if reviews %}
+                  {% for review in reviews %}
+                    <div style="border-bottom: 1px solid #f1f1f1; padding: 12px 0;">
+                      <div style="display:flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <strong>{% if review.user %}{{ review.user.name }}{% else %}Khách{% endif %}</strong>
+                        <span style="font-size: 14px; color: #666;">{{ review.created_at|date:"d/m/Y H:i" }}</span>
+                      </div>
+                      <div style="margin: 6px 0; color: #ffb400; font-size: 14px;">
+                        {% for i in "12345" %}
+                          <span>{% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}</span>
+                        {% endfor %}
+                      </div>
+                      <p style="margin: 0; color: #333; white-space: pre-line;">{{ review.comment }}</p>
+                    </div>
+                  {% endfor %}
+                {% else %}
+                  <div style="color: #555;">Chưa có đánh giá nào. Hãy là người đầu tiên nhận xét sản phẩm này.</div>
+                {% endif %}
+              </div>
+
+              <div style="background: #f8f9fa; border-radius: 10px; padding: 18px;">
+                <h6 style="margin-top: 0;">Gửi đánh giá của bạn</h6>
+                {% if user_name %}
+                  {% if has_purchased_product %}
+                    <form method="post">
+                      {% csrf_token %}
+                      <label for="rating" style="display:block; font-weight: 600; margin-bottom: 8px;">Chọn số sao</label>
+                      <select id="rating" name="rating" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; margin-bottom: 12px;">
+                        <option value="5">5 sao</option>
+                        <option value="4">4 sao</option>
+                        <option value="3">3 sao</option>
+                        <option value="2">2 sao</option>
+                        <option value="1">1 sao</option>
+                      </select>
+                      <label for="comment" style="display:block; font-weight: 600; margin-bottom: 8px;">Bình luận</label>
+                      <textarea id="comment" name="comment" rows="5" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; resize: vertical;" placeholder="Viết cảm nhận của bạn..."></textarea>
+                      <button type="submit" class="buy-btn" style="width: 100%; margin-top: 12px;">Gửi đánh giá</button>
+                    </form>
+                  {% else %}
+                    <div style="padding: 18px; background: #fff3cd; border-radius: 8px; color: #856404;">
+                      Bạn chỉ có thể gửi đánh giá sau khi đã mua sản phẩm này.
+                    </div>
+                  {% endif %}
+                {% else %}
+                  <div style="padding: 14px; background: #fff3cd; border-radius: 8px; color: #856404;">
+                    Vui lòng <a href="{% url 'login' %}" style="font-weight: 700; color: #856404;">đăng nhập</a> để gửi đánh giá.
+                  </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RELATED PRODUCTS SECTION -->
+    {% if related_products %}
+    <div style="margin-top: 40px; border-top: 2px solid #e0e0e0; padding-top: 30px;">
+      <h3 style="font-size: 20px; font-weight: bold; margin-bottom: 20px; color: #333;">
+        Sản phẩm liên quan
+      </h3>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px;">
+        {% for rel_product in related_products %}
+        <a href="{% url 'product_detail' rel_product.id %}" style="text-decoration: none; color: inherit;">
+          <div style="
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+          " onmouseover="this.style.transform='translateY(-5px)'; this.style.boxShadow='0 8px 16px rgba(0,0,0,0.15)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='none';">
+            <!-- Image -->
+            <div style="position: relative; overflow: hidden; background: #f5f5f5; height: 160px;">
+              {% if rel_product.discount_percent > 0 %}
+              <div style="
+                position: absolute;
+                top: 8px;
+                right: 8px;
+                background: #ff3333;
+                color: white;
+                padding: 4px 8px;
+                border-radius: 4px;
+                font-weight: bold;
+                font-size: 12px;
+                z-index: 10;
+              ">-{{ rel_product.discount_percent }}%</div>
+              {% endif %}
+              {% if rel_product.image %}
+                <img src="{{ rel_product.image.url }}" alt="{{ rel_product.name }}" style="width: 100%; height: 100%; object-fit: cover;">
+              {% else %}
+                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background-color: #f0f0f0; color: #999;">
+                  <span style="font-size: 12px;">Chưa có ảnh</span>
+                </div>
+              {% endif %}
+            </div>
+            <!-- Info -->
+            <div style="padding: 10px; flex: 1; display: flex; flex-direction: column;">
+              <h4 style="
+                margin: 0 0 8px 0;
+                font-size: 14px;
+                font-weight: 600;
+                color: #333;
+                line-height: 1.3;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+              ">{{ rel_product.name }}</h4>
+              <div style="margin-top: auto; padding-top: 8px; border-top: 1px solid #f0f0f0;">
+                <div style="color: #ff3333; font-weight: bold; font-size: 14px; margin-bottom: 4px;">
+                  {{ rel_product.price|money }}
+                </div>
+                {% if rel_product.original_price %}
+                <div style="color: #999; font-size: 12px; text-decoration: line-through;">
+                  {{ rel_product.original_price|money }}
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+
+<script>
+  let galleryImages = [];
+  let currentIndex = 0;
+  const mainImage = () => document.getElementById('mainImage');
+
+  function showImageByIndex(idx) {
+    if (!galleryImages.length) return;
+    currentIndex = (idx + galleryImages.length) % galleryImages.length;
+    mainImage().src = galleryImages[currentIndex];
+  }
+
+  function changeImg(el) {
+    const idx = galleryImages.indexOf(el.src);
+    if (idx !== -1) return showImageByIndex(idx);
+    mainImage().src = el.src;
+  }
+
+  function prevImage() {
+    showImageByIndex(currentIndex - 1);
+  }
+
+  function nextImage() {
+    showImageByIndex(currentIndex + 1);
+  }
+
+  function showNotification(message, type = 'success') {
+    const notifEl = document.getElementById('notification');
+    notifEl.textContent = message;
+    notifEl.className = 'notification ' + (type === 'error' ? 'error' : '');
+    notifEl.style.display = 'block';
+    
+    setTimeout(() => {
+      notifEl.style.display = 'none';
+    }, 3000);
+  }
+
+  function addToCart(productId) {
+    const quantity = parseInt(document.getElementById('quantity').value);
+    
+    fetch('/add-to-cart/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      },
+      body: JSON.stringify({
+        product_id: productId,
+        quantity: quantity
+      })
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        showNotification(data.message, 'success');
+        updateCartCount(data.cart_count);
+      } else {
+        showNotification(data.message || 'Có lỗi xảy ra!', 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      showNotification('Có lỗi khi thêm sản phẩm vào giỏ hàng!', 'error');
+    });
+  }
+
+  function buyNow(productId) {
+    const quantity = parseInt(document.getElementById('quantity').value);
+    const safeQuantity = quantity > 0 ? quantity : 1;
+    window.location.href = '/buy-now/' + productId + '/?quantity=' + safeQuantity;
+  }
+
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+
+  function updateCartCount(count) {
+    // Update cart count in header if exists
+    const cartCountEl = document.getElementById('cart-count');
+    if (cartCountEl) {
+      cartCountEl.textContent = count;
+    }
+  }
+
+  function increaseQuantity() {
+    const quantityInput = document.getElementById('quantity');
+    quantityInput.value = parseInt(quantityInput.value) + 1;
+  }
+
+  function decreaseQuantity() {
+    const quantityInput = document.getElementById('quantity');
+    if (parseInt(quantityInput.value) > 1) {
+      quantityInput.value = parseInt(quantityInput.value) - 1;
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    galleryImages = Array.from(document.querySelectorAll('.thumbnail img')).map(img => img.src);
+    const mainSrc = mainImage().src;
+    const idx = galleryImages.indexOf(mainSrc);
+    currentIndex = idx >= 0 ? idx : 0;
+  });
+</script>
+{% endblock %}

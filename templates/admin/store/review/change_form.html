@@ -1,0 +1,17 @@
+{% extends "admin/change_form.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+    /* Hide the history link on the review change page */
+    .object-tools a.historylink,
+    .historylink {
+        display: none !important;
+    }
+
+    /* Hide the close button completely */
+    .submit-row a.closelink {
+        display: none !important;
+    }
+</style>
+{% endblock %}

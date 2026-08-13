@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}Kết quả tìm kiếm - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/product_list.css' %}">
+
+<div class="product-container">
+    <div class="container">
+        <!-- Header -->
+        <div class="product-header">
+            <h1>Kết quả tìm kiếm</h1>
+            <p class="subtitle">Tìm kiếm cho: <strong>"{{ query }}"</strong></p>
+            <p class="subtitle">Tìm thấy {{ result_count }} sản phẩm</p>
+        </div>
+
+        <!-- Products Grid -->
+        <div class="products-grid">
+            {% if products %}
+                {% for product in products %}
+                <a href="{% url 'product_detail' product.id %}" style="text-decoration: none; color: inherit;">
+                    <div class="product-card" style="cursor: pointer; transition: transform 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" onmouseover="this.style.transform='translateY(-5px)'; this.style.boxShadow='0 8px 16px rgba(0,0,0,0.15)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 8px rgba(0,0,0,0.1)';">
+                        <!-- Discount Badge -->
+                        {% if product.discount_percent > 0 %}
+                        <div class="discount-badge">-{{ product.discount_percent }}%</div>
+                        {% endif %}
+
+                        <!-- Product Image -->
+                        <div class="product-image">
+                            {% if product.image %}
+                                <img src="{{ product.image.url }}" alt="{{ product.name }}" style="width: 100%; height: 100%; object-fit: cover;">
+                            {% else %}
+                                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background-color: #f0f0f0; color: #999;">
+                                    <span>Chưa có ảnh</span>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Product Info -->
+                        <div class="product-info">
+                            <h3 class="product-name">{{ product.name }}</h3>
+                            
+                            <div class="product-price">
+                                <span class="price-current">{{ product.price|money }}</span>
+                                {% if product.original_price %}
+                                <span class="price-original">{{ product.original_price|money }}</span>
+                                {% endif %}
+                            </div>
+
+                            <div class="product-actions">
+                                <button class="btn-add-cart" onclick="event.preventDefault(); addToCart({{ product.id }})">
+                                    <i class="fas fa-shopping-cart"></i> Thêm vào giỏ
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+            {% else %}
+                <div class="no-products">
+                    <p style="text-align: center; padding: 40px; font-size: 16px; color: #666;">
+                        {% if query %}
+                            Không tìm thấy sản phẩm nào với từ khóa "<strong>{{ query }}</strong>"
+                        {% else %}
+                            Vui lòng nhập từ khóa để tìm kiếm sản phẩm
+                        {% endif %}
+                    </p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div id="notification"></div>
+
+<script>
+    function showNotification(message, type = 'success') {
+        const notifEl = document.getElementById('notification');
+        notifEl.textContent = message;
+        notifEl.className = 'notification ' + (type === 'error' ? 'error' : '');
+        notifEl.style.display = 'block';
+        
+        setTimeout(() => {
+            notifEl.style.display = 'none';
+        }, 3000);
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function updateCartCount(count) {
+        // Update cart count in header if exists
+        const cartCountEl = document.getElementById('cart-count');
+        if (cartCountEl) {
+            cartCountEl.textContent = count;
+        }
+    }
+
+    function addToCart(productId) {
+        fetch('/add-to-cart/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: 1
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification(data.message, 'success');
+                updateCartCount(data.cart_count);
+            } else {
+                showNotification(data.message || 'Có lỗi xảy ra!', 'error');
+                if (data.redirect_url) {
+                    window.location.href = data.redirect_url;
+                }
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Có lỗi khi thêm sản phẩm vào giỏ hàng!', 'error');
+        });
+    }
+</script>
+
+<style>
+    .notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: #28a745;
+        color: white;
+        padding: 15px 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 9999;
+        animation: slideIn 0.3s ease-out;
+        display: none;
+    }
+    @keyframes slideIn {
+        from {
+            transform: translateX(400px);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    .notification.error {
+        background: #dc3545;
+    }
+</style>
+
+{% endblock %}

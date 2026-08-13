@@ -1,0 +1,927 @@
+﻿from datetime import datetime, timedelta
+import json
+
+from django import forms
+from django.contrib import admin
+from django.contrib.admin import AdminSite
+from django.db.models import Avg, Count, Sum
+from django.shortcuts import redirect
+from django.utils import timezone
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
+
+from .models import CATEGORY_CHOICES, Brand, ContactMessage, Product, ProductImage, Review, User, Order, OrderItem
+
+
+class HuyPhatAdminSite(AdminSite):
+    site_header = "HUY PHAT STORE - B\u1ea3ng \u0111i\u1ec1u khi\u1ec3n qu\u1ea3n tr\u1ecb"
+    site_title = "HUY PHAT STORE Admin"
+    index_title = "T\u1ed5ng quan qu\u1ea3n tr\u1ecb"
+
+    def each_context(self, request):
+        context = super().each_context(request)
+        context["site_header"] = self.site_header
+        context["site_title"] = self.site_title
+        return context
+
+    def app_index(self, request, app_label=None, extra_context=None):
+        return redirect("admin:index")
+
+    def index(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        today = timezone.localdate()
+        total_products = Product.objects.count()
+        total_users = User.objects.count()
+        selected_date_str = request.GET.get("stats_date", today.isoformat())
+        selected_mode = request.GET.get("mode", "revenue")
+
+        try:
+            selected_date = datetime.strptime(selected_date_str, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            selected_date = today
+            selected_date_str = today.isoformat()
+
+        # Date range filtering
+        from_date_str = request.GET.get("from_date", today.isoformat())
+        to_date_str = request.GET.get("to_date", today.isoformat())
+        
+        try:
+            from_date = datetime.strptime(from_date_str, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            from_date = today
+            from_date_str = today.isoformat()
+        
+        try:
+            to_date = datetime.strptime(to_date_str, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            to_date = today
+            to_date_str = today.isoformat()
+
+        # Ensure from_date <= to_date
+        if from_date > to_date:
+            from_date, to_date = to_date, from_date
+            from_date_str = from_date.isoformat()
+            to_date_str = to_date.isoformat()
+
+        # Calculate range statistics
+        completed_orders_range = Order.objects.filter(
+            status="completed", 
+            created_at__date__gte=from_date,
+            created_at__date__lte=to_date
+        )
+        range_revenue = completed_orders_range.aggregate(total=Sum("total_amount"))["total"] or 0
+        range_orders = completed_orders_range.count()
+        range_phones_sold = (
+            OrderItem.objects.filter(
+                order__status="completed",
+                order__created_at__date__gte=from_date,
+                order__created_at__date__lte=to_date,
+                product__category="smartphone",
+            )
+            .aggregate(total=Sum("quantity"))["total"]
+            or 0
+        )
+
+        completed_orders_today = Order.objects.filter(status="completed", created_at__date=selected_date)
+        today_revenue = completed_orders_today.aggregate(total=Sum("total_amount"))["total"] or 0
+        today_orders = completed_orders_today.count()
+        today_phones_sold = (
+            OrderItem.objects.filter(
+                order__status="completed",
+                order__created_at__date=selected_date,
+                product__category="smartphone",
+            )
+            .aggregate(total=Sum("quantity"))["total"]
+            or 0
+        )
+
+        target_revenue = 50000000
+        # Tính revenue_percent dựa trên ngày hiện tại
+        today_revenue_percent = int(min(100, (today_revenue / target_revenue * 100) if target_revenue else 0))
+        today_revenue_status = "success" if today_revenue_percent >= 80 else "warning" if today_revenue_percent >= 50 else "danger"
+        
+        revenue_percent = int(min(100, (range_revenue / target_revenue * 100) if target_revenue else 0))
+        revenue_status = "success" if revenue_percent >= 80 else "warning" if revenue_percent >= 50 else "danger"
+
+        yesterday = selected_date - timedelta(days=1)
+        yesterday_revenue = (
+            Order.objects.filter(status="completed", created_at__date=yesterday)
+            .aggregate(total=Sum("total_amount"))["total"]
+            or 0
+        )
+
+        if yesterday_revenue > 0:
+            revenue_change_percent = ((today_revenue - yesterday_revenue) / yesterday_revenue) * 100
+        else:
+            revenue_change_percent = 100 if today_revenue > 0 else 0
+
+        # Tính doanh thu từng ngày trong khoảng
+        daily_revenue_data = {}
+        current_date = from_date
+        while current_date <= to_date:
+            day_revenue = (
+                Order.objects.filter(
+                    status="completed",
+                    created_at__date=current_date
+                )
+                .aggregate(total=Sum("total_amount"))["total"]
+                or 0
+            )
+            day_orders = Order.objects.filter(
+                status="completed",
+                created_at__date=current_date
+            ).count()
+            daily_revenue_data[current_date.isoformat()] = {
+                "date": current_date.strftime("%d/%m/%Y"),
+                "revenue": int(day_revenue),
+                "orders": day_orders,
+            }
+            current_date += timedelta(days=1)
+
+        category_labels = {key: label for key, label in CATEGORY_CHOICES}
+        category_colors = {
+            "smartphone": "#EF4444",
+            "laptop": "#22C55E",
+            "tablet": "#3B82F6",
+            "accessory": "#F59E0B",
+            "other": "#8B5CF6",
+        }
+
+        category_order = ["laptop", "smartphone", "tablet", "accessory", "other"]
+        category_counts = {item["category"]: item["count"] for item in Product.objects.values("category").annotate(count=Count("id"))}
+        product_categories = []
+        for key in category_order:
+            count = category_counts.get(key, 0)
+            if count <= 0:
+                continue
+            product_categories.append({
+                "key": key,
+                "label": category_labels.get(key, key),
+                "count": count,
+                "percent": round(count * 100 / total_products, 1) if total_products else 0,
+                "color": category_colors.get(key, "#9CA3AF"),
+            })
+
+        order_target = 20
+        phone_target = 20
+
+        order_percent = int(min(100, (range_orders / order_target * 100) if order_target else 0))
+        phone_percent = int(min(100, (range_phones_sold / phone_target * 100) if phone_target else 0))
+
+        chart_data = {
+            "revenue": {
+                "title": "Doanh thu",
+                "subtitle": f"Đơn hoàn thành ngày {selected_date.strftime('%d/%m/%Y')}",
+                "segments": [
+                    {
+                        "label": "Đã hoàn thành",
+                        "value": today_revenue_percent,
+                        "color": today_revenue_status == "success" and "#22C55E" or today_revenue_status == "warning" and "#F59E0B" or "#EF4444",
+                        "count": today_orders,
+                    },
+                    {
+                        "label": "Còn lại đến mục tiêu",
+                        "value": max(0, 100 - today_revenue_percent),
+                        "color": "#E5E7EB",
+                    },
+                ],
+                "center": {
+                    "value": f"{int(today_revenue):,d} đ",
+                    "label": f"{today_orders} đơn hoàn thành",
+                    "note": "Mục tiêu: 50.000.000 đ",
+                    "status": today_revenue_status,
+                },
+            },
+            "orders": {
+                "title": "Số đơn hoàn thành",
+                "subtitle": f"Đơn hoàn thành từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "segments": [
+                    {
+                        "label": "Hoàn thành",
+                        "value": order_percent,
+                        "color": "#3B82F6",
+                        "count": range_orders,
+                    },
+                    {
+                        "label": "Còn lại đến mục tiêu",
+                        "value": max(0, 100 - order_percent),
+                        "color": "#E5E7EB",
+                    },
+                ],
+                "center": {
+                    "value": str(range_orders),
+                    "label": "Đơn hoàn thành",
+                    "note": f"Mục tiêu: {order_target} đơn",
+                },
+            },
+            "phones": {
+                "title": "Điện thoại bán",
+                "subtitle": f"Điện thoại bán từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "segments": [
+                    {
+                        "label": "Đã bán",
+                        "value": phone_percent,
+                        "color": "#10B981",
+                        "count": range_phones_sold,
+                    },
+                    {
+                        "label": "Còn lại đến mục tiêu",
+                        "value": max(0, 100 - phone_percent),
+                        "color": "#E5E7EB",
+                    },
+                ],
+                "center": {
+                    "value": str(range_phones_sold),
+                    "label": "Điện thoại bán",
+                    "note": f"Mục tiêu: {phone_target} cái",
+                },
+            },
+            "users": {
+                "title": "Người dùng",
+                "subtitle": "Số lượng tài khoản đã đăng ký",
+                "segments": [
+                    {
+                        "label": "Đã đăng ký",
+                        "value": 100,
+                        "color": "#3B82F6",
+                        "count": total_users,
+                    },
+                ],
+                "center": {
+                    "value": str(total_users),
+                    "label": "Tài khoản đã đăng ký",
+                    "note": "",
+                },
+            },
+            "products": {
+                "title": "Sản phẩm",
+                "subtitle": "Tỷ lệ sản phẩm theo danh mục",
+                "segments": [
+                    {
+                        "label": item["label"],
+                        "value": item["percent"],
+                        "color": item["color"],
+                        "count": item["count"],
+                    }
+                    for item in product_categories
+                ],
+                "center": {
+                    "value": str(total_products),
+                    "label": "Tổng số sản phẩm",
+                    "note": "",
+                },
+            },
+            "completed_revenue": {
+                "title": "Doanh thu đơn hoàn thành",
+                "subtitle": f"Tổng doanh thu đơn hoàn thành từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "segments": [
+                    {
+                        "label": "Doanh thu hoàn thành",
+                        "value": 100,
+                        "color": "#22C55E",
+                        "count": range_orders,
+                    },
+                ],
+                "center": {
+                    "value": f"{int(range_revenue):,d} đ",
+                    "label": f"{range_orders} đơn hoàn thành",
+                    "note": f"Từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                },
+                "daily_breakdown": daily_revenue_data,
+            },
+        }
+
+        kpi_data = {
+            "today_revenue": int(range_revenue),
+            "today_revenue_display": f"{int(range_revenue):,d} đ",
+            "today_orders": range_orders,
+            "today_phones_sold": int(range_phones_sold),
+            "revenue_change_percent": round(revenue_change_percent, 1),
+            "revenue_change_type": "increase" if revenue_change_percent > 0 else "decrease" if revenue_change_percent < 0 else "neutral",
+            "revenue_status": revenue_status,
+        }
+
+        extra_context.update({
+            "kpi_data": kpi_data,
+            "chart_data_json": json.dumps(chart_data),
+            "total_products": total_products,
+            "total_users": total_users,
+            "from_date_str": from_date_str,
+            "to_date_str": to_date_str,
+            "selected_date_str": selected_date_str,
+            "from_date_display": from_date.strftime('%d/%m/%Y'),
+            "to_date_display": to_date.strftime('%d/%m/%Y'),
+            "selected_mode": selected_mode,
+            "product_categories": product_categories,
+        })
+        return super().index(request, extra_context=extra_context)
+
+
+admin_site = HuyPhatAdminSite(name="admin")
+
+
+class UserAdminForm(forms.ModelForm):
+    password = forms.CharField(
+        widget=forms.TextInput(attrs={"type": "text"}),
+        required=False,
+        label="Mật khẩu",
+        help_text="Nhập mật khẩu mới cho người dùng hoặc để trống để giữ nguyên.",
+    )
+
+    class Meta:
+        model = User
+        fields = "__all__"
+
+    def clean_password(self):
+        password = self.cleaned_data.get('password')
+        if self.instance and self.instance.pk and password == '':
+            return self.instance.password
+        return password
+
+
+@admin.register(User, site=admin_site)
+class UserAdmin(admin.ModelAdmin):
+    form = UserAdminForm
+    list_display = ("id", "name", "email", "phone", "role", "created_at_formatted")
+    list_display_links = ("id", "name")
+    search_fields = ("email", "name", "phone")
+    list_filter = ("role", "created_at")
+    readonly_fields = ("created_at", "formatted_created_at")
+    list_per_page = 25
+
+    def has_add_permission(self, request):
+        return False
+
+    fieldsets = (
+        ("Th\u00f4ng tin c\u01a1 b\u1ea3n", {
+            "fields": ("name", "email", "password", "phone"),
+            "description": "Nh\u1eadp th\u00f4ng tin li\u00ean h\u1ec7 c\u1ee7a ng\u01b0\u1eddi d\u00f9ng.",
+        }),
+        ("Vai tr\u00f2 v\u00e0 ph\u00e2n quy\u1ec1n", {
+            "fields": ("role",),
+        }),
+        ("Th\u00f4ng tin h\u1ec7 th\u1ed1ng", {
+            "fields": ("created_at", "formatted_created_at"),
+            "classes": ("collapse",),
+            "description": "Th\u00f4ng tin \u0111\u01b0\u1ee3c h\u1ec7 th\u1ed1ng t\u1ef1 \u0111\u1ed9ng ghi nh\u1eadn.",
+        }),
+    )
+
+    def created_at_formatted(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else "-"
+    created_at_formatted.short_description = "Ng\u00e0y t\u1ea1o"
+
+    def formatted_created_at(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M:%S") if obj.created_at else "-"
+    formatted_created_at.short_description = "Ng\u00e0y t\u1ea1o chi ti\u1ebft"
+    def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
+        if change:
+            context['show_save_and_continue'] = False
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        extra_context = extra_context or {}
+        extra_context['title'] = "Thay đổi thông tin người dùng"
+        return super().change_view(request, object_id, form_url, extra_context=extra_context)
+
+class ProductImageInline(admin.TabularInline):
+    model = ProductImage
+    extra = 1
+    fields = ("image", "created_at")
+    readonly_fields = ("created_at",)
+    can_delete = True
+    verbose_name = "Ảnh sản phẩm"
+    verbose_name_plural = "Ảnh sản phẩm"
+
+
+class BrandAdminForm(forms.ModelForm):
+    categories = forms.MultipleChoiceField(
+        choices=CATEGORY_CHOICES,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label="Danh mục",
+        help_text="Chọn danh mục mà hãng này thuộc.",
+    )
+
+    class Meta:
+        model = Brand
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields['categories'].initial = self.instance.get_category_list()
+
+    def clean_categories(self):
+        categories = self.cleaned_data.get('categories', [])
+        return ",".join(categories)
+
+
+@admin.register(Brand, site=admin_site)
+class BrandAdmin(admin.ModelAdmin):
+    form = BrandAdminForm
+    save_on_top = False
+    save_as = False
+    list_display = ("name", "get_categories_display")
+    search_fields = ("name",)
+    ordering = ("name",)
+    fieldsets = (
+        ("Thông tin hãng", {
+            "fields": ("name", "categories"),
+            "description": "Quản lý tên hãng và danh mục tương ứng.",
+        }),
+    )
+
+    def get_categories_display(self, obj):
+        return obj.get_categories_display()
+    get_categories_display.short_description = "Danh mục"
+
+    def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
+        if add or change:
+            context['show_save_and_continue'] = False
+            context['show_save_and_add_another'] = False
+            context['show_save_as_new'] = False
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+
+class ProductAdminForm(forms.ModelForm):
+    brand = forms.ChoiceField(
+        required=False,
+        label="Hãng",
+        widget=forms.Select(attrs={"class": "vSelect"}),
+        help_text="Chọn hãng đã được thiết lập theo danh mục.",
+    )
+
+    class Meta:
+        model = Product
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        category_value = None
+        if self.data.get('category'):
+            category_value = self.data.get('category')
+        elif self.initial.get('category'):
+            category_value = self.initial.get('category')
+        elif self.instance and self.instance.pk:
+            category_value = self.instance.category
+        else:
+            category_value = Product._meta.get_field('category').default
+
+        brand_qs = Brand.objects.order_by('name')
+        brands_by_category = {
+            category: [brand.name for brand in brand_qs if category in brand.get_category_list()]
+            for category, _ in CATEGORY_CHOICES
+        }
+
+        self.fields['brand'].widget.attrs['data-brand-options'] = json.dumps(
+            brands_by_category, ensure_ascii=False
+        )
+
+        selected_brand = self.data.get('brand') or self.initial.get('brand') or (
+            self.instance.brand if self.instance and self.instance.pk else ''
+        )
+        brand_choices = brands_by_category.get(category_value, [])
+        choices = [('', '--- Chọn hãng ---')] + [(brand, brand) for brand in brand_choices]
+
+        if selected_brand and selected_brand not in brand_choices:
+            choices.append((selected_brand, selected_brand))
+
+        self.fields['brand'].choices = choices
+        self.fields['brand'].initial = selected_brand
+
+
+@admin.register(Product, site=admin_site)
+class ProductAdmin(admin.ModelAdmin):
+    form = ProductAdminForm
+    save_on_top = False
+    save_as = False
+
+    list_display = (
+        "id",
+        "name",
+        "brand",
+        "category",
+        "price_display",
+        "original_price_display",
+        "discount_display",
+        "review_count",
+        "average_rating",
+        "created_at_formatted",
+    )
+    list_display_links = ("id", "name")
+    search_fields = ("name", "brand", "category", "description")
+    list_filter = ("category", "brand", "created_at")
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+        "formatted_created_at",
+        "formatted_updated_at",
+        "review_count",
+        "average_rating",
+        "rating_distribution",
+    )
+    inlines = [ProductImageInline]
+    actions = ("mark_as_featured",)
+    list_per_page = 20
+
+    fieldsets = (
+        ("Th\u00f4ng tin s\u1ea3n ph\u1ea9m", {
+            "fields": ("name", "category", "brand", "description"),
+            "description": "Nh\u1eadp t\u00ean, danh m\u1ee5c v\u00e0 m\u00f4 t\u1ea3 s\u1ea3n ph\u1ea9m.",
+        }),
+        ("Gi\u00e1 b\u00e1n v\u00e0 khuy\u1ebfn m\u00e3i", {
+            "fields": ("price", "original_price", "discount_percent"),
+            "description": "C\u1ea5u h\u00ecnh gi\u00e1 b\u00e1n, gi\u00e1 g\u1ed1c v\u00e0 ph\u1ea7n tr\u0103m gi\u1ea3m gi\u00e1.",
+        }),
+        ("\u1ea2nh ch\u00ednh", {
+            "fields": ("image",),
+        }),
+        ("Th\u00f4ng tin h\u1ec7 th\u1ed1ng", {
+            "fields": ("created_at", "formatted_created_at", "updated_at", "formatted_updated_at"),
+            "classes": ("collapse",),
+            "description": "Th\u00f4ng tin th\u1eddi gian \u0111\u01b0\u1ee3c h\u1ec7 th\u1ed1ng t\u1ef1 \u0111\u1ed9ng qu\u1ea3n l\u00fd.",
+        }),
+    )
+
+    def price_display(self, obj):
+        return f"{obj.price:,.0f} \u0111" if obj.price else "-"
+    price_display.short_description = "Gi\u00e1 b\u00e1n"
+
+    def original_price_display(self, obj):
+        return f"{obj.original_price:,.0f} \u0111" if obj.original_price else "-"
+    original_price_display.short_description = "Gi\u00e1 g\u1ed1c"
+
+    def discount_display(self, obj):
+        return f"{obj.discount_percent}%" if obj.discount_percent else "0%"
+    discount_display.short_description = "Chi\u1ebft kh\u1ea5u"
+
+    def created_at_formatted(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else "-"
+    created_at_formatted.short_description = "Ng\u00e0y t\u1ea1o"
+
+    def formatted_created_at(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M:%S") if obj.created_at else "-"
+    formatted_created_at.short_description = "Ng\u00e0y t\u1ea1o chi ti\u1ebft"
+
+    def formatted_updated_at(self, obj):
+        return obj.updated_at.strftime("%d/%m/%Y %H:%M:%S") if obj.updated_at else "-"
+    formatted_updated_at.short_description = "Ng\u00e0y c\u1eadp nh\u1eadt chi ti\u1ebft"
+
+    def mark_as_featured(self, request, queryset):
+        count = queryset.update(discount_percent=50)
+        self.message_user(request, f"\u0110\u00e3 c\u1eadp nh\u1eadt {count} s\u1ea3n ph\u1ea9m th\u00e0nh m\u1ee9c gi\u1ea3m 50%.")
+    mark_as_featured.short_description = "\u0110\u00e1nh d\u1ea5u n\u1ed5i b\u1eadt (gi\u1ea3m 50 ph\u1ea7n tr\u0103m)"
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs.annotate(
+            review_count=Count("reviews"),
+            average_rating=Avg("reviews__rating"),
+        )
+
+    def review_count(self, obj):
+        return obj.review_count or 0
+    review_count.short_description = "Số đánh giá"
+
+    def average_rating(self, obj):
+        if obj.average_rating is not None:
+            return f"{obj.average_rating:.2f}"
+        return "-"
+    average_rating.short_description = "Điểm trung bình"
+
+    def rating_distribution(self, obj):
+        ratings = Review.objects.filter(product=obj).values("rating").annotate(count=Count("id"))
+        counts = {item["rating"]: item["count"] for item in ratings}
+        bars = []
+        for star in range(5, 0, -1):
+            count = counts.get(star, 0)
+            bars.append(f"{star} sao: {count}")
+        return "\n".join(bars)
+    rating_distribution.short_description = "Phân bố điểm"
+
+    def save_model(self, request, obj, form, change):
+        """Automatically calculate selling price based on original price and discount"""
+        if obj.original_price and obj.discount_percent >= 0:
+            # Calculate: price = original_price * (100 - discount%) / 100
+            obj.price = obj.original_price * (100 - obj.discount_percent) // 100
+        super().save_model(request, obj, form, change)
+
+    def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
+        if add or change:
+            context['show_save_and_continue'] = False
+            context['show_save_and_add_another'] = False
+            context['show_save_as_new'] = False
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+    class Media:
+        js = ('js/admin_brand_filter.js', 'js/admin_product.js',)
+
+
+class ContactStatusFilter(admin.SimpleListFilter):
+    """Custom filter to organize contacts by status"""
+    title = "Trạng thái liên hệ"
+    parameter_name = "status"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("viewed_responded", "✓ Đã xem, Đã phản hồi"),
+            ("viewed_not_responded", "✓ Đã xem, Chưa phản hồi"),
+            ("not_viewed_not_responded", "✗ Chưa xem, Chưa phản hồi"),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == "viewed_responded":
+            return queryset.filter(is_read=True, is_responded=True)
+        elif self.value() == "viewed_not_responded":
+            return queryset.filter(is_read=True, is_responded=False)
+        elif self.value() == "not_viewed_not_responded":
+            return queryset.filter(is_read=False, is_responded=False)
+        return queryset
+
+
+@admin.register(ContactMessage, site=admin_site)
+class ContactMessageAdmin(admin.ModelAdmin):
+    list_display = (
+        "sequence_number",
+        "name",
+        "email",
+        "phone",
+        "status_display",
+        "created_at_formatted",
+    )
+    list_display_links = ("sequence_number", "name")
+    search_fields = ("name", "email", "phone", "message")
+    list_filter = (ContactStatusFilter, "created_at")
+    readonly_fields = ("created_at", "name", "email", "phone", "address", "message")
+    list_per_page = 25
+
+    fieldsets = (
+        ("Thông tin liên hệ", {
+            "fields": ("name", "email", "phone", "address", "message"),
+            "description": "Thông tin liên hệ từ khách hàng (chỉ xem)",
+        }),
+        ("Trạng thái", {
+            "fields": ("is_read", "is_responded", "created_at"),
+            "description": "Đánh dấu trạng thái xem và phản hồi",
+        }),
+    )
+
+    def changelist_view(self, request, extra_context=None):
+        """Override to change the title of the changelist page"""
+        extra_context = extra_context or {}
+        extra_context['title'] = "Tất cả form liên hệ"
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def sequence_number(self, obj):
+        """Display sequence number instead of ID"""
+        # Get all IDs in the current list view order
+        all_ids = list(ContactMessage.objects.values_list('id', flat=True))
+        return all_ids.index(obj.id) + 1
+    sequence_number.short_description = "STT"
+    sequence_number.admin_order_field = "id"
+
+    def status_display(self, obj):
+        """Display status with icons and colors"""
+        if obj.is_read and obj.is_responded:
+            color = "green"
+            status_text = "Đã xem, Đã phản hồi"
+        elif obj.is_read and not obj.is_responded:
+            color = "orange"
+            status_text = "Đã xem, Chưa phản hồi"
+        else:
+            color = "red"
+            status_text = "Chưa xem, Chưa phản hồi"
+        
+        return format_html(
+            '<span style="color: {}; font-weight: bold;">{}</span>',
+            color,
+            status_text
+        )
+    status_display.short_description = "Trạng thái"
+
+    def created_at_formatted(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else "-"
+    created_at_formatted.short_description = "Ngày gửi"
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        """Automatically mark as read when viewing details and set the page title"""
+        obj = self.get_object(request, object_id)
+        if obj and not obj.is_read:
+            obj.is_read = True
+            obj.save()
+
+        extra_context = extra_context or {}
+        extra_context['title'] = "Xem nội dung liên hệ"
+        return super().change_view(request, object_id, form_url, extra_context)
+
+    def response_change(self, request, obj):
+        """Override to change button text from 'Save and continue' to 'Update'"""
+        response = super().response_change(request, obj)
+        return response
+
+    def has_add_permission(self, request):
+        """Disable adding new contact messages"""
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        """Allow deletion of contact messages"""
+        return True
+
+
+@admin.register(ProductImage, site=admin_site)
+class ProductImageAdmin(admin.ModelAdmin):
+    save_on_top = False
+    save_as = False
+    list_display = ("id", "product", "image_status", "created_at_formatted")
+    list_display_links = ("id", "product")
+    search_fields = ("product__name",)
+    list_filter = ("created_at", "product__category")
+    readonly_fields = ("created_at", "image_preview", "formatted_created_at")
+    list_per_page = 25
+
+    fieldsets = (
+        ("Thông tin ảnh", {
+            "fields": ("product", "image", "image_preview"),
+        }),
+        ("Thông tin hệ thống", {
+            "fields": ("created_at", "formatted_created_at"),
+            "classes": ("collapse",),
+        }),
+    )
+
+    def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
+        if add or change:
+            context['show_save_and_continue'] = False
+            context['show_save_and_add_another'] = False
+            context['show_save_as_new'] = False
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+    def image_status(self, obj):
+        return "C\u00f3 \u1ea3nh" if obj.image else "Ch\u01b0a c\u00f3"
+    image_status.short_description = "\u1ea2nh"
+
+    def image_preview(self, obj):
+        if obj.image:
+            return format_html(
+                '<img src="{}" style="max-width: 300px; max-height: 300px; border-radius: 8px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);">',
+                obj.image.url,
+            )
+        return "Ch\u01b0a c\u00f3 \u1ea3nh"
+    image_preview.short_description = "Xem tr\u01b0\u1edbc"
+
+    def created_at_formatted(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else "-"
+    created_at_formatted.short_description = "Ng\u00e0y t\u1ea1o"
+
+    def formatted_created_at(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M:%S") if obj.created_at else "-"
+    formatted_created_at.short_description = "Ng\u00e0y t\u1ea1o chi ti\u1ebft"
+
+
+@admin.register(Review, site=admin_site)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ("id", "product", "user", "rating", "short_comment", "created_at_formatted")
+    list_display_links = ("id", "product")
+    search_fields = ("product__name", "user__name", "comment")
+    list_filter = ("rating", "created_at")
+    readonly_fields = ("product", "user", "rating", "comment", "created_at")
+    save_on_top = False
+    save_as = False
+    list_per_page = 25
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return True
+
+    def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
+        if change:
+            context['show_save_and_continue'] = False
+            context['show_save_and_add_another'] = False
+            context['show_save_as_new'] = False
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+    fieldsets = (
+        ("Thông tin đánh giá", {
+            "fields": ("product", "user", "rating", "comment"),
+        }),
+        ("Th\u00f4ng tin h\u1ec7 th\u1ed1ng", {
+            "fields": ("created_at",),
+            "classes": ("collapse",),
+        }),
+    )
+
+    def short_comment(self, obj):
+        return obj.comment[:80] + ("..." if len(obj.comment) > 80 else "")
+    short_comment.short_description = "B\u00ecnh luận"
+
+    def created_at_formatted(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else ""
+    created_at_formatted.short_description = "Ng\u00e0y t\u1ea1o"
+
+
+class OrderItemInline(admin.TabularInline):
+    model = OrderItem
+    extra = 0
+    readonly_fields = ("subtotal", "created_at")
+    can_delete = True
+    show_change_link = True
+
+
+@admin.register(Order, site=admin_site)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "customer_name",
+        "customer_email",
+        "total_amount_display",
+        "payment_method_display",
+        "payment_status_display",
+        "status",
+        "created_at_formatted",
+    )
+    list_display_links = ("id", "customer_name")
+    search_fields = ("customer_name", "customer_email", "customer_phone", "customer_address")
+    list_filter = ("status", "payment_method", "payment_status", "created_at")
+    readonly_fields = (
+        "user",
+        "customer_name",
+        "customer_email",
+        "customer_phone",
+        "customer_address",
+        "created_at",
+        "updated_at",
+    )
+    list_per_page = 25
+    actions = ['mark_payment_paid', 'mark_payment_unpaid']
+
+    def has_add_permission(self, request):
+        return False
+
+    fieldsets = (
+        ("Thông tin khách hàng", {
+            "fields": ("user", "customer_name", "customer_email", "customer_phone", "customer_address"),
+        }),
+        ("Thanh toán và trạng thái", {
+            "fields": ("payment_method", "payment_status", "status", "total_amount"),
+        }),
+        ("Thông tin thời gian", {
+            "fields": ("created_at", "updated_at"),
+            "classes": ("collapse",),
+        }),
+    )
+
+    def total_amount_display(self, obj):
+        return f"{obj.total_amount:,.0f} đ" if obj.total_amount else "-"
+    total_amount_display.short_description = "Tổng tiền"
+
+    def payment_method_display(self, obj):
+        colors = {
+            "COD": "#FF9800",      # Cam - COD
+            "transfer": "#2196F3",  # Xanh dương - Transfer
+        }
+        color = colors.get(obj.payment_method, "#999999")
+        label = obj.get_payment_method_display_name()
+        return format_html(
+            '<span style="background-color: {}; color: white; padding: 5px 10px; border-radius: 3px; font-weight: bold;">{}</span>',
+            color,
+            label
+        )
+    payment_method_display.short_description = "Phương thức thanh toán"
+
+    def payment_status_display(self, obj):
+        colors = {
+            "unpaid": "#FFA500",  # Cam - Chưa thanh toán
+            "paid": "#28A745",    # Xanh - Đã thanh toán
+        }
+        color = colors.get(obj.payment_status, "#999999")
+        label = dict(obj.PAYMENT_STATUS_CHOICES).get(obj.payment_status, obj.payment_status)
+        return format_html(
+            '<span style="background-color: {}; color: white; padding: 5px 10px; border-radius: 3px; font-weight: bold;">{}</span>',
+            color,
+            label
+        )
+    payment_status_display.short_description = "Trạng thái thanh toán"
+
+    def mark_payment_paid(self, request, queryset):
+        updated = queryset.update(payment_status='paid')
+        self.message_user(request, f'{updated} đơn hàng đã được đánh dấu là đã thanh toán.')
+    mark_payment_paid.short_description = "Đánh dấu: Đã thanh toán"
+
+    def mark_payment_unpaid(self, request, queryset):
+        updated = queryset.update(payment_status='unpaid')
+        self.message_user(request, f'{updated} đơn hàng đã được đánh dấu là chưa thanh toán.')
+    mark_payment_unpaid.short_description = "Đánh dấu: Chưa thanh toán"
+
+    def created_at_formatted(self, obj):
+        return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else ""
+    created_at_formatted.short_description = "Ngày tạo"
+
+
+
+

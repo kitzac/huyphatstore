@@ -1,0 +1,388 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<section class="hero-banner">
+    <div class="container">
+        <div class="hero-banner-grid">
+            <div class="hero-banner-main">
+                {% if hero_product %}
+                <a href="{% url 'product_detail' hero_product.id %}" class="hero-banner-link">
+                    <div class="hero-banner-card">
+                        <div class="hero-banner-label">GIẢM HẾT CỠ</div>
+                        <h1>{{ hero_product.name }}</h1>
+                        <p>Tầm nhìn cực đại, giải trí cực đỉnh. Giảm giá trực tiếp đến 500k và thêm đến 5% ưu đãi.</p>
+                        <div class="hero-banner-price">
+                            <span class="hero-price">{{ hero_product.price|money }}</span>
+                            {% if hero_product.discount_percent > 0 %}
+                                <span class="hero-discount">-{{ hero_product.discount_percent }}%</span>
+                            {% endif %}
+                        </div>
+                        <div class="hero-banner-notes">
+                            <span>Giảm thêm 500k</span>
+                            <span>Trả góp 0%</span>
+                        </div>
+                        <span class="hero-cta">Mua ngay</span>
+                    </div>
+                </a>
+                {% else %}
+                <div class="hero-banner-card">
+                    <div class="hero-banner-label">GIẢM HẾT CỠ</div>
+                    <h1>REDMI Pad 2</h1>
+                    <p>Tầm nhìn cực đại, giải trí cực đỉnh. Giảm giá trực tiếp đến 500k và thêm đến 5% ưu đãi.</p>
+                    <div class="hero-banner-price">
+                        <span class="hero-price">4.990.000</span>
+                        <span class="hero-discount">-5%</span>
+                    </div>
+                    <div class="hero-banner-notes">
+                        <span>Giảm thêm 500k</span>
+                        <span>Trả góp 0%</span>
+                    </div>
+                    <a href="#" class="hero-cta">Mua ngay</a>
+                </div>
+                {% endif %}
+            </div>
+            <div class="hero-banner-side">
+                <a href="{% url 'product_list' %}?category=sale" class="hero-mini-card">
+                    <img src="{% static 'img/img1.jpg' %}" alt="">
+                    <div>HOT SALE GIÁ SỐC</div>
+                </a>
+                <a href="{% url 'product_list' %}?category=laptop" class="hero-mini-card">
+                    <img src="{% static 'img/img2.jpg' %}" alt="">
+                    <div>LAPTOP GIÁ RẺ</div>
+                </a>
+                <a href="{% url 'product_list' %}?category=tablet" class="hero-mini-card">
+                    <img src="{% static 'img/img3.jpg' %}" alt="">
+                    <div>TABLET ƯU ĐÃI CUỐI TUẦN</div>
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-------------------------------slie--------------------------------->
+<section class="slider">
+    <div class="container">
+        <div class="slidecontent">
+            <div class="slide-content-left">
+                <div class="slide-content-left-top-container">
+                    <div class="slide-content-left-top">
+                        <a href="products/?category=smartphone&brand=SAMSUNG&sort=newest"><img src="{% static 'img/2.png' %}" alt=""></a>
+                        <a href="products/?category=smartphone&brand=OPPO&sort=newest"><img src="{% static 'img/3.jpg' %}" alt=""></a>
+                        <a href="products/?category=smartphone&brand=IPHONE&sort=newest"><img src="{% static 'img/4.jpg' %}" alt=""></a>
+                        <a href="products/?category=tablet&brand=Xiaomi&sort=newest"><img src="{% static 'img/5.jpg' %}" alt=""></a>
+                        <a href="products/?category=accessory&brand=Huawei&sort=newest"><img src="{% static 'img/6.jpg' %}" alt=""></a>
+                    </div>
+                    <div class="slide-btn">
+                        <i class="fa-solid fa-chevron-left"></i>
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </div>
+                    </div>
+                <ul class="slide-content-left-bottom">
+                    <li class="active">SAMSUNG</li>
+                    <li>OPPO</li>
+                    <li>IPHONE</li>
+                    <li>XIAOMI</li>
+                    <li>HUAWEI</li>
+                </ul>
+            </div>
+            <div class="slide-content-right">
+                <img src="{% static 'img/qctrang.png' %}" alt="Quảng cáo">
+            </div>
+        </div>
+    </div>
+</section>
+<section class="banner-one">
+    <div class="container">
+        <a href="http://127.0.0.1:8000/products/?category=accessory">
+            <img src="{% static 'img/00.png' %}" alt="Banner 1">
+        </a>
+    </div>
+</section>
+<!---------------------------------------------------------------------->
+<section class="slide-product-one">
+    <div class="container">
+        <div class="slide-product-one-content">
+            <div class="slide-product-one-content-title">
+                <h2>Săn SALE mỗi ngày</h2>
+                <a class="slide-product-one-viewall" href="{% url 'product_list' %}?category=sale">Xem tất cả</a>
+            </div>
+            <div class="slide-product-one-content-container">
+                <div class="slide-product-one-content-items" id="saleCarousel">
+                    {% if sale_products %}
+                        {% for product in sale_products|slice:":5" %}
+                            <div class="slide-product-one-content-item">
+                                <a href="{% url 'product_detail' product.id %}" class="homepage-product-link">
+                                    <div class="product-card homepage-product-card">
+                                        {% if product.discount_percent > 0 %}
+                                            <div class="discount-badge">-{{ product.discount_percent }}%</div>
+                                        {% endif %}
+                                        <div class="product-image">
+                                            {% if product.image %}
+                                                <img src="{{ product.image.url }}" alt="{{ product.name }}">
+                                            {% else %}
+                                                <img src="{% static 'img/default.jpg' %}" alt="{{ product.name }}">
+                                            {% endif %}
+                                        </div>
+                                        <div class="product-info">
+                                            <h3 class="product-name">{{ product.name }}</h3>
+                                            <div class="product-price">
+                                                <span class="price-current">{{ product.price|money }}</span>
+                                                <span class="price-original">{{ product.original_price|default:product.price|money }}</span>
+                                            </div>
+                                            <div class="product-actions">
+                                                <span class="btn-add-cart">Xem chi tiết</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                        {% empty %}
+                            <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Không có sản phẩm giảm giá</p>
+                        {% endfor %}
+                    {% else %}
+                        <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Không có sản phẩm giảm giá</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ----------------------------product dt----------------------------------- -->
+<section class="product-gallerry-one smartphone-featured">
+    <div class="container">
+        <div class="product-gallerry-one-content">
+            <div class="product-gallerry-one-content-title">
+                <h2>Điện Thoại Nổi Bật Nhất</h2>
+                <ul>
+                    <li><a href="/products/?category=smartphone">Xem Tất Cả</a></li>
+                </ul>
+            </div>
+            <div class="product-gallerry-one-content-product">
+                {% if featured_phones %}
+                    {% for phone in featured_phones %}
+                        <a href="{% url 'product_detail' phone.id %}" class="homepage-product-link">
+                            <div class="product-card homepage-featured-card">
+                                {% if phone.discount_percent > 0 %}
+                                    <div class="discount-badge">-{{ phone.discount_percent }}%</div>
+                                {% endif %}
+                                <div class="product-image">
+                                    {% if phone.image %}
+                                        <img src="{{ phone.image.url }}" alt="{{ phone.name }}">
+                                    {% else %}
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ phone.name }}">
+                                    {% endif %}
+                                </div>
+                                <div class="product-info">
+                                    <h3 class="product-name">{{ phone.name }}</h3>
+                                    <div class="product-price">
+                                        <span class="price-current">{{ phone.price|money }}</span>
+                                        {% if phone.original_price %}
+                                            <span class="price-original">{{ phone.original_price|money }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="product-actions">
+                                        <span class="btn-add-cart">Xem chi tiết</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có sản phẩm điện thoại nào</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<!------------------------------product gallery two-------------------------  -->
+<section class="product-gallery-two">
+    <div class="container">
+        <div class="product-gallery-two-content">
+            <div class="product-gallery-two-content-right">
+                <img src="{% static 'img/qc.png' %}" alt="">
+            </div>
+            <div class="product-gallery-two-content-left">
+                <div class="product-gallery-two-content-left-top">
+                    <h2>Laptop Nổi Bật</h2>
+                    <a class="product-gallery-two-viewall" href="{% url 'product_list' %}?category=laptop">Xem tất cả<i class="fa-solid fa-caret-right"></i></a>
+                </div>
+                <div class="product-gallery-two-content-left-bottom">
+                    {% if laptop_products %}
+                        {% for laptop in laptop_products %}
+                            <div class="product-gallery-two-content-left-bottom-item">
+                                <a href="{% url 'product_detail' laptop.id %}" class="homepage-product-link">
+                                    <div class="product-card homepage-product-card">
+                                        {% if laptop.discount_percent > 0 %}
+                                            <div class="discount-badge">-{{ laptop.discount_percent }}%</div>
+                                        {% endif %}
+                                        <div class="product-image">
+                                            {% if laptop.image %}
+                                                <img src="{{ laptop.image.url }}" alt="{{ laptop.name }}">
+                                            {% else %}
+                                                <img src="{% static 'img/default.jpg' %}" alt="{{ laptop.name }}">
+                                            {% endif %}
+                                        </div>
+                                        <div class="product-info">
+                                            <h3 class="product-name">{{ laptop.name }}</h3>
+                                            <div class="product-price">
+                                                <span class="price-current">{{ laptop.price|money }}</span>
+                                                <span class="price-original">{{ laptop.original_price|default:laptop.price|money }}</span>
+                                            </div>
+                                            <div class="product-actions">
+                                                <span class="btn-add-cart">Xem chi tiết</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div style="width:100%; text-align:center; padding:24px; background:white; border-radius:20px;">Chưa có sản phẩm laptop nào</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="product-gallerry-one">
+    <div class="container">
+        <div class="product-gallerry-one-content">
+            <div class="product-gallerry-one-content-title">
+                <h2>iPad Nổi Bật</h2>
+                <ul>
+                    <li><a href="{% url 'product_list' %}?category=tablet">Xem Tất Cả</a></li>
+                </ul>
+            </div>
+            <div class="product-gallerry-one-content-product">
+                {% if tablet_products %}
+                    {% for tablet in tablet_products %}
+                        <a href="{% url 'product_detail' tablet.id %}" class="homepage-product-link">
+                            <div class="product-card homepage-product-card">
+                                {% if tablet.discount_percent > 0 %}
+                                    <div class="discount-badge">-{{ tablet.discount_percent }}%</div>
+                                {% endif %}
+                                <div class="product-image">
+                                    {% if tablet.image %}
+                                        <img src="{{ tablet.image.url }}" alt="{{ tablet.name }}">
+                                    {% else %}
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ tablet.name }}">
+                                    {% endif %}
+                                </div>
+                                <div class="product-info">
+                                    <h3 class="product-name">{{ tablet.name }}</h3>
+                                    <div class="product-price">
+                                        <span class="price-current">{{ tablet.price|money }}</span>
+                                        <span class="price-original">{{ tablet.original_price|default:tablet.price|money }}</span>
+                                    </div>
+                                    <div class="product-actions">
+                                        <span class="btn-add-cart">Xem chi tiết</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có sản phẩm iPad nào</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="product-gallerry-one">
+    <div class="container">
+        <div class="product-gallerry-one-content">
+            <div class="product-gallerry-one-content-title">
+                <h2>Phụ Kiện Di Động</h2>
+                <ul>
+                    <li><a href="{% url 'product_list' %}?category=accessory">Xem Tất Cả</a></li>
+                </ul>
+            </div>
+            <div class="product-gallerry-one-content-product">
+                {% if accessory_products %}
+                    {% for accessory in accessory_products %}
+                        <a href="{% url 'product_detail' accessory.id %}" class="homepage-product-link">
+                            <div class="product-card homepage-product-card">
+                                {% if accessory.discount_percent > 0 %}
+                                    <div class="discount-badge">-{{ accessory.discount_percent }}%</div>
+                                {% endif %}
+                                <div class="product-image">
+                                    {% if accessory.image %}
+                                        <img src="{{ accessory.image.url }}" alt="{{ accessory.name }}">
+                                    {% else %}
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ accessory.name }}">
+                                    {% endif %}
+                                </div>
+                                <div class="product-info">
+                                    <h3 class="product-name">{{ accessory.name }}</h3>
+                                    <div class="product-price">
+                                        <span class="price-current">{{ accessory.price|money }}</span>
+                                        <span class="price-original">{{ accessory.original_price|default:accessory.price|money }}</span>
+                                    </div>
+                                    <div class="product-actions">
+                                        <span class="btn-add-cart">Xem chi tiết</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có phụ kiện nào</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="product-gallerry-one">
+    <div class="container">
+        <div class="product-gallerry-one-content">
+            <div class="product-gallerry-one-content-title">
+                <h2>Thiết Bị Khác</h2>
+                <ul>
+                    <li><a href="{% url 'product_list' %}?category=other">Xem Tất Cả</a></li>
+                </ul>
+            </div>
+            <div class="product-gallerry-one-content-product">
+                {% if other_products %}
+                    {% for product in other_products %}
+                        <a href="{% url 'product_detail' product.id %}" class="homepage-product-link">
+                            <div class="product-card homepage-product-card">
+                                {% if product.discount_percent > 0 %}
+                                    <div class="discount-badge">-{{ product.discount_percent }}%</div>
+                                {% endif %}
+                                <div class="product-image">
+                                    {% if product.image %}
+                                        <img src="{{ product.image.url }}" alt="{{ product.name }}">
+                                    {% else %}
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ product.name }}">
+                                    {% endif %}
+                                </div>
+                                <div class="product-info">
+                                    <h3 class="product-name">{{ product.name }}</h3>
+                                    <div class="product-price">
+                                        <span class="price-current">{{ product.price|money }}</span>
+                                        <span class="price-original">{{ product.original_price|default:product.price|money }}</span>
+                                    </div>
+                                    <div class="product-actions">
+                                        <span class="btn-add-cart">Xem chi tiết</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có sản phẩm khác</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

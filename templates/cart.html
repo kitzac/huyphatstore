@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}Giỏ Hàng - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/product_list.css' %}">
+
+<div style="background-color: #f5f5f5; padding: 40px 0;">
+    <div class="container" style="max-width: 1200px; margin: 0 auto;">
+        <h1 style="color: #333; margin-bottom: 30px; font-size: 28px;">Giỏ Hàng Của Bạn</h1>
+
+        {% if cart_items %}
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+                <!-- Cart Items -->
+                <div style="background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    <h2 style="font-size: 18px; margin-bottom: 20px; border-bottom: 2px solid #ff6600; padding-bottom: 10px;">
+                        Sản Phẩm ({{ cart_items|length }})
+                    </h2>
+                    
+                    {% for item in cart_items %}
+                    <div style="display: flex; gap: 15px; padding: 15px; border-bottom: 1px solid #eee; align-items: center;">
+                        <!-- Product Image -->
+                        <div style="flex: 0 0 100px;">
+                            {% if item.image %}
+                                <img src="{{ item.image }}" alt="{{ item.name }}" style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px;">
+                            {% else %}
+                                <div style="width: 100px; height: 100px; background: #f0f0f0; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #999;">Chưa có ảnh</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Product Info -->
+                        <div style="flex: 1;">
+                            <h3 style="font-size: 16px; margin: 0 0 8px 0; color: #333;">{{ item.name }}</h3>
+                            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
+                                <span style="color: #ff6600; font-weight: bold; font-size: 16px;">{{ item.price|money }}</span>
+                                <span style="color: #999;">x {{ item.quantity }}</span>
+                            </div>
+                            <span style="color: #0d6efd; font-weight: bold;">Thành tiền: {{ item.subtotal|money }}</span>
+                        </div>
+
+                        <!-- Quantity Control -->
+                        <div style="flex: 0 0 100px; text-align: center;">
+                            <div style="display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 10px;">
+                                <button onclick="decreaseQty('{{ item.product_id }}')" style="width: 30px; height: 30px; border: 1px solid #ddd; background: #fff; cursor: pointer; border-radius: 4px;">−</button>
+                                <input type="number" id="qty-{{ item.product_id }}" value="{{ item.quantity }}" min="1" style="width: 40px; height: 30px; text-align: center; border: 1px solid #ddd; border-radius: 4px;" onchange="updateQty('{{ item.product_id }}')">
+                                <button onclick="increaseQty('{{ item.product_id }}')" style="width: 30px; height: 30px; border: 1px solid #ddd; background: #fff; cursor: pointer; border-radius: 4px;">+</button>
+                            </div>
+                            <a href="{% url 'remove_from_cart' item.product_id %}" style="color: #ff3333; text-decoration: none; font-size: 14px; font-weight: bold;">Xóa</a>
+                        </div>
+                    </div>
+                    {% endfor %}
+
+                    <div style="text-align: center; margin-top: 20px;">
+                        <a href="{% url 'product_list' %}" style="display: inline-block; background: #0d6efd; color: white; padding: 12px 30px; border-radius: 8px; text-decoration: none; font-weight: bold;">← Tiếp Tục Mua Sắm</a>
+                    </div>
+                </div>
+
+                <!-- Order Summary -->
+                <div style="background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); height: fit-content;">
+                    <h2 style="font-size: 18px; margin-bottom: 20px; border-bottom: 2px solid #ff6600; padding-bottom: 10px;">
+                        Tóm Tắt Đơn Hàng
+                    </h2>
+
+                    <div style="margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #eee;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                            <span>Tổng sản phẩm:</span>
+                            <span>{{ cart_items|length }}</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                            <span>Tạm tính:</span>
+                            <span>{{ total_price|money }}</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                            <span>Phí vận chuyển:</span>
+                            <span style="color: #0d6efd;">Miễn phí</span>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee;">
+                        <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: bold;">
+                            <span>Tổng cộng:</span>
+                            <span style="color: #ff6600;">{{ total_price|money }}</span>
+                        </div>
+                    </div>
+
+                    <a href="{% url 'checkout_cart' %}" style="display: inline-block; width: 100%; text-align: center; background: #ff6600; color: white; padding: 15px; border-radius: 8px; font-weight: bold; font-size: 16px; text-decoration: none; margin-bottom: 10px;">Thanh Toán</a>
+
+                    <a href="{% url 'clear_cart' %}" style="display: block; text-align: center; color: #ff3333; text-decoration: none; font-weight: bold; margin-top: 10px;">Xóa Giỏ Hàng</a>
+                </div>
+            </div>
+
+        {% else %}
+            <div style="background: white; border-radius: 10px; padding: 60px 20px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                <div style="font-size: 60px; margin-bottom: 20px;">🛒</div>
+                <h2 style="color: #999; margin-bottom: 10px;">Giỏ hàng của bạn đang trống</h2>
+                <p style="color: #999; margin-bottom: 30px;">Hãy tiếp tục mua sắm để thêm sản phẩm vào giỏ</p>
+                <a href="{% url 'product_list' %}" style="display: inline-block; background: #ff6600; color: white; padding: 12px 30px; border-radius: 8px; text-decoration: none; font-weight: bold;">→ Tiếp Tục Mua Sắm</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    function decreaseQty(productId) {
+        const input = document.getElementById('qty-' + productId);
+        const current = parseInt(input.value);
+        if (current > 1) {
+            input.value = current - 1;
+            updateQty(productId);
+        }
+    }
+
+    function increaseQty(productId) {
+        const input = document.getElementById('qty-' + productId);
+        input.value = parseInt(input.value) + 1;
+        updateQty(productId);
+    }
+
+    function updateQty(productId) {
+        const quantity = parseInt(document.getElementById('qty-' + productId).value);
+        
+        if (quantity <= 0) {
+            window.location.href = '/remove-from-cart/' + productId + '/';
+            return;
+        }
+
+        fetch('/update-cart/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: quantity
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                location.reload();
+            }
+        });
+    }
+</script>
+
+{% endblock %}
+
+{% block footer %}
+    {% include 'footer.html' %}
+{% endblock %}

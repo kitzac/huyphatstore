@@ -1,0 +1,99 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}Đăng nhập - HuyPhat Store{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/login.css' %}">
+    <style>
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #28a745;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 9999;
+            animation: slideIn 0.3s ease-out;
+            display: none;
+        }
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        .notification.error {
+            background: #dc3545;
+        }
+    </style>
+</head>
+<body>
+
+<div id="notification"></div>
+
+<div class="container">
+    <!-- Left banner -->
+
+
+    <!-- Right login -->
+    <div class="right">
+        <form class="login-box" method="POST">
+            {% csrf_token %}
+            <div class="left">
+                <a href="{% url 'index' %}"><img src="{% static 'img/logo.PNG' %}"></a>
+            </div>
+
+            <h2>Đăng nhập</h2>
+            {% if messages %}
+                <ul class="messages" style="display: none;">
+                    {% for message in messages %}
+                        <li{% if message.tags %} class="{{ message.tags }}"{% endif %}>{{ message }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            <input type="email" name="email" placeholder="Email" required>
+            <input type="password" name="password" placeholder="Mật khẩu" required>
+
+            <button type="submit">Đăng nhập</button>
+
+            <p class="link">Chưa có tài khoản? <a href="{% url 'register' %}">Đăng ký</a></p>
+        </form>
+    </div>
+</div>
+
+<script>
+    function showNotification(message, type = 'success') {
+        const notifEl = document.getElementById('notification');
+        notifEl.textContent = message;
+        notifEl.className = 'notification ' + (type === 'error' ? 'error' : '');
+        notifEl.style.display = 'block';
+        
+        setTimeout(() => {
+            notifEl.style.display = 'none';
+        }, 3000);
+    }
+
+    // Display Django messages as notifications
+    document.addEventListener('DOMContentLoaded', function() {
+        const messagesList = document.querySelector('.messages');
+        if (messagesList) {
+            const messages = messagesList.querySelectorAll('li');
+            messages.forEach(msg => {
+                const text = msg.textContent;
+                const type = msg.classList.contains('error') ? 'error' : 'success';
+                showNotification(text, type);
+            });
+        }
+    });
+</script>
+
+</body>
+</html>

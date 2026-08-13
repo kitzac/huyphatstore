@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% load static money_filters %}
+
+{% block title %}Trạng thái đơn hàng #{{ order.id }}{% endblock %}
+
+{% block content %}
+<section style="padding:40px 0;">
+    <div class="container" style="max-width:1000px; margin:auto;">
+        <div style="background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:36px;">
+            <h2>Trạng thái đơn hàng #{{ order.id }}</h2>
+            <p style="margin-top:10px; color:#555;">Đơn hàng của bạn hiện đang ở giai đoạn: <strong>{{ order.get_status_display }}</strong></p>
+
+            <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:30px;">
+                {% for key, label in steps %}
+                <div style="flex:1 1 160px; padding:18px; border-radius:18px; background:{% if forloop.counter0 <= status_index %}#007bff{% else %}#f4f4f4{% endif %}; color:{% if forloop.counter0 <= status_index %}#fff{% else %}#333{% endif %}; text-align:center; font-weight:700;">
+                    {{ label }}
+                </div>
+                {% endfor %}
+            </div>
+
+            <div style="margin-top:32px; display:grid; grid-template-columns:1fr 1fr; gap:24px;">
+                <div style="background:#f8f9ff; border-radius:18px; padding:22px;">
+                    <h3>Thông tin khách hàng</h3>
+                    <p><strong>Họ tên:</strong> {{ order.customer_name }}</p>
+                    <p><strong>Email:</strong> {{ order.customer_email }}</p>
+                    <p><strong>Điện thoại:</strong> {{ order.customer_phone }}</p>
+                    <p><strong>Địa chỉ:</strong> {{ order.customer_address }}</p>
+                </div>
+                <div style="background:#f8f9ff; border-radius:18px; padding:22px;">
+                    <h3>Chi tiết đơn hàng</h3>
+                    <p><strong>Sản phẩm:</strong> {{ order.product_names }}</p>
+                    <p><strong>Tổng tiền:</strong> {{ order.total_amount|money }}</p>
+                    <p><strong>Thanh toán:</strong> {{ order.payment_method }}</p>
+                    <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
+                </div>
+            </div>
+
+            <div style="margin-top:30px;">
+                <a href="{% url 'order_payment' order.id %}" style="display:inline-block; padding:14px 24px; border-radius:12px; background:#ff6600; color:#fff; text-decoration:none;">Quay lại trang thanh toán</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

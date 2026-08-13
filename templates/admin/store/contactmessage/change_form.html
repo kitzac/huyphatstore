@@ -1,0 +1,35 @@
+{% extends "admin/change_form.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.querySelector('form');
+    if (form) {
+        form.setAttribute('autocomplete', 'off');
+        form.setAttribute('novalidate', 'true');
+    }
+
+    const buttons = document.querySelectorAll('input[type="submit"]');
+    buttons.forEach(function(btn) {
+        if (btn.name === '_continue' || btn.name === '_addanother') {
+            btn.style.display = 'none';
+        }
+        if (btn.name === '_save') {
+            btn.value = 'Cập nhật liên hệ';
+        }
+    });
+
+    document.querySelectorAll('input:not([type="submit"]), textarea, select').forEach(function(field) {
+        field.setAttribute('autocomplete', 'off');
+    });
+});
+</script>
+<style>
+    input[name="_continue"], input[name="_addanother"] {
+        display: none !important;
+    }
+</style>
+{% endblock %}
+
+

@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Liên Hệ - Huy Phát Store{% endblock %}
+
+{% block content %}
+<section class="contact-page">
+    <div class="container">
+        <div class="contact-card contact-card--grid">
+            <div class="contact-info">
+                <h2>Liên hệ Huy Phát Store</h2>
+                <p>Vui lòng liên hệ với chúng tôi qua các kênh dưới đây để được hỗ trợ nhanh nhất.</p>
+                <div class="contact-details">
+                    <div>
+                        <h3>Số điện thoại</h3>
+                        <p><a href="tel:0374557553">0374557553</a></p>
+                    </div>
+                    <div>
+                        <h3>Email</h3>
+                        <p><a href="mailto:kitzachuy@gmail.com">huyphatstore@gmail.com</a></p>
+                    </div>
+                    <div>
+                        <h3>Địa chỉ</h3>
+                        <p><a href="https://www.google.com/maps/search/?api=1&query=48+B%C3%B9i+Th%E1%BB%8B+Xu%C3%A2n" target="_blank" rel="noopener">48 Bùi Thị Xuân</a></p>
+                    </div>
+                </div>
+            </div>
+            <div class="contact-form-wrapper">
+                <h3>Gửi yêu cầu liên hệ</h3>
+                {% if messages %}
+                <div class="message-list">
+                    {% for message in messages %}
+                        <div class="message message-{{ message.tags }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <form method="post" action="{% url 'contact' %}" class="contact-form">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="name">Họ và tên</label>
+                        <input id="name" name="name" type="text" value="{{ contact_data.name }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="email">Email</label>
+                        <input id="email" name="email" type="email" value="{{ contact_data.email }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="phone">Số điện thoại</label>
+                        <input id="phone" name="phone" type="text" value="{{ contact_data.phone }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="address">Địa chỉ</label>
+                        <input id="address" name="address" type="text" value="{{ contact_data.address }}">
+                    </div>
+                    <div class="form-group">
+                        <label for="message">Nội dung cần gửi</label>
+                        <textarea id="message" name="message" rows="6" required>{{ contact_data.message }}</textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Gửi liên hệ</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

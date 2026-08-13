@@ -1,0 +1,590 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}Danh sách sản phẩm - HUY PHÁT STORE{% endblock %}
+
+{% block content %}>
+
+<div class="product-container">
+    <div class="container">
+        <!-- Header -->
+        <div class="product-header">
+            <h1>
+                {% if category == 'smartphone' %}
+                    Điện Thoại Thông Minh
+                {% elif category == 'laptop' %}
+                    Laptop
+                {% elif category == 'tablet' %}
+                    Tablet
+                {% elif category == 'accessory' %}
+                    Phụ Kiện Di Động
+                {% elif category == 'sale' %}
+                    Sale Sốc - Giảm giá 49% trở lên
+                {% else %}
+                    Sản Phẩm Khác
+                {% endif %}
+            </h1>
+            <p class="subtitle">
+                {% if category == 'sale' %}
+                    Tìm thấy {{ products.count }} sản phẩm đang giảm giá sốc
+                {% else %}
+                    Tìm thấy {{ products.count }} sản phẩm
+                {% endif %}
+            </p>
+        </div>
+
+        <!-- Filters: collapsed into a modal opened by a button -->
+        <div class="product-filters">
+            <button id="filter-toggle" class="filter-toggle" onclick="openFilterModal()">
+                <span class="filter-icon">🔍</span> Lọc
+            </button>
+
+            <!-- Sort bar (horizontal) - removed 'Nổi bật' option per design -->
+            <div class="sort-bar">
+                <ul>
+                            <li><a href="#" onclick="setSort('best_selling'); return false;" class="sort-item" data-sort="best_selling">Bán chạy</a></li>
+                    <li><a href="#" onclick="setSort('discount'); return false;" class="sort-item" data-sort="discount">Giảm giá</a></li>
+                    <li><a href="#" onclick="setSort('newest'); return false;" class="sort-item" data-sort="newest">Mới</a></li>
+                    <li><a href="#" id="price-sort-toggle" class="sort-item" data-sort="price_asc">Giá</a></li>
+                </ul>
+            </div>
+
+            <!-- Modal with filter controls -->
+            <div id="filter-modal" class="filter-modal" style="display:none;">
+                <div class="filter-modal-content">
+                    <div class="filter-modal-header">
+                        <h3>Tất cả bộ lọc</h3>
+                        <button class="close-modal" onclick="closeFilterModal()">× Đóng</button>
+                    </div>
+
+                    <form id="filter-form" onsubmit="applyFilters(); return false;">
+                        <div class="filter-section">
+                            <label for="brand-filter">Hãng</label>
+                            <div>
+                                <select id="brand-filter">
+                                    <option value="">Tất cả hãng</option>
+                                    {% for brand in brands %}
+                                        <option value="{{ brand }}" {% if selected_brand == brand %}selected{% endif %}>{{ brand }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="filter-section">
+                            <label>Giá</label>
+                            <div class="price-range">
+                                <div class="price-range-track" id="price-range-track"></div>
+                                <input type="range" id="price-range-min" class="range-min" min="{{ price_min_limit }}" max="{{ price_max_limit }}" step="100000">
+                                <input type="range" id="price-range-max" class="range-max" min="{{ price_min_limit }}" max="{{ price_max_limit }}" step="100000">
+                            </div>
+                            <div class="price-inputs">
+                                <div class="price-input-wrap">
+                                    <input id="min-price" name="min-price" type="text" inputmode="numeric" pattern="[0-9.]*" placeholder="0" value="{{ min_price }}" oninput="formatPriceInput(this); syncPriceSlider();">
+                                    <span class="price-unit">đ</span>
+                                </div>
+                                <div class="price-input-wrap">
+                                    <input id="max-price" name="max-price" type="text" inputmode="numeric" pattern="[0-9.]*" placeholder="0" value="{{ max_price }}" oninput="formatPriceInput(this); syncPriceSlider();">
+                                    <span class="price-unit">đ</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="filter-actions">
+                            <button type="button" class="btn-filter" onclick="applyFilters()">Áp dụng</button>
+                            <button type="button" class="btn-secondary" onclick="resetFilters()">Đặt lại</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Products Grid -->
+        <div class="products-grid">
+            {% if products %}
+                {% for product in products %}
+                <a href="{% url 'product_detail' product.id %}" style="text-decoration: none; color: inherit;">
+                    <div class="product-card">
+                        <!-- Discount Badge -->
+                        {% if product.discount_percent > 0 %}
+                        <div class="discount-badge">-{{ product.discount_percent }}%</div>
+                        {% endif %}
+
+                        <!-- Product Image -->
+                        <div class="product-image">
+                            {% if product.image %}
+                                <img src="{{ product.image.url }}" alt="{{ product.name }}" style="width: 100%; height: 100%; object-fit: cover;">
+                            {% else %}
+                                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background-color: #f0f0f0; color: #999;">
+                                    <span>Chưa có ảnh</span>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Product Info -->
+                        <div class="product-info">
+                            <h3 class="product-name">{{ product.name }}</h3>
+                            
+                            <div class="product-price">
+                                <span class="price-current">{{ product.price|money }}</span>
+                                {% if product.original_price %}
+                                <span class="price-original">{{ product.original_price|money }}</span>
+                                {% endif %}
+                            </div>
+
+                            <div class="product-actions">
+                                <button class="btn-add-cart" onclick="event.preventDefault(); addToCart({{ product.id }})">
+                                    <i class="fas fa-shopping-cart"></i> Thêm vào giỏ
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+            {% else %}
+                <div class="no-products">
+                    <p>Không tìm thấy sản phẩm nào</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div id="notification"></div>
+
+<script>
+    function showNotification(message, type = 'success') {
+        const notifEl = document.getElementById('notification');
+        notifEl.textContent = message;
+        notifEl.className = 'notification ' + (type === 'error' ? 'error' : '');
+        notifEl.style.display = 'block';
+        
+        setTimeout(() => {
+            notifEl.style.display = 'none';
+        }, 3000);
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function updateCartCount(count) {
+        // Update cart count in header if exists
+        const cartCountEl = document.getElementById('cart-count');
+        if (cartCountEl) {
+            cartCountEl.textContent = count;
+        }
+    }
+
+    function addToCart(productId) {
+        fetch('/add-to-cart/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: 1
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification(data.message, 'success');
+                updateCartCount(data.cart_count);
+            } else {
+                showNotification(data.message || 'Có lỗi xảy ra!', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showNotification('Có lỗi khi thêm sản phẩm vào giỏ hàng!', 'error');
+        });
+    }
+
+    function formatPriceInput(input) {
+        const raw = input.value.replace(/\D/g, '');
+        if (!raw) {
+            input.value = '';
+            return;
+        }
+        const formatted = raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        input.value = formatted;
+    }
+    function getNumericValue(value) {
+        return value ? value.replace(/\./g, '') : '';
+    }
+
+    // Determine currently selected sort from the sort-bar
+    function getActiveSort() {
+        const active = document.querySelector('.sort-item.active');
+        if (active) return active.dataset.sort || active.id === 'price-sort-toggle' ? active.dataset.sort : active.dataset.sort;
+        return '';
+    }
+
+    function applyFilters(url) {
+        url = url || new URL(window.location);
+        const brandEl = document.getElementById('brand-filter');
+        const brand = brandEl ? brandEl.value : '';
+        const minPrice = getNumericValue(document.getElementById('min-price').value);
+        const maxPrice = getNumericValue(document.getElementById('max-price').value);
+
+        const activeSortEl = document.querySelector('.sort-item.active');
+        let sort = '';
+        if (activeSortEl) {
+            if (activeSortEl.id === 'price-sort-toggle') {
+                sort = activeSortEl.dataset.sort || 'price_asc';
+            } else {
+                sort = activeSortEl.dataset.sort || '';
+            }
+        }
+
+        if (brand) url.searchParams.set('brand', brand); else url.searchParams.delete('brand');
+        if (sort) url.searchParams.set('sort', sort); else url.searchParams.delete('sort');
+        if (minPrice) url.searchParams.set('min_price', minPrice); else url.searchParams.delete('min_price');
+        if (maxPrice) url.searchParams.set('max_price', maxPrice); else url.searchParams.delete('max_price');
+
+        window.location.href = url.toString();
+    }
+
+    // Modal controls
+    function openFilterModal() {
+        document.getElementById('filter-modal').style.display = 'block';
+        initPriceControls();
+    }
+    function closeFilterModal() { document.getElementById('filter-modal').style.display = 'none'; }
+
+    function resetFilters() {
+        document.getElementById('brand-filter').value = '';
+        document.getElementById('min-price').value = '';
+        document.getElementById('max-price').value = '';
+        const minRange = document.getElementById('price-range-min');
+        const maxRange = document.getElementById('price-range-max');
+        if (minRange && maxRange) {
+            minRange.value = minRange.min;
+            maxRange.value = maxRange.max;
+            updatePriceRangeFill();
+        }
+    }
+
+    function updatePriceInputs(minValue, maxValue) {
+        const minInput = document.getElementById('min-price');
+        const maxInput = document.getElementById('max-price');
+        if (minInput) minInput.value = String(minValue).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        if (maxInput) maxInput.value = String(maxValue).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function getSliderValues() {
+        const minRange = document.getElementById('price-range-min');
+        const maxRange = document.getElementById('price-range-max');
+        return {
+            min: minRange ? parseInt(minRange.value, 10) : 0,
+            max: maxRange ? parseInt(maxRange.value, 10) : 0,
+            minBound: minRange ? parseInt(minRange.min, 10) : 0,
+            maxBound: maxRange ? parseInt(maxRange.max, 10) : 0,
+        };
+    }
+
+    function updatePriceRangeFill() {
+        const track = document.getElementById('price-range-track');
+        const minRange = document.getElementById('price-range-min');
+        const maxRange = document.getElementById('price-range-max');
+        if (!track || !minRange || !maxRange) return;
+
+        const minVal = parseInt(minRange.value, 10);
+        const maxVal = parseInt(maxRange.value, 10);
+        const minBound = parseInt(minRange.min, 10);
+        const maxBound = parseInt(maxRange.max, 10);
+        const leftPercent = ((minVal - minBound) / (maxBound - minBound)) * 100;
+        const rightPercent = ((maxVal - minBound) / (maxBound - minBound)) * 100;
+        track.style.left = `${leftPercent}%`;
+        track.style.width = `${rightPercent - leftPercent}%`;
+    }
+
+    function syncPriceSlider() {
+        const minRange = document.getElementById('price-range-min');
+        const maxRange = document.getElementById('price-range-max');
+        const minInput = document.getElementById('min-price');
+        const maxInput = document.getElementById('max-price');
+        if (!minRange || !maxRange) return;
+
+        const minValue = getNumericValue(minInput.value) || minRange.min;
+        const maxValue = getNumericValue(maxInput.value) || maxRange.max;
+        const minBound = parseInt(minRange.min, 10);
+        const maxBound = parseInt(maxRange.max, 10);
+        const parsedMin = Math.min(Math.max(parseInt(minValue, 10), minBound), maxBound);
+        const parsedMax = Math.min(Math.max(parseInt(maxValue, 10), minBound), maxBound);
+        if (parsedMin > parsedMax) {
+            minRange.value = parsedMax;
+            maxRange.value = parsedMax;
+            updatePriceInputs(parsedMax, parsedMax);
+        } else {
+            minRange.value = parsedMin;
+            maxRange.value = parsedMax;
+            updatePriceInputs(parsedMin, parsedMax);
+        }
+        updatePriceRangeFill();
+    }
+
+    // Price slider sync
+    function initPriceControls() {
+        const minRange = document.getElementById('price-range-min');
+        const maxRange = document.getElementById('price-range-max');
+        const minInput = document.getElementById('min-price');
+        const maxInput = document.getElementById('max-price');
+
+        if (!minRange || !maxRange) return;
+
+        const minVal = getNumericValue(minInput.value) || minRange.min;
+        const maxVal = getNumericValue(maxInput.value) || maxRange.max;
+        const minBound = parseInt(minRange.min, 10);
+        const maxBound = parseInt(maxRange.max, 10);
+        const initialMin = Math.min(Math.max(parseInt(minVal, 10), minBound), maxBound);
+        const initialMax = Math.min(Math.max(parseInt(maxVal, 10), minBound), maxBound);
+
+        minRange.value = Math.min(initialMin, initialMax);
+        maxRange.value = Math.max(initialMin, initialMax);
+        updatePriceInputs(minRange.value, maxRange.value);
+        updatePriceRangeFill();
+
+        minRange.addEventListener('input', function() {
+            if (parseInt(minRange.value, 10) > parseInt(maxRange.value, 10)) {
+                minRange.value = maxRange.value;
+            }
+            updatePriceInputs(minRange.value, maxRange.value);
+            updatePriceRangeFill();
+        });
+
+        maxRange.addEventListener('input', function() {
+            if (parseInt(maxRange.value, 10) < parseInt(minRange.value, 10)) {
+                maxRange.value = minRange.value;
+            }
+            updatePriceInputs(minRange.value, maxRange.value);
+            updatePriceRangeFill();
+        });
+
+        if (minInput) {
+            minInput.addEventListener('input', function() {
+                formatPriceInput(minInput);
+                syncPriceSlider();
+            });
+        }
+        if (maxInput) {
+            maxInput.addEventListener('input', function() {
+                formatPriceInput(maxInput);
+                syncPriceSlider();
+            });
+        }
+    }
+
+    // Sorting handlers
+    function updatePriceToggleLabel(sortKey) {
+        const priceToggle = document.getElementById('price-sort-toggle');
+        if (!priceToggle) return;
+        priceToggle.textContent = sortKey === 'price_desc' ? 'Giá: giảm dần' : 'Giá: tăng dần';
+    }
+
+    function setSort(sortKey) {
+        document.querySelectorAll('.sort-item').forEach(el => el.classList.remove('active'));
+        const priceToggle = document.getElementById('price-sort-toggle');
+        if (priceToggle) {
+            priceToggle.textContent = 'Giá';
+            priceToggle.dataset.sort = 'price_asc';
+        }
+
+        const el = document.querySelector(`.sort-item[data-sort="${sortKey}"]`);
+        if (el) {
+            el.classList.add('active');
+            if (sortKey === 'price_asc' || sortKey === 'price_desc') {
+                if (priceToggle) {
+                    priceToggle.dataset.sort = sortKey;
+                    priceToggle.classList.add('active');
+                    updatePriceToggleLabel(sortKey);
+                }
+            }
+        }
+        applyFilters();
+    }
+
+    // Price sort toggle: toggles between asc/desc
+    document.addEventListener('DOMContentLoaded', function() {
+        const priceToggle = document.getElementById('price-sort-toggle');
+        const params = new URL(window.location).searchParams;
+        const current = params.get('sort');
+
+        if (priceToggle) {
+            if (current === 'price_asc' || current === 'price_desc') {
+                priceToggle.dataset.sort = current;
+                priceToggle.classList.add('active');
+                updatePriceToggleLabel(current);
+            } else {
+                priceToggle.textContent = 'Giá';
+                priceToggle.dataset.sort = 'price_asc';
+            }
+            priceToggle.addEventListener('click', function(e) {
+                e.preventDefault();
+                const cur = priceToggle.dataset.sort === 'price_asc' ? 'price_desc' : 'price_asc';
+                document.querySelectorAll('.sort-item').forEach(el => el.classList.remove('active'));
+                priceToggle.dataset.sort = cur;
+                priceToggle.classList.add('active');
+                updatePriceToggleLabel(cur);
+                applyFilters();
+            });
+        }
+
+        if (current) {
+            const el = document.querySelector(`.sort-item[data-sort="${current}"]`);
+            if (el) el.classList.add('active');
+        }
+    });
+</script>
+
+<style>
+    .notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: #28a745;
+        color: white;
+        padding: 15px 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 9999;
+        animation: slideIn 0.3s ease-out;
+        display: none;
+    }
+    @keyframes slideIn {
+        from {
+            transform: translateX(400px);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    .notification.error {
+        background: #dc3545;
+    }
+    /* Filter modal and sort bar styles */
+    .filter-toggle {
+        background: #fff;
+        border: 1px solid #d0d7de;
+        padding: 6px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+    .sort-bar ul { list-style: none; padding: 0; margin: 8px 0 0 0; display:flex; gap:12px; }
+    .sort-bar .sort-item { color:#333; text-decoration:none; padding:6px 8px; border-radius:6px; }
+    .sort-bar .sort-item.active { background:#eef6ff; color:#0366d6; }
+
+    .filter-modal { position:fixed; inset:0; background: rgba(0,0,0,0.4); display:flex; align-items:flex-start; justify-content:center; padding-top:40px; z-index:9998; }
+    .filter-modal-content { background:#fff; width:680px; max-width:95%; border-radius:8px; padding:18px; box-shadow:0 8px 30px rgba(0,0,0,.2); }
+    .filter-modal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+    .close-modal {
+        background: #f3f4f6;
+        border: 1px solid #d1d5db;
+        color: #111827;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+    }
+    .close-modal:hover {
+        background: #e5e7eb;
+        border-color: #9ca3af;
+        transform: translateY(-1px);
+    }
+    .close-modal:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(59,130,246,0.24);
+    }
+    .filter-section { margin-bottom:12px; }
+    .price-range { position: relative; width: 100%; height: 50px; }
+    .price-range-track { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); height: 6px; background: #e0e0e0; border-radius: 999px; }
+    .price-range input[type=range] {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 100%;
+        height: 44px;
+        padding: 0;
+        margin: 0;
+        transform: translateY(-50%);
+        box-sizing: border-box;
+        pointer-events: none;
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+    }
+    .price-range input[type=range].range-min { z-index: 3; }
+    .price-range input[type=range].range-max { z-index: 2; }
+    .price-range input[type=range]::-webkit-slider-thumb {
+        pointer-events: all;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #0366d6;
+        border: 2px solid white;
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.12);
+        -webkit-appearance: none;
+        margin-top: -6px;
+    }
+    .price-range input[type=range]::-moz-range-thumb {
+        pointer-events: all;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #0366d6;
+        border: 2px solid white;
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.12);
+        margin-top: -6px;
+    }
+    .price-range input[type=range]::-webkit-slider-runnable-track {
+        height: 44px;
+        background: transparent;
+    }
+    .price-range input[type=range]::-moz-range-track {
+        height: 44px;
+        background: transparent;
+    }
+    .price-range input[type=range]::-webkit-slider-runnable-track {
+        height: 6px;
+        background: transparent;
+    }
+    .price-range input[type=range]::-moz-range-track {
+        height: 6px;
+        background: transparent;
+    }
+    .price-inputs { display:flex; gap:10px; margin-top:16px; }
+    .price-input-wrap { position: relative; width: 50%; }
+    .price-input-wrap input { width: 100%; padding:8px 28px 8px 12px; border:1px solid #ddd; border-radius:6px; }
+    .price-unit {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #4b5563;
+        font-size: 0.95rem;
+        pointer-events: none;
+    }
+    .filter-actions { display:flex; gap:8px; margin-top:12px; }
+    .filter-actions button { flex: 1; min-width: 0; }
+    .btn-filter { background:#0366d6; color:#fff; border:none; padding:10px 0; border-radius:6px; cursor:pointer; }
+    .btn-secondary { background:#dc2626; color:#fff; border:none; padding:10px 0; border-radius:6px; cursor:pointer; }
+</style>
+
+{% endblock %}

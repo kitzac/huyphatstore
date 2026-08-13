@@ -1,0 +1,281 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://kit.fontawesome.com/c5c2296345.js" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/product_list.css' %}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <title>{% block title %}HUY PHÁT STORE{% endblock %}</title>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% block header %}
+    <header>
+        <img src="{% static 'img/11.PNG' %}" width="1200" alt="">
+    </header>
+    {% endblock %}
+
+    {% block nav %}
+    <nav>
+    <div class="container">
+        <ul>
+            <li><a href="{% url 'index' %}"><img style="width: 150px;" src="{% static 'img/logo.PNG' %}"></a></li>
+            <li style="margin-right: 20px; position: relative;">
+                <form method="GET" action="{% url 'search_products' %}" style="display: flex; width: 100%; margin: 0;" id="search-form">
+                    <input type="text" name="q" id="search-input" placeholder="Bạn tìm gì..." style="width: 100%; padding: 10px 15px; border-radius: 25px; border: none; background-color: white; font-size: 14px; outline: none; color: #333;">
+                </form>
+                <div id="search-suggestions-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ddd; border-radius: 8px; max-height: 400px; overflow-y: auto; z-index: 1000; margin-top: 5px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+                    <div id="suggestions-container"></div>
+                </div>
+            </li>
+            <li><a href="{% url 'view_cart' %}" style="text-decoration: none; color: inherit;"><button><i class="fa-solid fa-cart-shopping"></i>Giỏ Hàng</button></a></li>
+            <li><a href="{% url 'order_list' %}">Lịch sử<br>đơn hàng</a></li>
+            <li><a href="{% url 'product_list' %}?category=sale"><span class="btn-content"><span class="btn-top"></span></span>Sale Sốc!!!</a></li>
+            <li><a href="{% url 'contact' %}">Liên Hệ</a></li>
+            {% if user_name %}
+            <li><a href="{% url 'info' %}">Xin chào, {{ user_name }}</a></li>
+            <li><a href="{% url 'logout' %}">Đăng Xuất</a></li>
+            {% else %}
+            <li><a href="{% url 'login' %}">Đăng Nhập</a></li>
+            {% endif %}
+        </ul>
+    </div>
+    </nav>
+    {% endblock %}
+
+    <div id="notification"></div>
+
+    {% if messages %}
+    <div class="messages-container" style="display: none;">
+        {% for message in messages %}
+            <div class="message {% if message.tags %}{{ message.tags }}{% endif %}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% block menu_bar %}
+    <section class ="menu-bar">
+        <div class="container">
+            <div class="menu-bar-content">
+                <ul>
+                    <li><a href="{% url 'product_list' %}?category=smartphone"><i class="fa-solid fa-mobile"></i>Điện Thoại</a></li>
+                    <li><a href="{% url 'product_list' %}?category=laptop"><i class="fa-solid fa-laptop"></i>Laptop</a></li>
+                    <li><a href="{% url 'product_list' %}?category=tablet"><i class="fa-solid fa-tablet"></i>Tablet</a></li>
+                    <li><a href="{% url 'product_list' %}?category=accessory"><i class="fa-solid fa-headphones"></i>Phụ Kiện Di Động</a></li>
+                    <li><a href="{% url 'product_list' %}?category=other"><i class="fa-solid fa-cube"></i>Khác</a></li>
+                </ul>
+            </div>
+        </div>
+    </section>
+    {% endblock %}
+
+    {% block content %}{% endblock %}
+
+    {% block footer %}
+    {% include 'footer.html' %}
+    {% endblock %}
+
+    <script src="{% static 'js/script.js' %}"></script>
+    <script>
+        // Display Django messages as notifications
+        document.addEventListener('DOMContentLoaded', function() {
+            const messagesContainer = document.querySelector('.messages-container');
+            if (messagesContainer) {
+                const messages = messagesContainer.querySelectorAll('.message');
+                messages.forEach(msg => {
+                    const text = msg.textContent;
+                    const type = msg.classList.contains('error') ? 'error' : 'success';
+                    showNotification(text, type);
+                });
+            }
+        });
+    </script>
+    <style>
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #28a745;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 9999;
+            animation: slideIn 0.3s ease-out;
+            display: none;
+        }
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        .notification.error {
+            background: #dc3545;
+        }
+        
+        /* Search Suggestions Styles */
+        .suggestion-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            transition: background-color 0.2s;
+        }
+        .suggestion-item:hover {
+            background-color: #f9f9f9;
+        }
+        .suggestion-item img {
+            width: 50px;
+            height: 50px;
+            object-fit: cover;
+            border-radius: 4px;
+        }
+        .suggestion-item-info {
+            flex: 1;
+        }
+        .suggestion-item-name {
+            font-weight: 500;
+            color: #333;
+            margin-bottom: 4px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .suggestion-item-price {
+            color: #e74c3c;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .suggestion-item-discount {
+            color: #999;
+            text-decoration: line-through;
+            font-size: 12px;
+            margin-left: 5px;
+        }
+        .suggestion-category {
+            padding: 10px 15px;
+            background-color: #f5f5f5;
+            font-weight: 600;
+            font-size: 13px;
+            color: #666;
+            margin: -15px -15px 0 -15px;
+            padding: 10px 15px;
+            border-bottom: 1px solid #ddd;
+        }
+        .suggestions-empty {
+            padding: 15px;
+            text-align: center;
+            color: #999;
+            font-size: 14px;
+        }
+    </style>
+    
+    <script>
+        // Search Suggestions Script
+        document.addEventListener('DOMContentLoaded', function() {
+            const searchInput = document.getElementById('search-input');
+            const suggestionsDropdown = document.getElementById('search-suggestions-dropdown');
+            const suggestionsContainer = document.getElementById('suggestions-container');
+            let suggestionsTimeout;
+            
+            if (!searchInput) return;
+            
+            searchInput.addEventListener('input', function() {
+                clearTimeout(suggestionsTimeout);
+                const query = this.value.trim();
+                
+                if (query.length < 2) {
+                    suggestionsDropdown.style.display = 'none';
+                    return;
+                }
+                
+                suggestionsTimeout = setTimeout(() => {
+                    fetchSuggestions(query);
+                }, 300);
+            });
+            
+            searchInput.addEventListener('focus', function() {
+                if (this.value.length >= 2) {
+                    fetchSuggestions(this.value.trim());
+                }
+            });
+            
+            // Close suggestions when clicking outside
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('li[style*="margin-right: 20px"]')) {
+                    suggestionsDropdown.style.display = 'none';
+                }
+            });
+            
+            function fetchSuggestions(query) {
+                fetch(`/api/search-suggestions/?q=${encodeURIComponent(query)}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.products && data.products.length > 0) {
+                            displaySuggestions(data.products);
+                            suggestionsDropdown.style.display = 'block';
+                        } else {
+                            suggestionsContainer.innerHTML = '<div class="suggestions-empty">Không tìm thấy sản phẩm nào</div>';
+                            suggestionsDropdown.style.display = 'block';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error fetching suggestions:', error);
+                        suggestionsDropdown.style.display = 'none';
+                    });
+            }
+            
+            function displaySuggestions(products) {
+                let html = '';
+                
+                products.forEach(product => {
+                    const priceFormatted = formatPrice(product.price);
+                    const discountHtml = product.discount > 0 ? `<span style="color: #e74c3c; font-weight: bold;">-${product.discount}%</span>` : '';
+                    const originalPriceHtml = product.original_price ? `<span class="suggestion-item-discount">${formatPrice(product.original_price)}</span>` : '';
+                    
+                    html += `
+                        <div class="suggestion-item" onclick="window.location.href='/products/${product.id}/'">
+                            ${product.image ? `<img src="${product.image}" alt="${product.name}">` : `<div style="width: 50px; height: 50px; background: #f0f0f0; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #999;">Ảnh</div>`}
+                            <div class="suggestion-item-info">
+                                <div class="suggestion-item-name">${product.name}</div>
+                                <div class="suggestion-item-price">
+                                    ${priceFormatted}
+                                    ${discountHtml}
+                                    ${originalPriceHtml}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                suggestionsContainer.innerHTML = html;
+            }
+            
+            function formatPrice(price) {
+                return new Intl.NumberFormat('vi-VN', {
+                    style: 'currency',
+                    currency: 'VND',
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 0
+                }).format(price);
+            }
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

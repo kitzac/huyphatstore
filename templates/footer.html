@@ -1,0 +1,92 @@
+{% load static %}
+
+<footer class="footer-section">
+    <div class="footer-card">
+
+        <div class="footer-top">
+
+            <!-- LEFT -->
+            <div class="footer-left">
+                <a href="{% url 'index' %}" class="footer-logo-link">
+                    <img src="{% static 'img/logo.PNG' %}" alt="Huy Phát Store">
+                </a>
+
+                <p class="footer-desc">
+                    Huy Phát Store chuyên cung cấp điện thoại, laptop và phụ kiện chính hãng với mức giá tốt nhất thị trường.
+                </p>
+
+                <div class="footer-highlights">
+                    <div class="feature-item">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>Sản phẩm chính hãng 100%</span>
+                    </div>
+
+                    <div class="feature-item">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>Bảo hành uy tín</span>
+                    </div>
+
+                    <div class="feature-item">
+                        <i class="fa-solid fa-truck-fast"></i>
+                        <span>Giao hàng toàn quốc</span>
+                    </div>
+
+                    <div class="feature-item">
+                        <i class="fa-solid fa-headset"></i>
+                        <span>Hỗ trợ khách hàng 24/7</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTER -->
+            <div class="footer-middle">
+
+                <div class="footer-box">
+                    <h4>Liên hệ</h4>
+
+                    <a href="tel:0374557553">
+                        <i class="fa-solid fa-phone"></i>
+                        0374 557 553
+                    </a>
+
+                    <a href="mailto:huyphatstore@gmail.com">
+                        <i class="fa-solid fa-envelope"></i>
+                        huyphatstore@gmail.com
+                    </a>
+
+                    <a href="#">
+                        <i class="fa-solid fa-location-dot"></i>
+                        48 Bùi Thị Xuân, TP.HCM
+                    </a>
+
+                    <a href="{% url 'contact' %}">
+                        <i class="fa-solid fa-headset"></i>
+                        Liên hệ tư vấn
+                    </a>
+                </div>
+
+            </div>
+
+            <!-- RIGHT -->
+            <div class="footer-right">
+
+                <h4>Bản đồ cửa hàng</h4>
+
+                <div class="footer-map-container">
+                    <iframe
+                        src="https://www.google.com/maps?q=48+Bui+Thi+Xuan,+Ho+Chi+Minh,+Vietnam&output=embed"
+                        loading="lazy"
+                        allowfullscreen>
+                    </iframe>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="footer-bottom">
+            © 2026 Huy Phát Store - All Rights Reserved
+        </div>
+
+    </div>
+</footer>

@@ -1,0 +1,257 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static %}
+
+{% block title %}{{ block.super }} | Trang chủ{% endblock %}
+
+{% block extrahead %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="content-main" class="dashboard">
+    <section class="dashboard-hero" aria-labelledby="dashboard-title">
+        <div>
+            <p class="eyebrow">Tổng quan hệ thống</p>
+            <h1 id="dashboard-title">Xin chào, {{ user.get_short_name|default:user.username }}</h1>
+            <p>Quản lý sản phẩm, tài khoản và hình ảnh bán hàng trong một không gian rõ ràng, nhanh và dễ thao tác.</p>
+        </div>
+        <a class="hero-action" href="{% url 'admin:store_product_add' %}">Thêm sản phẩm</a>
+    </section>
+
+    {% block content_title %}{% endblock %}
+
+    <!-- NEW DASHBOARD METRICS -->
+    <div class="dashboard-revenue-container">
+        <div class="revenue-dashboard-header">
+            <div class="revenue-dashboard-title">
+                <h2 style="color: #FFFFFF;">Thống kê tổng quan</h2>
+                <p class="revenue-dashboard-subtitle">Chọn chế độ thống kê để xem doanh thu, người dùng hoặc sản phẩm.</p>
+            </div>
+            <div class="dashboard-top-actions">
+                <div class="dashboard-tabs" role="tablist" aria-label="Chế độ thống kê">
+                    <button type="button" class="dashboard-mode-button{% if selected_mode == 'revenue' %} active{% endif %}" data-mode="revenue">Doanh thu</button>
+                    <button type="button" class="dashboard-mode-button{% if selected_mode == 'users' %} active{% endif %}" data-mode="users">Người dùng</button>
+                    <button type="button" class="dashboard-mode-button{% if selected_mode == 'products' %} active{% endif %}" data-mode="products">Sản phẩm</button>
+                </div>
+                <form id="dashboard-date-filter-form" class="dashboard-date-filter" method="get" action="">
+                    <input type="hidden" name="mode" value="{{ selected_mode }}">
+                    <input type="hidden" name="stats_date" id="stats_date" value="{{ selected_date_str }}">
+                    <div class="date-range-wrapper">
+                        <div class="date-input-group">
+                            <label for="from_date">Từ ngày</label>
+                            <input type="date" id="from_date" name="from_date" lang="vi" value="{{ from_date_str }}" aria-label="Từ ngày thống kê">
+                        </div>
+                        <span class="date-separator">→</span>
+                        <div class="date-input-group">
+                            <label for="to_date">Đến ngày</label>
+                            <input type="date" id="to_date" name="to_date" lang="vi" value="{{ to_date_str }}" aria-label="Đến ngày thống kê">
+                        </div>
+                        <button type="submit" class="date-submit">Áp dụng</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="kpi-cards-row">
+            <div class="kpi-card clickable" data-chart-mode="completed_revenue">
+                <div class="kpi-card-label">Doanh thu đơn hoàn thành</div>
+                <div class="kpi-card-value">{{ kpi_data.today_revenue_display }}</div>
+                <div class="kpi-card-change {{ kpi_data.revenue_change_type }}">
+                    {% if kpi_data.revenue_change_type == 'increase' %}
+                        ↑
+                    {% elif kpi_data.revenue_change_type == 'decrease' %}
+                        ↓
+                    {% else %}
+                        →
+                    {% endif %}
+                    {{ kpi_data.revenue_change_percent }}%
+                </div>
+            </div>
+
+            <div class="kpi-card clickable" data-chart-mode="orders">
+                <div class="kpi-card-label">Số đơn hoàn thành</div>
+                <div class="kpi-card-value">{{ kpi_data.today_orders }}</div>
+                <div class="kpi-card-change neutral">Đã hoàn thành</div>
+            </div>
+
+            <div class="kpi-card clickable" data-chart-mode="phones">
+                <div class="kpi-card-label">Số điện thoại bán</div>
+                <div class="kpi-card-value">{{ kpi_data.today_phones_sold }}</div>
+                <div class="kpi-card-change neutral">Đơn hoàn thành</div>
+            </div>
+
+            <div class="kpi-card clickable" data-chart-mode="products">
+                <div class="kpi-card-label">Tổng sản phẩm</div>
+                <div class="kpi-card-value">{{ total_products }}</div>
+                <div class="kpi-card-change neutral">Kho hiện có</div>
+            </div>
+        </div>
+
+        <div class="revenue-chart-section">
+            <div class="chart-panel-header">
+                <div>
+                    <h3 id="chart-mode-title">Doanh thu</h3>
+                    <p id="chart-mode-subtitle">Doanh thu chỉ tính đơn hoàn thành trong ngày.</p>
+                </div>
+            </div>
+
+            <div class="chart-container-wrapper">
+                <!-- Revenue Date Picker - Only visible for completed_revenue mode -->
+                <div id="revenue-date-picker" class="revenue-date-picker{% if selected_mode == 'revenue' %} show{% endif %}">
+                    <div class="revenue-date-picker-content">
+                        <label for="revenue-single-date">Chọn ngày để xem doanh thu:</label>
+                        <div class="revenue-date-picker-controls">
+                            <input type="date" id="revenue-single-date" class="date-input" value="{{ selected_date_str }}">
+                            <button type="button" id="revenue-search-btn" class="revenue-search-btn">Tìm kiếm</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-chart-container"
+                     data-chart='{{ chart_data_json|safe }}'
+                     data-selected-mode="{{ selected_mode }}">
+                    <div class="chart-empty-state">
+                        <div class="chart-empty-icon">📊</div>
+                        <div class="chart-empty-text">Đang tải biểu đồ...</div>
+                    </div>
+                </div>
+                <div class="dashboard-chart-legend" aria-label="Chú thích biểu đồ"></div>
+            </div>
+        </div>
+    </div>
+
+
+    {% block app_list %}
+    <section class="dashboard-section">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">Dữ liệu</p>
+                <h2>Quản lý danh mục</h2>
+            </div>
+        </div>
+
+        <div class="app-list-module">
+            {% if app_list %}
+                {% for app in app_list %}
+                <article class="app-block">
+                    <h3 class="app-name">
+                        {% if app.app_url %}
+                            <a href="{{ app.app_url }}">{{ app.name }}</a>
+                        {% else %}
+                            {{ app.name }}
+                        {% endif %}
+                    </h3>
+                    <table>
+                        <caption>Các mục trong ứng dụng {{ app.name }}</caption>
+                        <tbody>
+                        {% for model in app.models %}
+                        <tr class="model-row">
+                            <th scope="row" class="field-model-name">
+                                {% if model.admin_url %}
+                                    <a href="{{ model.admin_url }}">{{ model.name }}</a>
+                                {% else %}
+                                    <span>{{ model.name }}</span>
+                                {% endif %}
+                            </th>
+                            <td class="field-model-actions">
+                                {% if model.add_url %}
+                                    <a href="{{ model.add_url }}" class="addlink">Thêm mới</a>
+                                {% endif %}
+                                {% if model.admin_url %}
+                                    <a href="{{ model.admin_url }}" class="changelink">Quản lý</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </article>
+                {% endfor %}
+            {% else %}
+                <p class="empty-state">Chưa có ứng dụng nào để hiển thị.</p>
+            {% endif %}
+        </div>
+    </section>
+    {% endblock %}
+
+    {% block recent_actions %}
+    <section class="dashboard-section">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">Nhật ký</p>
+                <h2>Hoạt động gần đây</h2>
+            </div>
+        </div>
+
+        <div id="recent-actions-module" class="module recent-actions-module">
+            {% load log %}
+            {% get_admin_log 10 as admin_log %}
+            {% if admin_log %}
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Thời gian</th>
+                        <th scope="col">Người dùng</th>
+                        <th scope="col">Hành động</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for entry in admin_log %}
+                <tr>
+                    <td class="field-time">{{ entry.action_time|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        {% if entry.user.get_full_name %}
+                            {{ entry.user.get_full_name }}
+                        {% else %}
+                            {{ entry.user }}
+                        {% endif %}
+                    </td>
+                    <td class="field-action">
+                        {% if entry.is_addition %}
+                            <span class="badge badge-addition">Thêm</span>
+                        {% elif entry.is_change %}
+                            <span class="badge badge-change">Sửa</span>
+                        {% elif entry.is_deletion %}
+                            <span class="badge badge-deletion">Xóa</span>
+                        {% endif %}
+                        <span>{{ entry.object_repr }}</span>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+                <p class="empty-state">Chưa có hoạt động nào.</p>
+            {% endif %}
+        </div>
+    </section>
+    {% endblock %}
+</div>
+
+<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=3"></script>
+<script>
+// Debug: Check if external script loads
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('[Dashboard] DOMContentLoaded fired');
+    console.log('[Dashboard] DashboardDonutChart type:', typeof DashboardDonutChart);
+    console.log('[Dashboard] Window keys with Dashboard:', Object.keys(window).filter(k => k.includes('Dashboard')));
+    
+    if (typeof DashboardDonutChart !== 'undefined') {
+        const chartContainer = document.querySelector('.dashboard-chart-container');
+        if (chartContainer) {
+            try {
+                const chartData = JSON.parse(chartContainer.dataset.chart || '{}');
+                const selectedMode = chartContainer.dataset.selectedMode || 'revenue';
+                const chart = new DashboardDonutChart(chartContainer, chartData, selectedMode);
+                console.log('[Dashboard] Chart initialized successfully');
+            } catch (e) {
+                console.error('[Dashboard] Error initializing chart:', e);
+            }
+        }
+    } else {
+        console.warn('[Dashboard] DashboardDonutChart not defined, external script may not have loaded');
+    }
+});
+</script>
+{% endblock %}

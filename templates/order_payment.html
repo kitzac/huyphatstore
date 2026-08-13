@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% load static money_filters %}
+
+{% block title %}Thanh toán - Đơn hàng #{{ order.id }}{% endblock %}
+
+{% block content %}
+<section style="padding: 40px 0;">
+    <div class="container" style="max-width: 1100px; margin:auto;">
+        <div style="display:flex; gap:24px; flex-wrap:wrap;">
+            {% if order.payment_method == 'COD' %}
+                <!-- COD Payment Section -->
+                <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
+                    <h2 style="margin-bottom:20px;">Thanh toán khi nhận hàng (COD)</h2>
+                    <div style="margin-top:20px; padding:20px; border-radius:18px; background:#c3e6cb; color:#155724; border:1px solid #b1dfbb;">
+                        <p style="margin:0 0 10px; font-weight:700; font-size:1.1rem;">✓ Đơn hàng đã được ghi nhận</p>
+                        <p style="margin:0;">Nhân viên sẽ liên hệ với bạn trong thời gian sớm nhất để xác nhận đơn hàng.</p>
+                        <p style="margin:10px 0 0;">Vui lòng chuẩn bị số tiền: <strong style="font-size:1.2rem;">{{ order.total_amount|money }}</strong></p>
+                    </div>
+                    <div style="margin-top:20px; padding:20px; background:#f8f9ff; border-radius:18px;">
+                        <p style="margin:0 0 10px; font-weight:700;">Số tiền cần thanh toán</p>
+                        <p style="font-size:2rem; color:#ff6600; font-weight:700; margin:0;">{{ order.total_amount|money }}</p>
+                    </div>
+                    <div style="margin-top:22px; color:#444;">
+                        <p><strong>Mã đơn hàng:</strong> #{{ order.id }}</p>
+                        <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
+                        <p><strong>Phương thức thanh toán:</strong> Thanh toán khi nhận hàng</p>
+                    </div>
+                </div>
+            {% else %}
+                <!-- Transfer Payment Section -->
+                <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
+                    <h2 style="margin-bottom:20px;">Thanh toán bằng QR</h2>
+                    <img src="/media/products/qr.png" alt="QR Thanh Toán" style="width:260px; max-width:100%; border-radius:20px; object-fit:cover; display:block; margin:0 auto;">
+                    <div style="margin-top:20px; padding:20px; background:#f8f9ff; border-radius:18px;">
+                        <p style="margin:0 0 10px; font-weight:700;">Số tiền cần thanh toán</p>
+                        <p style="font-size:2rem; color:#ff6600; font-weight:700; margin:0;">{{ order.total_amount|money }}</p>
+                    </div>
+                    <div style="margin-top:22px; color:#444;">
+                        <p><strong>Mã đơn hàng:</strong> #{{ order.id }}</p>
+                        <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
+                        <p><strong>Phương thức:</strong> {{ order.payment_method }}</p>
+                    </div>
+                    <button id="confirmPayment" style="width:100%; margin-top:20px; padding:16px; border:none; border-radius:14px; background:#007bff; color:#fff; font-weight:700; font-size:16px; cursor:pointer;">Xác nhận chuyển khoản thành công và xem trạng thái</button>
+                    <p style="margin-top:16px; color:#666;">Sau khi chuyển khoản, bấm nút xác nhận để gửi thông tin đến hệ thống và nhận mail xác nhận.</p>
+                    <p id="paymentMessage" style="margin-top:14px; color:#dc3545; display:none;"></p>
+                    <div id="transferSuccess" style="display:none; margin-top:24px; padding:20px; border-radius:18px; background:#c3e6cb; color:#155724; border:1px solid #b1dfbb;">
+                        <p style="margin:0 0 10px; font-weight:700; font-size:1.1rem;">✓ Thanh toán chuyển khoản thành công</p>
+                        <p style="margin:0;">Đơn hàng của bạn đã được xác nhận và đang được xử lý.</p>
+                    </div>
+                    <div id="viewStatusContainer" style="display:none; margin-top:20px;">
+                        <a id="viewStatusButton" href="{% url 'order_status' order.id %}" style="display:inline-block; padding:14px 24px; border-radius:12px; background:#007bff; color:#fff; text-decoration:none;">Xem trạng thái đơn hàng</a>
+                    </div>
+                </div>
+            {% endif %}
+            <div style="flex:1 1 520px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
+                <h2 style="margin-bottom:20px;">Chi tiết đơn hàng</h2>
+                <div style="margin-bottom:16px;"><strong>Khách hàng:</strong> {{ order.customer_name }}</div>
+                <div style="margin-bottom:16px;"><strong>Email:</strong> {{ order.customer_email }}</div>
+                <div style="margin-bottom:16px;"><strong>Điện thoại:</strong> {{ order.customer_phone }}</div>
+                <div style="margin-bottom:16px;"><strong>Địa chỉ:</strong> {{ order.customer_address }}</div>
+                <div style="margin-bottom:16px;"><strong>Sản phẩm:</strong> {{ order.product_names }}</div>
+                <div style="margin-bottom:16px;"><strong>Tổng tiền:</strong> {{ order.total_amount|money }}</div>
+                <div style="margin-bottom:16px;"><strong>Phương thức thanh toán:</strong> 
+                    {% if order.payment_method == 'COD' %}
+                        Thanh toán khi nhận hàng
+                    {% else %}
+                        Chuyển khoản
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.getElementById('confirmPayment').addEventListener('click', function() {
+        fetch('{% url "confirm_payment_api" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({ order_id: {{ order.id }} })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById('confirmPayment').style.display = 'none';
+                document.getElementById('transferSuccess').style.display = 'block';
+                document.getElementById('viewStatusContainer').style.display = 'block';
+                document.getElementById('viewStatusButton').href = data.redirect_url;
+                document.getElementById('paymentMessage').style.display = 'none';
+            } else {
+                const msg = document.getElementById('paymentMessage');
+                msg.textContent = data.message || 'Có lỗi khi xác nhận thanh toán.';
+                msg.style.display = 'block';
+            }
+        })
+        .catch(error => {
+            console.error(error);
+            const msg = document.getElementById('paymentMessage');
+            msg.textContent = 'Không thể kết nối tới máy chủ. Vui lòng thử lại.';
+            msg.style.display = 'block';
+        });
+    });
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

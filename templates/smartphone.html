@@ -1,0 +1,363 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}SamSung Galaxy Z Fold 7 - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<style>
+    /* Reset small gaps between header/nav/menu-bar (browser default UL margins, inline image baseline). */
+    header img { display: block; margin: 0 auto; }
+    nav, .menu-bar { margin: 0; padding: 0; }
+    nav ul, .menu-bar ul { margin: 0; }
+    /* Product page layout (Bootstrap-free) */
+    .row { display: flex; flex-wrap: wrap; gap: 20px; }
+    .col-md-5 { flex: 0 0 calc(41.666% - 10px); max-width: calc(41.666% - 10px); }
+    .col-md-7 { flex: 0 0 calc(58.333% - 10px); max-width: calc(58.333% - 10px); }
+    @media (max-width: 768px) {
+      .col-md-5, .col-md-7 { flex: 0 0 100%; max-width: 100%; }
+    }
+    .text-center { text-align: center; }
+    .img-fluid { max-width: 100%; height: auto; }
+    .mt-3 { margin-top: 1rem; }
+
+    .table { width: 100%; border-collapse: collapse; }
+
+    .product-container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      margin-top: 20px;
+    }
+
+    .product-title {
+      font-size: 22px;
+      font-weight: bold;
+      margin-bottom: 15px;
+    }
+
+    .price {
+      color: red;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .old-price {
+      text-decoration: line-through;
+      color: #888;
+    }
+
+    .buy-btn {
+      background: #ff6600;
+      color: #fff;
+      font-weight: bold;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+    }
+
+    .buy-btn:hover {
+      background: #e65c00;
+    }
+
+    .action-row{
+      display: flex;
+      gap: 12px;
+      margin-top: 1rem;
+    }
+
+    .action-row .buy-btn,
+    .action-row .cart-btn{
+      margin-top: 0;
+      width: auto;
+      flex: 1 1 0;
+    }
+
+    .cart-btn {
+      color: #0d6efd;
+      border: 2px solid #0d6efd;
+      background: transparent;
+      font-weight: bold;
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+    }
+
+    .cart-btn:hover {
+      background: rgba(13, 110, 253, 0.08);
+    }
+
+    .commitments {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #f5f5f5;
+    }
+
+    .commitments h6 {
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    /* Grid chia 2 cột */
+    .commitment-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 20px;
+    }
+    /* Mỗi item */
+    .commitment-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
+
+      /* nâng cấp UI */
+      border-left: 3px solid #2f80ed;
+      padding-left: 8px;
+      transition: 0.2s;
+    }
+
+    /* Hover đẹp hơn */
+    .commitment-item:hover {
+      background: #eef4ff;
+      border-radius: 6px;
+    }
+
+    /* Icon */
+    .commitment-item i {
+      color: #2f80ed;
+      font-size: 20px;
+      min-width: 20px;
+    }
+
+    /* Text */
+    .commitment-item p {
+      margin: 0;
+      line-height: 1.4;
+    }
+    
+    .commitments ul {
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .commitments li {
+      margin-bottom: 6px;
+    }
+
+    .specs {
+      margin-top: 20px;
+    }
+
+    .specs h5 {
+      background: #e6f0ff;
+      padding: 10px;
+      border-radius: 6px;
+    }
+
+    table td {
+      padding: 10px;
+    }
+
+    table tr:nth-child(even) {
+      background: #f9f9f9;
+    }
+
+    .thumbnail img {
+      width: 60px;
+      height: 60px;
+      margin: 5px;
+      cursor: pointer;
+      border-radius: 5px;
+      border: 2px solid transparent;
+      box-sizing: border-box;
+      object-fit: cover;
+    }
+
+    .thumbnail img:hover {
+      border-color: #007bff;
+    }
+
+    .image-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    #mainImage {
+      width: 100%;
+      height: 320px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 10px;
+    }
+
+    .image-frame {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .nav-btn {
+      width: 40px;
+      height: 40px;
+      min-width: 40px;
+      min-height: 40px;
+      aspect-ratio: 1 / 1;
+      padding: 0;
+      border: 1px solid #ddd;
+      box-sizing: border-box;
+      background: #fff;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 18px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      background: #f6f6f6;
+      border-color: #cfcfcf;
+    }
+  </style>
+
+  <div class="product-container">
+    <div class="row">
+
+      <!-- LEFT: IMAGE -->
+      <div class="col-md-5 text-center">
+        <div class="image-stage">
+          <button type="button" class="nav-btn" onclick="prevImage()">&lt;</button>
+          <div class="image-frame">
+            <img id="mainImage" src="{% static 'img/SanPham/SamSung Galaxy Z Fold 7/fold7-black.jpg' %}" class="img-fluid">
+          </div>
+          <button type="button" class="nav-btn" onclick="nextImage()">&gt;</button>
+        </div>
+        <div class="thumbnail">
+          <img src="{% static 'img/SanPham/SamSung Galaxy Z Fold 7/fold7-black.jpg' %}" onclick="changeImg(this)">
+          <img src="{% static 'img/SanPham/SamSung Galaxy Z Fold 7/fold-7-bang-mau.jpg' %}" onclick="changeImg(this)">
+        </div>
+        <div class="action-row">
+          <button class="buy-btn mt-3">MUA NGAY</button>
+          <button class="cart-btn mt-3">THÊM VÀO GIỎ</button>
+        </div>
+
+        <div class="commitments">
+          <h6>Cam kết của Huy Phát Store:</h6>
+
+          <div class="commitment-grid">
+            <div class="commitment-item">
+              <i class="bi bi-patch-check"></i>
+              <p>Sản phẩm chính hãng 100%, đầy đủ hóa đơn chứng từ</p>
+            </div>
+        
+            <div class="commitment-item">
+              <i class="bi bi-shield-check"></i>
+              <p>Bảo hành rõ ràng, hỗ trợ nhanh chóng tại trung tâm hoặc tại cửa hàng</p>
+            </div>
+        
+            <div class="commitment-item">
+              <i class="bi bi-arrow-repeat"></i>
+              <p>Đổi trả dễ dàng trong vòng 7–30 ngày nếu lỗi từ nhà sản xuất</p>
+            </div>
+        
+            <div class="commitment-item">
+              <i class="bi bi-truck"></i>
+              <p>Giao hàng toàn quốc, kiểm tra hàng trước khi thanh toán</p>
+            </div>
+        
+            <div class="commitment-item">
+              <i class="bi bi-cash-stack"></i>
+              <p>Giá bán cạnh tranh, minh bạch, không phát sinh chi phí ẩn</p>
+            </div>
+        
+            <div class="commitment-item">
+              <i class="bi bi-headset"></i>
+              <p>Đội ngũ tư vấn chuyên nghiệp, hỗ trợ khách hàng 24/7</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: INFO -->
+      <div class="col-md-7">
+        <div class="product-title">
+          SamSung Galaxy Z Fold 7
+        </div>
+
+        <div class="price">42.990.000đ</div>
+        <div class="old-price">44.990.000đ</div>
+
+        <div class="specs">
+          <h5>Thông số kỹ thuật</h5>
+          <table class="table">
+            <tr><td>Kích thước màn hình</td><td>8.0 inches</td></tr>
+            <tr><td>Công nghệ màn hình</td><td>Dynamic AMOLED 2X</td></tr>
+            <tr><td>Camera sau</td><td>200 MP, F1.7 + 12 MP, F2.2 + 10 MP, F2.4</td></tr>
+            <tr><td>Camera trước</td><td>10MP, F2.2</td></tr>
+            <tr><td>Chipset</td><td>Snapdragon® 8 Elite 3nm for Galaxy</td></tr>
+            <tr><td>Công nghệ NFC</td><td>Có</td></tr>
+            <tr><td>Dung lượng RAM</td><td>12 GB</td></tr>
+            <tr><td>Bộ nhớ trong</td><td>256 GB</td></tr>
+            <tr><td>Pin</td><td>4400mAh</td></tr>
+            <tr><td>Thẻ SIM</td><td>2 Nano-SIM</td></tr>
+            <tr><td>Hệ điều hành</td><td>Android</td></tr>
+            <tr>
+              <td>Tính năng màn hình</td>
+              <td>
+                Tần số quét: 120 Hz<br>
+                Độ phân giải màn hình chính: 2184 x 1968 (QXGA+)<br>
+                Kích cỡ màn hình phụ: 6.5"<br>
+                Độ phân giải màn hình phụ: 2520 x 1080 (FHD+)<br>
+                Độ sâu màu sắc: 16M
+              </td>
+            </tr>
+            <tr><td>Loại CPU</td><td>8 nhân, 4.47GHz, 3.5GHz</td></tr>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  let galleryImages = [];
+  let currentIndex = 0;
+  const mainImage = () => document.getElementById('mainImage');
+
+  function showImageByIndex(idx) {
+    if (!galleryImages.length) return;
+    currentIndex = (idx + galleryImages.length) % galleryImages.length;
+    mainImage().src = galleryImages[currentIndex];
+  }
+
+  function changeImg(el) {
+    const idx = galleryImages.indexOf(el.src);
+    if (idx !== -1) return showImageByIndex(idx);
+    mainImage().src = el.src;
+  }
+
+  function prevImage() {
+    showImageByIndex(currentIndex - 1);
+  }
+
+  function nextImage() {
+    showImageByIndex(currentIndex + 1);
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    galleryImages = Array.from(document.querySelectorAll('.thumbnail img')).map(img => img.src);
+    const mainSrc = mainImage().src;
+    const idx = galleryImages.indexOf(mainSrc);
+    currentIndex = idx >= 0 ? idx : 0;
+  });
+</script>
+
+{% endblock %}

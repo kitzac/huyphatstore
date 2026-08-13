@@ -1,0 +1,63 @@
+{% extends "admin/base.html" %}
+{% load static i18n %}
+
+{% block title %}{{ block.super }} | HUY PHAT STORE Admin{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20260518-message-alert">
+<style>
+/* Hide theme toggle button */
+.theme-toggle {
+    display: none !important;
+}
+</style>
+<script>
+// Force Light Mode ONLY - disable theme switching
+(function() {
+    // Always set to light mode
+    localStorage.setItem("theme", "light");
+    document.documentElement.dataset.theme = "light";
+    
+    // Prevent any theme toggle functionality
+    window.addEventListener('load', function() {
+        const buttons = document.querySelectorAll(".theme-toggle");
+        buttons.forEach(btn => {
+            btn.style.display = 'none';
+            btn.onclick = function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            };
+        });
+    });
+    
+    // Monitor for theme changes and revert to light
+    const observer = new MutationObserver(function() {
+        if (document.documentElement.dataset.theme !== "light") {
+            document.documentElement.dataset.theme = "light";
+            localStorage.setItem("theme", "light");
+        }
+    });
+    
+    observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme']
+    });
+})();
+</script>
+{% endblock %}
+
+{% block branding %}
+<h1 id="site-name">
+    <a href="{% url 'admin:index' %}" aria-label="HUY PHAT STORE Admin">
+        <span class="brand-mark">HP</span>
+        <span class="brand-copy">
+            <strong>HUY PHAT STORE</strong>
+            <small>Bảng điều khiển quản trị chuyên nghiệp</small>
+        </span>
+    </a>
+</h1>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

@@ -1,0 +1,864 @@
+from django.contrib import messages
+from django.core.mail import send_mail
+from django.db import IntegrityError
+from django.db.models import Avg, Q, Min, Max
+from django.http import HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import strip_tags
+
+from .models import Brand, ContactMessage, Order, OrderItem, Product, ProductImage, Review, User
+
+
+def index(request):
+    user_name = request.session.get('user_name', None)
+    # Lấy 10 sản phẩm điện thoại mới nhất để hiển thị "Điện Thoại Nổi Bật Nhất"
+    featured_phones = Product.objects.filter(category='smartphone').order_by('-created_at')[:10]
+    # Lấy 15 sản phẩm có giảm giá >= 49% để hiển thị "Săn SALE mỗi ngày" (match với trang sale sốc)
+    sale_products_list = Product.objects.filter(discount_percent__gte=49).order_by('-created_at')[:15]
+
+    # Lấy các sản phẩm theo từng danh mục để hiển thị trong trang chủ
+    laptop_products = Product.objects.filter(category='laptop').order_by('-created_at')[:3]
+    tablet_products = Product.objects.filter(category='tablet').order_by('-created_at')[:5]
+    accessory_products = Product.objects.filter(category='accessory').order_by('-created_at')[:5]
+    other_products = Product.objects.filter(category='other').order_by('-created_at')[:5]
+    
+    # Lấy sản phẩm REDMI Pad 2 WiFi để hiển thị ở hero banner
+    hero_product = Product.objects.filter(name__icontains='REDMI Pad 2', category='tablet').first()
+
+    return render(request, 'index.html', {
+        'user_name': user_name,
+        'featured_phones': featured_phones,
+        'sale_products': sale_products_list,
+        'laptop_products': laptop_products,
+        'tablet_products': tablet_products,
+        'accessory_products': accessory_products,
+        'other_products': other_products,
+        'hero_product': hero_product,
+    })
+
+def login(request):
+    if request.method == 'POST':
+        email = request.POST.get('email')
+        password = request.POST.get('password')
+        try:
+            user = User.objects.get(email=email, password=password)
+            # Đăng nhập thành công, có thể lưu session ở đây
+            request.session['user_id'] = user.id
+            request.session['user_email'] = user.email
+            request.session['user_name'] = user.name
+            messages.success(request, 'Đăng nhập thành công!')
+            return redirect('index')
+        except User.DoesNotExist:
+            messages.error(request, 'Email hoặc mật khẩu không đúng!')
+    return render(request, 'login.html')
+
+
+def register(request):
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip()
+        password = request.POST.get('password', '')
+        confirm_password = request.POST.get('confirm_password', '')
+
+        if password != confirm_password:
+            messages.error(request, 'Mật khẩu không khớp!')
+        elif not email:
+            messages.error(request, 'Vui lòng nhập email hợp lệ!')
+        elif User.objects.filter(email__iexact=email).exists():
+            messages.error(request, 'Email đã được sử dụng!')
+        else:
+            try:
+                User.objects.create(name=name, email=email, phone=phone, password=password)
+                messages.success(request, 'Đăng ký thành công! Hãy đăng nhập.')
+                return redirect('login')
+            except IntegrityError:
+                messages.error(request, 'Email đã được sử dụng!')
+    return render(request, 'register.html')
+
+def smartphone(request):
+    user_name = request.session.get('user_name', None)
+    return render(request, 'smartphone.html', {'user_name': user_name})
+
+def product_list(request):
+    """Hiển thị danh sách sản phẩm theo category hoặc trang Sale Sốc"""
+    user_name = request.session.get('user_name', None)
+    category = request.GET.get('category', 'smartphone')
+    sort_by = request.GET.get('sort', 'newest')  # Mặc định: mới nhất
+    selected_brand = request.GET.get('brand', '')
+    min_price = request.GET.get('min_price', '').strip()
+    max_price = request.GET.get('max_price', '').strip()
+
+    if category == 'sale':
+        base_products = Product.objects.filter(discount_percent__gte=49)
+    else:
+        base_products = Product.objects.filter(category=category)
+
+    products = base_products
+
+    if selected_brand:
+        products = products.filter(brand__icontains=selected_brand)
+
+    if min_price.isdigit():
+        products = products.filter(price__gte=int(min_price))
+
+    if max_price.isdigit():
+        products = products.filter(price__lte=int(max_price))
+
+    if sort_by == 'price_asc':
+        products = products.order_by('price')
+    elif sort_by == 'price_desc':
+        products = products.order_by('-price')
+    elif sort_by == 'discount':
+        products = products.order_by('-discount_percent')
+    else:
+        products = products.order_by('-created_at')
+
+    if category == 'sale':
+        brands = Brand.objects.order_by('name').values_list('name', flat=True)
+    else:
+        brands = [
+            brand.name
+            for brand in Brand.objects.order_by('name')
+            if category in brand.get_category_list()
+        ]
+
+    # Determine price limits from the available (base) products
+    price_limits = base_products.aggregate(min_price_limit=Min('price'), max_price_limit=Max('price'))
+    min_price_limit = int(price_limits.get('min_price_limit') or 0)
+    max_price_limit = int(price_limits.get('max_price_limit') or 0)
+
+    return render(request, 'product_list.html', {
+        'products': products,
+        'user_name': user_name,
+        'category': category,
+        'sort_by': sort_by,
+        'brands': brands,
+        'selected_brand': selected_brand,
+        'min_price': min_price,
+        'max_price': max_price,
+        'price_min_limit': min_price_limit,
+        'price_max_limit': max_price_limit,
+    })
+
+
+def search_products(request):
+    """Tìm kiếm sản phẩm theo tên"""
+    user_name = request.session.get('user_name', None)
+    query = request.GET.get('q', '').strip()
+    products = []
+    
+    if query:
+        # Tìm kiếm không phân biệt hoa thường, chứa một phần hoặc toàn bộ tên
+        products = Product.objects.filter(Q(name__icontains=query)).order_by('-created_at')
+    
+    return render(request, 'search_results.html', {
+        'products': products,
+        'user_name': user_name,
+        'query': query,
+        'result_count': len(products)
+    })
+
+
+def search_suggestions(request):
+    """API để trả về gợi ý sản phẩm khi nhập từ khóa"""
+    query = request.GET.get('q', '').strip()
+    
+    if len(query) < 2:
+        return JsonResponse({'products': [], 'query': query})
+    
+    # Tìm kiếm sản phẩm
+    products = Product.objects.filter(Q(name__icontains=query)).order_by('-created_at')[:8]
+    
+    # Chuẩn bị dữ liệu trả về
+    suggestions = []
+    for product in products:
+        suggestions.append({
+            'id': product.id,
+            'name': product.name,
+            'price': str(product.price),
+            'image': product.image.url if product.image else '',
+            'discount': product.discount_percent,
+            'original_price': str(product.original_price) if product.original_price else ''
+        })
+    
+    return JsonResponse({
+        'products': suggestions,
+        'query': query,
+        'count': len(suggestions)
+    })
+
+def logout(request):
+    if 'user_id' in request.session:
+        del request.session['user_id']
+    if 'user_email' in request.session:
+        del request.session['user_email']
+    if 'user_name' in request.session:
+        del request.session['user_name']
+    request.session.flush()  # Xóa toàn bộ session data
+    return redirect('index')
+
+def info(request):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập!')
+        return redirect('login')
+
+    user_name = request.session.get('user_name', None)
+    reviews = Review.objects.filter(user=user).select_related('product').order_by('-created_at')
+
+    return render(request, 'info.html', {
+        'user': user,
+        'user_name': user_name,
+        'reviews': reviews,
+    })
+
+
+def edit_profile(request):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập để chỉnh sửa thông tin!')
+        return redirect('login')
+
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip()
+        phone = request.POST.get('phone', '').strip()
+
+        if not name or not email or not phone:
+            messages.error(request, 'Vui lòng nhập đầy đủ họ tên, email và số điện thoại.')
+        elif User.objects.filter(email=email).exclude(id=user.id).exists():
+            messages.error(request, 'Email này đã được sử dụng bởi tài khoản khác.')
+        else:
+            user.name = name
+            user.email = email
+            user.phone = phone
+            user.save()
+            request.session['user_name'] = user.name
+            messages.success(request, 'Cập nhật thông tin thành công.')
+            return redirect('info')
+
+    user_name = request.session.get('user_name', None)
+    return render(request, 'edit_profile.html', {
+        'user': user,
+        'user_name': user_name,
+    })
+
+
+def change_password(request):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập để đổi mật khẩu!')
+        return redirect('login')
+
+    if request.method == 'POST':
+        current_password = request.POST.get('current_password', '')
+        new_password = request.POST.get('new_password', '')
+        confirm_password = request.POST.get('confirm_password', '')
+
+        if current_password != user.password:
+            messages.error(request, 'Mật khẩu hiện tại không chính xác.')
+        elif not new_password or not confirm_password:
+            messages.error(request, 'Vui lòng nhập đầy đủ thông tin để đổi mật khẩu.')
+        elif new_password != confirm_password:
+            messages.error(request, 'Mật khẩu mới và xác nhận mật khẩu không trùng khớp.')
+        else:
+            user.password = new_password
+            user.save()
+            messages.success(request, 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.')
+            return redirect('login')
+
+    return render(request, 'change_password.html', {
+        'user_name': request.session.get('user_name', None),
+    })
+
+
+def contact(request):
+    user_name = request.session.get('user_name', None)
+    contact_data = {
+        'name': '',
+        'email': '',
+        'phone': '',
+        'address': '',
+        'message': '',
+    }
+
+    if request.method == 'POST':
+        contact_data['name'] = strip_tags(request.POST.get('name', '').strip())
+        contact_data['email'] = strip_tags(request.POST.get('email', '').strip())
+        contact_data['phone'] = strip_tags(request.POST.get('phone', '').strip())
+        contact_data['address'] = strip_tags(request.POST.get('address', '').strip())
+        contact_data['message'] = strip_tags(request.POST.get('message', '').strip())
+
+        if not contact_data['name']:
+            messages.error(request, 'Vui lòng nhập họ tên.')
+        elif not contact_data['email']:
+            messages.error(request, 'Vui lòng nhập email.')
+        elif not contact_data['phone']:
+            messages.error(request, 'Vui lòng nhập số điện thoại.')
+        elif not contact_data['message']:
+            messages.error(request, 'Vui lòng nhập nội dung cần gửi.')
+        else:
+            ContactMessage.objects.create(
+                name=contact_data['name'],
+                email=contact_data['email'],
+                phone=contact_data['phone'],
+                address=contact_data['address'],
+                message=contact_data['message'],
+            )
+
+            admin_email = 'kitzachuy@gmail.com'
+            send_mail(
+                subject=f'Liên hệ mới từ {contact_data["name"]}',
+                message=(
+                    f'Bạn có một liên hệ mới từ {contact_data["name"]}.\n\n'
+                    f'Email: {contact_data["email"]}\n'
+                    f'Phone: {contact_data["phone"]}\n'
+                    f'Address: {contact_data["address"]}\n\n'
+                    f'Message:\n{contact_data["message"]}\n'
+                ),
+                from_email=None,
+                recipient_list=[admin_email],
+                fail_silently=True,
+            )
+
+            messages.success(request, 'Thông tin liên hệ đã được gửi. Chúng tôi sẽ phản hồi trong thời gian sớm nhất!')
+            contact_data = {key: '' for key in contact_data}
+
+    return render(request, 'contact.html', {
+        'user_name': user_name,
+        'contact_data': contact_data,
+    })
+
+
+def product_detail(request, product_id):
+    """Hiển thị chi tiết sản phẩm"""
+    user_name = request.session.get('user_name', None)
+    user = get_logged_in_user(request)
+    rating_filter = request.GET.get('rating_filter')
+
+    try:
+        product = Product.objects.get(id=product_id)
+
+        has_purchased_product = False
+        if user:
+            has_purchased_product = Order.objects.filter(
+                user=user,
+                items__product=product,
+                status__in=['processing', 'shipped', 'completed'],
+            ).exists()
+
+        if request.method == 'POST':
+            if not user:
+                messages.error(request, 'Vui lòng đăng nhập để gửi đánh giá!')
+                return redirect('login')
+
+            if not has_purchased_product:
+                messages.error(request, 'Bạn chỉ có thể đánh giá sau khi đã mua sản phẩm này.')
+            else:
+                rating = request.POST.get('rating')
+                comment = request.POST.get('comment', '').strip()
+                if not rating or not comment:
+                    messages.error(request, 'Vui lòng chọn số sao và nhập bình luận.')
+                else:
+                    try:
+                        rating_value = int(rating)
+                        if rating_value < 1 or rating_value > 5:
+                            raise ValueError
+                        Review.objects.create(
+                            product=product,
+                            user=user,
+                            rating=rating_value,
+                            comment=comment,
+                        )
+                        messages.success(request, 'Cảm ơn bạn đã gửi đánh giá!')
+                        return redirect(reverse('product_detail', kwargs={'product_id': product_id}))
+                    except ValueError:
+                        messages.error(request, 'Đánh giá không hợp lệ.')
+
+        # Lấy tất cả ảnh của sản phẩm
+        images = product.images.all()
+
+        # Parse description thành danh sách (key, value)
+        specs = []
+        if product.description:
+            for line in product.description.split('\n'):
+                line = line.strip()
+                if line and ':' in line:
+                    parts = line.split(':', 1)
+                    key = parts[0].strip()
+                    value = parts[1].strip() if len(parts) > 1 else ''
+                    specs.append((key, value))
+
+        reviews = product.reviews.select_related('user').order_by('-created_at')
+        selected_rating_filter = None
+        if rating_filter and rating_filter.isdigit():
+            selected_rating_filter = int(rating_filter)
+            if 1 <= selected_rating_filter <= 5:
+                reviews = reviews.filter(rating=selected_rating_filter)
+            else:
+                selected_rating_filter = None
+
+        review_counts = [
+            {'star': i, 'count': product.reviews.filter(rating=i).count()}
+            for i in range(5, 0, -1)
+        ]
+        total_reviews = product.reviews.count()
+        average_rating = product.reviews.aggregate(avg=Avg('rating'))['avg'] or 0.0
+        average_rating = round(average_rating, 1)
+
+        # Lấy sản phẩm liên quan: cùng category, loại bỏ sản phẩm hiện tại
+        related_products = Product.objects.filter(category=product.category).exclude(id=product.id).order_by('-created_at')[:6]
+
+        return render(request, 'product_detail.html', {
+            'product': product,
+            'images': images,
+            'specs': specs,
+            'user_name': user_name,
+            'reviews': reviews,
+            'review_counts': review_counts,
+            'total_reviews': total_reviews,
+            'average_rating': average_rating,
+            'selected_rating_filter': selected_rating_filter,
+            'related_products': related_products,
+            'has_purchased_product': has_purchased_product,
+        })
+    except Product.DoesNotExist:
+        messages.error(request, 'Sản phẩm không tồn tại!')
+        return redirect('product_list')
+
+
+def get_logged_in_user(request):
+    user_id = request.session.get('user_id')
+    if not user_id:
+        return None
+    return User.objects.filter(id=user_id).first()
+
+
+def get_order_status_steps():
+    return [
+        ('processing', 'Đang xử lý'),
+        ('received_order', 'Đã nhận đơn'),
+        ('delivering', 'Đang giao hàng'),
+        ('delivered_received_payment', 'Đã giao và nhận tiền'),
+        ('completed', 'Hoàn thành'),
+        ('cancelled', 'Đã hủy'),
+    ]
+
+
+def checkout(request, product_id):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập để đặt hàng.')
+        return redirect('login')
+
+    product = get_object_or_404(Product, id=product_id)
+    quantity = int(request.GET.get('quantity', 1))
+    quantity = max(1, quantity)
+
+    if request.method == 'POST':
+        customer_name = request.POST.get('name', '').strip()
+        customer_email = request.POST.get('email', '').strip()
+        customer_phone = request.POST.get('phone', '').strip()
+        customer_address = request.POST.get('address', '').strip()
+        payment_method = request.POST.get('payment_method', 'transfer').strip()
+
+        if not all([customer_name, customer_email, customer_phone, customer_address]):
+            messages.error(request, 'Vui lòng điền đầy đủ thông tin thanh toán.')
+        else:
+            total_amount = int(product.price) * quantity
+            status = 'processing'
+            payment_status = 'unpaid' if payment_method == 'COD' else 'paid'
+            
+            order = Order.objects.create(
+                user=user,
+                customer_name=customer_name,
+                customer_email=customer_email,
+                customer_phone=customer_phone,
+                customer_address=customer_address,
+                total_amount=total_amount,
+                status=status,
+                payment_method=payment_method,
+                payment_status=payment_status,
+            )
+
+            OrderItem.objects.create(
+                order=order,
+                product=product,
+                product_name=product.name,
+                price=product.price,
+                quantity=quantity,
+                subtotal=total_amount,
+            )
+
+            return redirect('order_payment', order_id=order.id)
+
+    total_amount = int(product.price) * quantity
+    return render(request, 'checkout.html', {
+        'product': product,
+        'quantity': quantity,
+        'total_amount': total_amount,
+        'user': user,
+        'user_name': request.session.get('user_name', None),
+    })
+
+
+def order_list(request):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập để xem lịch sử đơn hàng.')
+        return redirect('login')
+
+    status_filter = request.GET.get('status', '').strip()
+    all_orders = Order.objects.filter(user=user).order_by('-created_at')
+    status_choices = list(Order.STATUS_CHOICES)
+    status_choices_dict = dict(status_choices)
+
+    filtered_orders = None
+    if status_filter in status_choices_dict:
+        filtered_orders = all_orders.filter(status=status_filter)
+
+    orders = filtered_orders if filtered_orders is not None else all_orders
+
+    pending_orders = all_orders.filter(status='processing')
+    paid_orders = all_orders.filter(payment_status='paid', status__in=['received_order', 'delivering', 'delivered_received_payment'])
+    shipped_orders = all_orders.filter(status='delivering')
+    paid_shipping_orders = all_orders.filter(
+        Q(status__in=['delivering', 'delivered_received_payment']) |
+        Q(payment_status='paid', status__in=['received_order', 'delivered_received_payment'])
+    )
+    completed_orders = all_orders.filter(status='completed')[:5]
+    completed_orders_count = all_orders.filter(status='completed').count()
+    cancelled_orders = all_orders.filter(status='cancelled')
+
+    return render(request, 'order_list.html', {
+        'orders': orders,
+        'pending_orders': pending_orders,
+        'paid_orders': paid_orders,
+        'shipped_orders': shipped_orders,
+        'paid_shipping_orders': paid_shipping_orders,
+        'completed_orders': completed_orders,
+        'completed_orders_count': completed_orders_count,
+        'cancelled_orders': cancelled_orders,
+        'filtered_orders': filtered_orders,
+        'status_choices': status_choices,
+        'status_filter': status_filter,
+        'status_choices_dict': status_choices_dict,
+        'user_name': request.session.get('user_name', None),
+    })
+
+
+def checkout_cart(request):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập để thanh toán giỏ hàng.')
+        return redirect('login')
+
+    cart = get_cart(request)
+    if not cart:
+        messages.error(request, 'Giỏ hàng đang trống.')
+        return redirect('view_cart')
+
+    cart_items = []
+    total_amount = 0
+    for product_id, item in cart.items():
+        quantity = int(item['quantity'])
+        price = float(item['price'])
+        subtotal = price * quantity
+        cart_items.append({
+            'product_id': int(product_id),
+            'name': item['name'],
+            'price': price,
+            'quantity': quantity,
+            'image': item.get('image', ''),
+            'subtotal': subtotal,
+        })
+        total_amount += subtotal
+
+    if request.method == 'POST':
+        customer_name = request.POST.get('name', '').strip()
+        customer_email = request.POST.get('email', '').strip()
+        customer_phone = request.POST.get('phone', '').strip()
+        customer_address = request.POST.get('address', '').strip()
+        payment_method = request.POST.get('payment_method', 'transfer').strip()
+
+        if not all([customer_name, customer_email, customer_phone, customer_address]):
+            messages.error(request, 'Vui lòng điền đầy đủ thông tin thanh toán.')
+        else:
+            status = 'processing'
+            payment_status = 'unpaid' if payment_method == 'COD' else 'paid'
+            
+            order = Order.objects.create(
+                user=user,
+                customer_name=customer_name,
+                customer_email=customer_email,
+                customer_phone=customer_phone,
+                customer_address=customer_address,
+                total_amount=int(total_amount),
+                status=status,
+                payment_method=payment_method,
+                payment_status=payment_status,
+            )
+
+            for item in cart_items:
+                product = Product.objects.filter(id=item['product_id']).first()
+                OrderItem.objects.create(
+                    order=order,
+                    product=product,
+                    product_name=item['name'],
+                    price=item['price'],
+                    quantity=item['quantity'],
+                    subtotal=item['subtotal'],
+                )
+
+            request.session['cart'] = {}
+            request.session.modified = True
+            return redirect('order_payment', order_id=order.id)
+
+    return render(request, 'checkout_cart.html', {
+        'cart_items': cart_items,
+        'total_amount': total_amount,
+        'user': user,
+        'user_name': request.session.get('user_name', None),
+    })
+
+
+def order_payment(request, order_id):
+    user = get_logged_in_user(request)
+    order = get_object_or_404(Order, id=order_id)
+
+    if not user or order.user_id != user.id:
+        return HttpResponseForbidden('Bạn không có quyền truy cập đơn hàng này.')
+
+    return render(request, 'order_payment.html', {
+        'order': order,
+        'user_name': request.session.get('user_name', None),
+    })
+
+
+def order_status(request, order_id):
+    user = get_logged_in_user(request)
+    order = get_object_or_404(Order, id=order_id)
+
+    if not user or order.user_id != user.id:
+        return HttpResponseForbidden('Bạn không có quyền truy cập đơn hàng này.')
+
+    steps = get_order_status_steps()
+    status_keys = [key for key, _ in steps]
+    status_index = status_keys.index(order.status) if order.status in status_keys else 0
+    return render(request, 'order_status.html', {
+        'order': order,
+        'steps': steps,
+        'status_index': status_index,
+        'user_name': request.session.get('user_name', None),
+    })
+
+
+def confirm_payment_api(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Invalid request'})
+
+    import json
+    data = json.loads(request.body)
+    order_id = data.get('order_id')
+    user = get_logged_in_user(request)
+
+    if not user:
+        return JsonResponse({'success': False, 'message': 'Vui lòng đăng nhập.'})
+
+    try:
+        order = Order.objects.get(id=int(order_id), user=user)
+    except (Order.DoesNotExist, TypeError, ValueError):
+        return JsonResponse({'success': False, 'message': 'Đơn hàng không tồn tại.'})
+
+    if order.payment_method != 'transfer' or order.payment_status == 'paid':
+        return JsonResponse({
+            'success': True,
+            'message': 'Đơn hàng đã được xác nhận.',
+            'status': order.status,
+            'redirect_url': reverse('order_status', args=[order.id])
+        })
+
+    order.payment_status = 'paid'  # Mark as paid for transfer
+    order.transaction_id = data.get('transaction_id', f'QR-{order.id}-{timezone.now().strftime("%Y%m%d%H%M%S")}')
+    order.save()
+
+    product_names = order.product_names()
+    customer_message = (
+        f"Chào {order.customer_name},\n\n"
+        f"Đơn hàng của bạn đã thanh toán thành công.\n"
+        f"Sản phẩm: {product_names}\n"
+        f"Tổng tiền: {order.total_amount:,.0f} đ\n"
+        f"Trạng thái hiện tại: {order.get_status_display()}\n\n"
+        "Cảm ơn bạn đã đặt hàng tại Huy Phát Store!"
+    )
+
+    admin_message = (
+        f"Đã có đơn hàng mới được chuyển khoản thành công.\n\n"
+        f"Khách hàng: {order.customer_name}\n"
+        f"Email: {order.customer_email}\n"
+        f"Số điện thoại: {order.customer_phone}\n"
+        f"Địa chỉ: {order.customer_address}\n"
+        f"Sản phẩm: {product_names}\n"
+        f"Tổng tiền: {order.total_amount:,.0f} đ\n"
+        f"Mã đơn hàng: {order.id}\n"
+        f"Trạng thái: {order.get_status_display()}\n"
+    )
+
+    send_mail(
+        subject=f"[Huy Phát Store] Thanh toán đơn hàng #{order.id} thành công",
+        message=customer_message,
+        from_email=None,
+        recipient_list=[order.customer_email],
+        fail_silently=True,
+    )
+
+    send_mail(
+        subject=f"[Huy Phát Store] Khách đã thanh toán đơn hàng #{order.id}",
+        message=admin_message,
+        from_email=None,
+        recipient_list=['kitzachuy@gmail.com'],
+        fail_silently=True,
+    )
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Thanh toán thành công. Đơn hàng đang được xử lý.',
+        'status': order.status,
+        'redirect_url': reverse('order_status', args=[order.id])
+    })
+
+
+# SHOPPING CART FUNCTIONS
+def get_cart(request):
+    """Get cart from session, create if not exists"""
+    if 'cart' not in request.session:
+        request.session['cart'] = {}
+    return request.session['cart']
+
+
+def add_to_cart(request):
+    """Add product to cart via AJAX"""
+    from django.http import JsonResponse
+    
+    if request.method == 'POST':
+        import json
+        data = json.loads(request.body)
+        product_id = str(data.get('product_id'))
+        quantity = int(data.get('quantity', 1))
+        
+        # Check if user is logged in
+        user = get_logged_in_user(request)
+        if not user:
+            return JsonResponse({
+                'success': False,
+                'message': 'Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!',
+                'redirect_url': reverse('login')
+            })
+        
+        try:
+            product = Product.objects.get(id=int(product_id))
+            cart = get_cart(request)
+            
+            if product_id in cart:
+                cart[product_id]['quantity'] += quantity
+            else:
+                cart[product_id] = {
+                    'quantity': quantity,
+                    'name': product.name,
+                    'price': float(product.price),
+                    'image': product.image.url if product.image else ''
+                }
+            
+            request.session['cart'] = cart
+            request.session.modified = True
+            
+            return JsonResponse({
+                'success': True,
+                'message': f'Đã thêm {product.name} vào giỏ hàng!',
+                'cart_count': sum(item['quantity'] for item in cart.values())
+            })
+        except Product.DoesNotExist:
+            return JsonResponse({'success': False, 'message': 'Sản phẩm không tồn tại!'})
+    
+    return JsonResponse({'success': False, 'message': 'Invalid request'})
+
+
+def view_cart(request):
+    """View shopping cart"""
+    user_name = request.session.get('user_name', None)
+    cart = get_cart(request)
+    
+    # Calculate total
+    total_price = sum(float(item['price']) * item['quantity'] for item in cart.values())
+    
+    # Convert cart to list for template
+    cart_items = []
+    for product_id, item in cart.items():
+        cart_items.append({
+            'product_id': product_id,
+            'name': item['name'],
+            'price': item['price'],
+            'quantity': item['quantity'],
+            'image': item['image'],
+            'subtotal': float(item['price']) * item['quantity']
+        })
+    
+    return render(request, 'cart.html', {
+        'cart_items': cart_items,
+        'total_price': total_price,
+        'user_name': user_name
+    })
+
+
+def remove_from_cart(request, product_id):
+    """Remove product from cart"""
+    cart = get_cart(request)
+    
+    if str(product_id) in cart:
+        del cart[str(product_id)]
+        request.session['cart'] = cart
+        request.session.modified = True
+    
+    return redirect('view_cart')
+
+
+def update_cart(request):
+    """Update product quantity in cart via AJAX"""
+    from django.http import JsonResponse
+    
+    if request.method == 'POST':
+        import json
+        data = json.loads(request.body)
+        product_id = str(data.get('product_id'))
+        quantity = int(data.get('quantity', 1))
+        
+        cart = get_cart(request)
+        
+        if product_id in cart:
+            if quantity <= 0:
+                del cart[product_id]
+            else:
+                cart[product_id]['quantity'] = quantity
+            
+            request.session['cart'] = cart
+            request.session.modified = True
+            
+            total_price = sum(float(item['price']) * item['quantity'] for item in cart.values())
+            
+            return JsonResponse({
+                'success': True,
+                'total_price': total_price,
+                'cart_count': sum(item['quantity'] for item in cart.values())
+            })
+    
+    return JsonResponse({'success': False})
+
+
+def clear_cart(request):
+    """Clear entire cart"""
+    request.session['cart'] = {}
+    request.session.modified = True
+    return redirect('view_cart')

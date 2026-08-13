@@ -1,0 +1,275 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}Lịch sử đơn hàng - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<div class="orders-page">
+    <div class="container orders-page__container">
+        <div class="orders-page__hero">
+            <div>
+                <div class="orders-page__eyebrow"><i class="fa-solid fa-box"></i> Theo dõi đơn hàng</div>
+                <h1>Lịch sử đơn hàng</h1>
+            </div>
+            <div class="orders-page__summary-grid">
+                <div class="orders-summary-card">
+                    <span class="orders-summary-card__label">Đơn mới</span>
+                    <strong>{{ pending_orders|length }}</strong>
+                </div>
+                <div class="orders-summary-card">
+                    <span class="orders-summary-card__label">Đã thanh toán</span>
+                    <strong>{{ paid_orders|length }}</strong>
+                </div>
+                <div class="orders-summary-card">
+                    <span class="orders-summary-card__label">Đang giao</span>
+                    <strong>{{ shipped_orders|length }}</strong>
+                </div>
+                <div class="orders-summary-card">
+                    <span class="orders-summary-card__label">Hoàn thành</span>
+                    <strong>{{ completed_orders_count }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="orders-filter-card">
+            <div class="orders-filter-card__title">
+                <i class="fa-solid fa-filter"></i>
+                <span>Bộ lọc trạng thái</span>
+            </div>
+            <form method="get" class="orders-filter-form">
+                <select name="status">
+                    <option value="">Tất cả trạng thái</option>
+                    {% for key,label in status_choices %}
+                        <option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="orders-btn orders-btn--primary">Áp dụng</button>
+                <a href="{% url 'order_list' %}" class="orders-btn orders-btn--ghost">Xóa bộ lọc</a>
+            </form>
+        </div>
+
+        <div class="orders-stack">
+            {% if filtered_orders is not None %}
+                <section class="orders-section">
+                    <div class="orders-section__header">
+                        <div>
+                            <h2>Đơn hàng: {{ status_choices_dict|dict_get:status_filter }}</h2>
+                            <p>Danh sách đơn hàng theo trạng thái bạn chọn</p>
+                        </div>
+                    </div>
+                    {% if orders %}
+                        <div class="orders-section__list">
+                            {% for order in orders %}
+                            <div class="order-card">
+                                <div class="order-card__head">
+                                    <div>
+                                        <div class="order-card__order-id">Đơn hàng #{{ order.id }}</div>
+                                        <div class="order-card__date"><i class="fa-regular fa-calendar"></i> {{ order.created_at|date:'d/m/Y H:i' }}</div>
+                                    </div>
+                                    <span class="order-card__status {% if order.status == 'processing' or order.status == 'received_order' %}order-card__status--processing{% elif order.status == 'delivering' or order.status == 'delivered_received_payment' %}order-card__status--shipping{% elif order.status == 'completed' %}order-card__status--success{% else %}order-card__status--danger{% endif %}">
+                                        {{ order.get_status_display }}
+                                    </span>
+                                </div>
+                                <div class="order-card__meta">
+                                    <div class="order-card__meta-item">
+                                        <span>Tổng tiền</span>
+                                        <strong>{{ order.total_amount|money }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Phương thức thanh toán</span>
+                                        <strong>{{ order.get_payment_method_display_name }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Trạng thái thanh toán</span>
+                                        <strong>{{ order.get_payment_status_display_name }}</strong>
+                                    </div>
+                                </div>
+                                <div class="order-card__actions">
+                                    <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--primary">Xem chi tiết</a>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="orders-empty">Không tìm thấy đơn hàng theo bộ lọc trạng thái này.</div>
+                    {% endif %}
+                </section>
+            {% else %}
+                <section class="orders-section">
+                    <div class="orders-section__header">
+                        <div>
+                            <h2>Đơn hàng vừa đặt</h2>
+                            <p>Những đơn hàng mới nhất cần theo dõi</p>
+                        </div>
+                    </div>
+                    {% if pending_orders %}
+                        <div class="orders-section__list">
+                            {% for order in pending_orders %}
+                            <div class="order-card">
+                                <div class="order-card__head">
+                                    <div>
+                                        <div class="order-card__order-id">Đơn hàng #{{ order.id }}</div>
+                                        <div class="order-card__date"><i class="fa-regular fa-calendar"></i> {{ order.created_at|date:'d/m/Y H:i' }}</div>
+                                    </div>
+                                    <span class="order-card__status order-card__status--processing">{{ order.get_status_display }}</span>
+                                </div>
+                                <div class="order-card__meta">
+                                    <div class="order-card__meta-item">
+                                        <span>Tổng tiền</span>
+                                        <strong>{{ order.total_amount|money }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Phương thức thanh toán</span>
+                                        <strong>{{ order.get_payment_method_display_name }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Khách hàng</span>
+                                        <strong>{{ order.customer_name }}</strong>
+                                    </div>
+                                </div>
+                                <div class="order-card__customer"><i class="fa-solid fa-phone"></i> {{ order.customer_phone }}</div>
+                                <div class="order-card__actions">
+                                    <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--primary">Xem chi tiết</a>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="orders-empty">Chưa có đơn hàng nào vừa đặt.</div>
+                    {% endif %}
+                </section>
+
+                <section class="orders-section">
+                    <div class="orders-section__header">
+                        <div>
+                            <h2>Đơn hàng đã thanh toán / đang giao</h2>
+                            <p>Các đơn hàng đang trong quá trình thanh toán hoặc vận chuyển</p>
+                        </div>
+                    </div>
+                    {% if paid_shipping_orders %}
+                        <div class="orders-section__list">
+                            {% for order in paid_shipping_orders %}
+                            <div class="order-card">
+                                <div class="order-card__head">
+                                    <div>
+                                        <div class="order-card__order-id">Đơn hàng #{{ order.id }}</div>
+                                        <div class="order-card__date"><i class="fa-regular fa-calendar"></i> {{ order.created_at|date:'d/m/Y H:i' }}</div>
+                                    </div>
+                                    <span class="order-card__status order-card__status--shipping">{{ order.get_status_display }}</span>
+                                </div>
+                                <div class="order-card__meta">
+                                    <div class="order-card__meta-item">
+                                        <span>Tổng tiền</span>
+                                        <strong>{{ order.total_amount|money }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Phương thức thanh toán</span>
+                                        <strong>{{ order.get_payment_method_display_name }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Trạng thái thanh toán</span>
+                                        <strong>{{ order.get_payment_status_display_name }}</strong>
+                                    </div>
+                                </div>
+                                <div class="order-card__actions">
+                                    <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--ghost">Xem chi tiết</a>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="orders-empty">Chưa có đơn hàng đã thanh toán hoặc đang giao.</div>
+                    {% endif %}
+                </section>
+
+                <section class="orders-section">
+                    <div class="orders-section__header">
+                        <div>
+                            <h2>Đơn hàng đã giao thành công</h2>
+                            <p>Danh sách đơn hàng đã hoàn tất và được xác nhận</p>
+                        </div>
+                    </div>
+                    {% if completed_orders %}
+                        <div class="orders-section__list">
+                            {% for order in completed_orders %}
+                            <div class="order-card">
+                                <div class="order-card__head">
+                                    <div>
+                                        <div class="order-card__order-id">Đơn hàng #{{ order.id }}</div>
+                                        <div class="order-card__date"><i class="fa-regular fa-calendar"></i> {{ order.created_at|date:'d/m/Y H:i' }}</div>
+                                    </div>
+                                    <span class="order-card__status order-card__status--success">{{ order.get_status_display }}</span>
+                                </div>
+                                <div class="order-card__meta">
+                                    <div class="order-card__meta-item">
+                                        <span>Tổng tiền</span>
+                                        <strong>{{ order.total_amount|money }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Phương thức thanh toán</span>
+                                        <strong>{{ order.get_payment_method_display_name }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Trạng thái thanh toán</span>
+                                        <strong>{{ order.get_payment_status_display_name }}</strong>
+                                    </div>
+                                </div>
+                                <div class="order-card__actions">
+                                    <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--ghost">Xem chi tiết</a>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="orders-empty">Chưa có đơn hàng đã giao thành công.</div>
+                    {% endif %}
+                </section>
+
+                <section class="orders-section">
+                    <div class="orders-section__header">
+                        <div>
+                            <h2>Đơn hàng bị hủy</h2>
+                            <p>Danh sách đơn hàng đã bị hủy</p>
+                        </div>
+                    </div>
+                    {% if cancelled_orders %}
+                        <div class="orders-section__list">
+                            {% for order in cancelled_orders %}
+                            <div class="order-card">
+                                <div class="order-card__head">
+                                    <div>
+                                        <div class="order-card__order-id">Đơn hàng #{{ order.id }}</div>
+                                        <div class="order-card__date"><i class="fa-regular fa-calendar"></i> {{ order.created_at|date:'d/m/Y H:i' }}</div>
+                                    </div>
+                                    <span class="order-card__status order-card__status--danger">{{ order.get_status_display }}</span>
+                                </div>
+                                <div class="order-card__meta">
+                                    <div class="order-card__meta-item">
+                                        <span>Tổng tiền</span>
+                                        <strong>{{ order.total_amount|money }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Phương thức thanh toán</span>
+                                        <strong>{{ order.get_payment_method_display_name }}</strong>
+                                    </div>
+                                    <div class="order-card__meta-item">
+                                        <span>Trạng thái thanh toán</span>
+                                        <strong>{{ order.get_payment_status_display_name }}</strong>
+                                    </div>
+                                </div>
+                                <div class="order-card__actions">
+                                    <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--ghost">Xem chi tiết</a>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="orders-empty">Chưa có đơn hàng bị hủy.</div>
+                    {% endif %}
+                </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
