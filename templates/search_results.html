@@ -53,6 +53,7 @@
                                 <button class="btn-add-cart" onclick="event.preventDefault(); addToCart({{ product.id }})">
                                     <i class="fas fa-shopping-cart"></i> Thêm vào giỏ
                                 </button>
+                                {% include 'compare_button.html' with compared_product=product %}
                             </div>
                         </div>
                     </div>

@@ -11,6 +11,7 @@
     <script src="https://kit.fontawesome.com/c5c2296345.js" crossorigin="anonymous"></script>
     <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260928-centered-categories">
     <link rel="stylesheet" href="{% static 'css/product_list.css' %}">
+    <link rel="stylesheet" href="{% static 'css/product_comparison.css' %}?v=20261030-comparison-chatbot-alignment">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <title>{% block title %}HUY PHÁT STORE{% endblock %}</title>
@@ -52,6 +53,36 @@
     {% endblock %}
 
     <div id="notification"></div>
+    <div id="comparison-widget"
+         data-state-url="{% url 'comparison_state' %}"
+         data-add-url="{% url 'comparison_add' %}"
+         data-remove-url="{% url 'comparison_remove' %}"
+         data-clear-url="{% url 'comparison_clear' %}"
+         data-compare-url="{% url 'compare_products' %}">
+        {% csrf_token %}
+        <section id="comparison-tray" class="comparison-tray" aria-label="Danh sách sản phẩm so sánh" hidden>
+            <div class="comparison-tray-inner">
+                <div class="comparison-tray-title">
+                    <div class="comparison-tray-heading">
+                        <strong>So sánh sản phẩm</strong>
+                        <span class="comparison-count"></span>
+                    </div>
+                    <button class="comparison-hide" type="button" aria-controls="comparison-tray" aria-expanded="true" aria-label="Ẩn khung so sánh">
+                        Ẩn
+                    </button>
+                </div>
+                <div class="comparison-tray-products"></div>
+                <div class="comparison-tray-actions">
+                    <a class="comparison-open" href="{% url 'compare_products' %}">So sánh ngay</a>
+                    <button class="comparison-clear" type="button">Xóa tất cả</button>
+                </div>
+            </div>
+        </section>
+        <button class="comparison-restore" type="button" aria-controls="comparison-tray" aria-expanded="false" hidden>
+            Mở so sánh <span class="comparison-restore-count"></span>
+        </button>
+        <div class="comparison-toast" role="status" aria-live="polite"></div>
+    </div>
 
     {% if messages %}
     <div class="messages-container" style="display: none;">
@@ -118,6 +149,7 @@
     </div>
 
     <script src="{% static 'js/script.js' %}"></script>
+    <script src="{% static 'js/product_comparison.js' %}?v=20261030-collapsible-tray-2"></script>
     <script>
         // Display Django messages as notifications
         document.addEventListener('DOMContentLoaded', function() {

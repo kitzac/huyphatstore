@@ -2,12 +2,14 @@
 import json
 
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from django import forms
 from django.contrib import admin
 from django.contrib.admin import AdminSite
 from django.db.models import Avg, Count, Sum
+from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
@@ -75,6 +77,19 @@ class HuyPhatAdminSite(AdminSite):
             from_date_str = from_date.isoformat()
             to_date_str = to_date.isoformat()
 
+        selected_date_str = request.GET.get("stats_date", today.isoformat())
+        try:
+            selected_date = datetime.strptime(selected_date_str, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            selected_date = today
+
+        selected_mode = request.GET.get("mode", "revenue")
+        mode_labels = {
+            "revenue": "Doanh thu",
+            "users": "Người dùng",
+            "products": "Sản phẩm",
+        }
+
         completed_orders = Order.objects.filter(
             status="completed",
             created_at__date__gte=from_date,
@@ -92,22 +107,98 @@ class HuyPhatAdminSite(AdminSite):
             .aggregate(total=Sum("quantity"))["total"]
             or 0
         )
+
+        selected_day_orders = Order.objects.filter(
+            status="completed",
+            created_at__date=selected_date,
+        )
+        selected_day_revenue = selected_day_orders.aggregate(total=Sum("total_amount"))["total"] or 0
+        selected_day_order_count = selected_day_orders.count()
+        previous_day_revenue = (
+            Order.objects.filter(
+                status="completed",
+                created_at__date__gte=selected_date - timedelta(days=1),
+                created_at__date__lt=selected_date,
+            )
+            .aggregate(total=Sum("total_amount"))["total"]
+            or 0
+        )
+        revenue_change_percent = (
+            ((selected_day_revenue - previous_day_revenue) / previous_day_revenue) * 100
+            if previous_day_revenue
+            else (100 if selected_day_revenue else 0)
+        )
+
         total_products = Product.objects.count()
         total_users = User.objects.count()
-
         category_counts = {
             item["category"]: item["count"]
             for item in Product.objects.values("category").annotate(count=Count("id"))
         }
 
-        workbook = Workbook()
-        sheet = workbook.active
-        sheet.title = "BaoCaoThongKe"
+        daily_totals = {
+            item["report_date"]: item
+            for item in completed_orders.annotate(report_date=TruncDate("created_at"))
+            .values("report_date")
+            .annotate(revenue=Sum("total_amount"), orders=Count("id"))
+            .order_by("report_date")
+        }
+        daily_rows = []
+        current_date = from_date
+        while current_date <= to_date:
+            day_data = daily_totals.get(current_date)
+            daily_rows.append((
+                current_date.strftime("%d/%m/%Y"),
+                int(day_data["revenue"]) if day_data else 0,
+                day_data["orders"] if day_data else 0,
+            ))
+            current_date += timedelta(days=1)
 
-        header_fill = PatternFill("solid", fgColor="1F2937")
-        accent_fill = PatternFill("solid", fgColor="E0F2FE")
-        section_fill = PatternFill("solid", fgColor="F3F4F6")
-        table_fill = PatternFill("solid", fgColor="F8FAFC")
+        product_categories = []
+        for category_key, category_name in CATEGORY_CHOICES:
+            count = category_counts.get(category_key, 0)
+            product_categories.append((
+                category_name,
+                count,
+                count / total_products if total_products else 0,
+            ))
+
+        products = list(Product.objects.order_by("id"))
+        review_stats = {
+            product_id: (average_rating, review_count)
+            for product_id, average_rating, review_count in Review.objects.values("product_id")
+            .annotate(average_rating=Avg("rating"), review_count=Count("id"))
+            .values_list("product_id", "average_rating", "review_count")
+        }
+        sales_stats = {
+            product_id: units_sold
+            for product_id, units_sold in OrderItem.objects.filter(order__status="completed")
+            .exclude(product_id__isnull=True)
+            .values("product_id")
+            .annotate(units_sold=Sum("quantity"))
+            .values_list("product_id", "units_sold")
+        }
+        orders = list(Order.objects.order_by("created_at", "id"))
+        order_items = list(OrderItem.objects.select_related("order", "product").order_by("order_id", "id"))
+        contacts = list(ContactMessage.objects.order_by("created_at", "id"))
+        brands = list(Brand.objects.order_by("name", "id"))
+        users = list(User.objects.order_by("id"))
+        reviews = list(Review.objects.select_related("product", "user").order_by("created_at", "id"))
+        total_product_images = ProductImage.objects.count()
+        order_status_counts = {
+            item["status"]: item["count"]
+            for item in Order.objects.values("status").annotate(count=Count("id"))
+        }
+
+        workbook = Workbook()
+        workbook.properties.title = "Báo cáo thống kê HUY PHAT STORE"
+        workbook.properties.subject = "Tổng quan kinh doanh và sản phẩm"
+        workbook.properties.creator = "HUY PHAT STORE"
+
+        title_fill = PatternFill("solid", fgColor="172554")
+        header_fill = PatternFill("solid", fgColor="1D4ED8")
+        alternate_fill = PatternFill("solid", fgColor="EFF6FF")
+        white_fill = PatternFill("solid", fgColor="FFFFFF")
         thin_border = Border(
             left=Side(style="thin", color="D1D5DB"),
             right=Side(style="thin", color="D1D5DB"),
@@ -115,86 +206,380 @@ class HuyPhatAdminSite(AdminSite):
             bottom=Side(style="thin", color="D1D5DB"),
         )
 
-        sheet.sheet_view.showGridLines = True
-        sheet.freeze_panes = "A6"
+        def prepare_sheet(sheet, title, subtitle, column_count):
+            sheet.sheet_view.showGridLines = False
+            sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=column_count)
+            title_cell = sheet.cell(row=1, column=1, value=title)
+            title_cell.font = Font(size=16, bold=True, color="FFFFFF")
+            title_cell.fill = title_fill
+            title_cell.alignment = Alignment(horizontal="left", vertical="center")
+            title_cell.border = thin_border
+            sheet.row_dimensions[1].height = 32
+            sheet.merge_cells(start_row=2, start_column=1, end_row=2, end_column=column_count)
+            subtitle_cell = sheet.cell(row=2, column=1, value=subtitle)
+            subtitle_cell.font = Font(size=10, italic=True, color="475569")
+            subtitle_cell.alignment = Alignment(vertical="center")
+            sheet.row_dimensions[2].height = 22
 
-        sheet.merge_cells("A1:F1")
-        title_cell = sheet["A1"]
-        title_cell.value = "BÁO CÁO THỐNG KÊ HUY PHAT STORE"
-        title_cell.font = Font(size=16, bold=True, color="FFFFFF")
-        title_cell.fill = header_fill
-        title_cell.alignment = Alignment(horizontal="center", vertical="center")
-        title_cell.border = thin_border
+        def write_table(sheet, header_row, headers, rows, currency_columns=(), percent_columns=()):
+            for column_index, label in enumerate(headers, start=1):
+                cell = sheet.cell(row=header_row, column=column_index, value=label)
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = header_fill
+                cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                cell.border = thin_border
 
-        info_rows = [
-            ("Từ ngày", from_date.strftime("%d/%m/%Y")),
-            ("Đến ngày", to_date.strftime("%d/%m/%Y")),
-            ("Ngày xuất", timezone.localtime().strftime("%d/%m/%Y %H:%M:%S")),
-        ]
+            for row_index, values in enumerate(rows, start=header_row + 1):
+                row_fill = alternate_fill if (row_index - header_row) % 2 else white_fill
+                for column_index, value in enumerate(values, start=1):
+                    cell = sheet.cell(row=row_index, column=column_index, value=value)
+                    cell.fill = row_fill
+                    cell.border = thin_border
+                    cell.alignment = Alignment(vertical="center")
+                    if column_index in currency_columns:
+                        cell.number_format = '#,##0 "₫";[Red]-#,##0 "₫";–'
+                    elif column_index in percent_columns:
+                        cell.number_format = "0.0%"
+                    elif isinstance(value, int):
+                        cell.number_format = "#,##0"
+                    elif isinstance(value, float):
+                        cell.number_format = "#,##0.##"
+            sheet.row_dimensions[header_row].height = 26
+            return header_row + len(rows)
 
-        for row_index, (label, value) in enumerate(info_rows, start=3):
-            sheet[f"A{row_index}"] = label
-            sheet[f"B{row_index}"] = value
-            sheet[f"A{row_index}"].font = Font(bold=True, color="111827")
-            sheet[f"A{row_index}"].fill = accent_fill
-            sheet[f"B{row_index}"].fill = table_fill
-            sheet[f"A{row_index}"].border = thin_border
-            sheet[f"B{row_index}"].border = thin_border
+        def finish_sheet(sheet, widths):
+            for column, width in widths.items():
+                sheet.column_dimensions[column].width = width
+            sheet.sheet_properties.pageSetUpPr.fitToPage = True
+            sheet.page_setup.fitToWidth = 1
+            sheet.page_setup.fitToHeight = 0
+            sheet.page_setup.orientation = "landscape"
+            sheet.print_title_rows = "1:4"
 
-        summary_start_row = 6
-        sheet[f"A{summary_start_row}"] = "Chỉ số"
-        sheet[f"B{summary_start_row}"] = "Giá trị"
-        for cell in [sheet[f"A{summary_start_row}"], sheet[f"B{summary_start_row}"]]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="2563EB")
-            cell.border = thin_border
-            cell.alignment = Alignment(horizontal="center")
+        def add_detail_sheet(title, subtitle, headers, rows, widths, currency_columns=()):
+            sheet = workbook.create_sheet(title)
+            prepare_sheet(sheet, title.upper(), subtitle, len(headers))
+            last_row = write_table(
+                sheet,
+                4,
+                headers,
+                rows,
+                currency_columns=currency_columns,
+            )
+            sheet.freeze_panes = "A5"
+            if rows:
+                sheet.auto_filter.ref = f"A4:{sheet.cell(row=4, column=len(headers)).column_letter}{last_row}"
+            finish_sheet(sheet, widths)
+            return sheet
 
+        summary = workbook.active
+        summary.title = "Tổng quan"
+        summary.freeze_panes = "A9"
+        prepare_sheet(
+            summary,
+            "BÁO CÁO THỐNG KÊ HUY PHAT STORE",
+            f"Kỳ báo cáo: {from_date.strftime('%d/%m/%Y')} - {to_date.strftime('%d/%m/%Y')}  |  Xuất lúc: {timezone.localtime():%d/%m/%Y %H:%M}",
+            3,
+        )
+        summary["A4"] = "Chế độ đang xem"
+        summary["B4"] = mode_labels.get(selected_mode, "Doanh thu")
+        summary["A5"] = "Ngày thống kê biểu đồ doanh thu"
+        summary["B5"] = selected_date.strftime("%d/%m/%Y")
+        for cell in (summary["A4"], summary["A5"]):
+            cell.font = Font(bold=True, color="172554")
+        for cell in (summary["B4"], summary["B5"]):
+            cell.font = Font(color="1D4ED8")
+
+        revenue_target_percent = min(1, selected_day_revenue / 50000000) if selected_day_revenue else 0
+        order_target_percent = min(1, order_count / 20)
+        phone_target_percent = min(1, phones_sold / 20)
         summary_rows = [
-            ("Doanh thu hoàn thành", int(revenue)),
-            ("Số đơn hoàn thành", order_count),
-            ("Điện thoại đã bán", phones_sold),
-            ("Tổng sản phẩm", total_products),
-            ("Tổng người dùng", total_users),
+            ("Doanh thu đơn hoàn thành", int(revenue), f"Trong kỳ {from_date.strftime('%d/%m/%Y')} - {to_date.strftime('%d/%m/%Y')}"),
+            ("Số đơn hoàn thành", order_count, "Trong kỳ báo cáo"),
+            ("Điện thoại đã bán", int(phones_sold), "Trong kỳ báo cáo"),
+            ("Tổng sản phẩm", total_products, "Tồn kho hiện tại"),
+            ("Tổng người dùng", total_users, "Tài khoản hiện tại"),
+            ("Doanh thu ngày thống kê", int(selected_day_revenue), selected_date.strftime("%d/%m/%Y")),
+            ("Đơn hoàn thành ngày thống kê", selected_day_order_count, selected_date.strftime("%d/%m/%Y")),
+            ("Doanh thu so với ngày trước", revenue_change_percent / 100, "So với ngày liền trước"),
+            ("Tiến độ mục tiêu doanh thu ngày", revenue_target_percent, "Mục tiêu 50.000.000 đ"),
+            ("Tiến độ mục tiêu đơn hoàn thành", order_target_percent, "Mục tiêu 20 đơn trong kỳ"),
+            ("Tiến độ mục tiêu điện thoại", phone_target_percent, "Mục tiêu 20 máy trong kỳ"),
         ]
+        write_table(summary, 8, ["Chỉ số", "Giá trị", "Phạm vi / ghi chú"], summary_rows,
+                    currency_columns=(2,), percent_columns=(2,))
+        for row_index in (9, 14):
+            summary.cell(row=row_index, column=2).number_format = '#,##0 "₫"'
+        for row_index in (10, 11, 12, 13, 15):
+            summary.cell(row=row_index, column=2).number_format = "#,##0"
+        for row_index in (16, 17, 18, 19):
+            summary.cell(row=row_index, column=2).number_format = "0.0%"
 
-        for row_offset, (label, value) in enumerate(summary_rows, start=summary_start_row + 1):
-            sheet[f"A{row_offset}"] = label
-            sheet[f"B{row_offset}"] = value
-            sheet[f"A{row_offset}"].font = Font(bold=True)
-            sheet[f"A{row_offset}"].fill = section_fill
-            sheet[f"B{row_offset}"].fill = table_fill
-            sheet[f"A{row_offset}"].border = thin_border
-            sheet[f"B{row_offset}"].border = thin_border
-            if isinstance(value, int):
-                sheet[f"B{row_offset}"].number_format = "#,##0"
-
-        category_start_row = summary_start_row + len(summary_rows) + 2
-        sheet[f"D{category_start_row}"] = "Danh mục"
-        sheet[f"E{category_start_row}"] = "Số lượng sản phẩm"
-        for cell in [sheet[f"D{category_start_row}"], sheet[f"E{category_start_row}"]]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="059669")
+        status_rows = [
+            (status_label, order_status_counts.get(status_key, 0),
+             order_status_counts.get(status_key, 0) / len(orders) if orders else 0)
+            for status_key, status_label in Order.STATUS_CHOICES
+        ]
+        status_end = write_table(
+            summary,
+            22,
+            ["Trạng thái đơn hàng", "Số đơn", "Tỷ trọng"],
+            status_rows,
+            percent_columns=(3,),
+        )
+        summary.cell(row=status_end + 1, column=1, value="Tổng đơn hàng")
+        summary.cell(row=status_end + 1, column=2, value=len(orders))
+        for cell in summary[status_end + 1][:3]:
+            cell.font = Font(bold=True, color="172554")
+            cell.fill = PatternFill("solid", fgColor="DBEAFE")
             cell.border = thin_border
-            cell.alignment = Alignment(horizontal="center")
+        summary.cell(row=status_end + 1, column=2).number_format = "#,##0"
 
-        row_index = category_start_row + 1
-        for category_key, category_name in CATEGORY_CHOICES:
-            sheet[f"D{row_index}"] = category_name
-            sheet[f"E{row_index}"] = category_counts.get(category_key, 0)
-            sheet[f"D{row_index}"].fill = table_fill
-            sheet[f"E{row_index}"].fill = table_fill
-            sheet[f"D{row_index}"].border = thin_border
-            sheet[f"E{row_index}"].border = thin_border
-            sheet[f"E{row_index}"].number_format = "#,##0"
-            row_index += 1
+        module_counts = [
+            ("Form liên hệ", len(contacts)),
+            ("Hãng", len(brands)),
+            ("Người dùng", len(users)),
+            ("Sản phẩm", len(products)),
+            ("Đánh giá", len(reviews)),
+            ("Đơn hàng", len(orders)),
+            ("Ảnh sản phẩm", total_product_images),
+            ("Chi tiết đơn hàng", len(order_items)),
+        ]
+        module_end = write_table(
+            summary,
+            32,
+            ["Dữ liệu quản trị", "Số bản ghi", "Ghi chú"],
+            [(name, count, "Toàn bộ dữ liệu hiện có") for name, count in module_counts],
+        )
+        summary.auto_filter.ref = f"A32:C{module_end}"
+        finish_sheet(summary, {"A": 38, "B": 24, "C": 48})
 
-        for column in ["A", "B", "D", "E"]:
-            max_length = 0
-            for cell in sheet[column]:
-                if cell.value is not None:
-                    max_length = max(max_length, len(str(cell.value)))
-            sheet.column_dimensions[column].width = min(max(max_length + 2, 16), 30)
+        revenue_sheet = workbook.create_sheet("Doanh thu")
+        prepare_sheet(
+            revenue_sheet,
+            "DOANH THU THEO NGÀY",
+            "Chỉ tính đơn hàng có trạng thái Hoàn thành; ngày không phát sinh được ghi nhận bằng 0.",
+            3,
+        )
+        revenue_data_end = write_table(
+            revenue_sheet,
+            5,
+            ["Ngày", "Doanh thu", "Đơn hoàn thành"],
+            daily_rows,
+            currency_columns=(2,),
+        )
+        total_row = revenue_data_end + 1
+        revenue_sheet.cell(row=total_row, column=1, value="TỔNG CỘNG")
+        revenue_sheet.cell(row=total_row, column=2, value=int(revenue))
+        revenue_sheet.cell(row=total_row, column=3, value=order_count)
+        for cell in revenue_sheet[total_row][:3]:
+            cell.font = Font(bold=True, color="172554")
+            cell.fill = PatternFill("solid", fgColor="DBEAFE")
+            cell.border = thin_border
+        revenue_sheet.cell(row=total_row, column=2).number_format = '#,##0 "₫"'
+        revenue_sheet.auto_filter.ref = f"A5:C{revenue_data_end}"
+        revenue_sheet.freeze_panes = "A6"
+        finish_sheet(revenue_sheet, {"A": 18, "B": 22, "C": 20, "D": 4})
+
+        chart = BarChart()
+        chart.type = "col"
+        chart.style = 10
+        chart.title = "Doanh thu hoàn thành theo ngày"
+        chart.y_axis.title = "Doanh thu (₫)"
+        chart.x_axis.title = "Ngày"
+        chart.height = 8
+        chart.width = 18
+        if daily_rows:
+            chart.add_data(Reference(revenue_sheet, min_col=2, min_row=5, max_row=revenue_data_end), titles_from_data=True)
+            chart.set_categories(Reference(revenue_sheet, min_col=1, min_row=6, max_row=revenue_data_end))
+            revenue_sheet.add_chart(chart, "E5")
+
+        category_sheet = workbook.create_sheet("Danh mục")
+        prepare_sheet(
+            category_sheet,
+            "CƠ CẤU SẢN PHẨM THEO DANH MỤC",
+            f"Thống kê {total_products:,} sản phẩm hiện có trong kho.",
+            3,
+        )
+        category_rows = product_categories + [("Tổng cộng", total_products, 1 if total_products else 0)]
+        category_end = write_table(
+            category_sheet,
+            4,
+            ["Danh mục", "Số sản phẩm", "Tỷ trọng"],
+            category_rows,
+            percent_columns=(3,),
+        )
+        for cell in category_sheet[category_end][:3]:
+            cell.font = Font(bold=True, color="172554")
+            cell.fill = PatternFill("solid", fgColor="DBEAFE")
+            cell.border = thin_border
+        category_sheet.freeze_panes = "A5"
+        category_sheet.auto_filter.ref = f"A4:C{category_end - 1}"
+        finish_sheet(category_sheet, {"A": 28, "B": 20, "C": 18})
+
+        product_rows = []
+        for product in products:
+            average_rating, review_count = review_stats.get(product.id, (None, 0))
+            product_rows.append((
+                product.id,
+                product.name,
+                product.brand,
+                product.get_category_display(),
+                product.price,
+                product.original_price,
+                product.discount_percent,
+                round(float(average_rating), 1) if average_rating is not None else None,
+                review_count,
+                sales_stats.get(product.id, 0),
+                timezone.localtime(product.created_at).strftime("%d/%m/%Y %H:%M"),
+                timezone.localtime(product.updated_at).strftime("%d/%m/%Y %H:%M"),
+                product.image.name if product.image else "",
+                product.description,
+            ))
+        add_detail_sheet(
+            "Sản phẩm",
+            "Toàn bộ sản phẩm hiện có; số bán chỉ tính các đơn hoàn thành toàn thời gian. Không xuất dữ liệu mật khẩu.",
+            [
+                "Mã sản phẩm", "Tên sản phẩm", "Hãng", "Danh mục", "Giá bán", "Giá gốc",
+                "Chiết khấu (%)", "Điểm đánh giá", "Lượt đánh giá", "Đã bán",
+                "Ngày tạo", "Cập nhật", "Ảnh chính", "Mô tả",
+            ],
+            product_rows,
+            {
+                "A": 14, "B": 34, "C": 20, "D": 18, "E": 18, "F": 18, "G": 16,
+                "H": 16, "I": 16, "J": 14, "K": 20, "L": 20, "M": 34, "N": 60,
+            },
+            currency_columns=(5, 6),
+        )
+
+        order_rows = [
+            (
+                order.id,
+                timezone.localtime(order.created_at).strftime("%d/%m/%Y %H:%M"),
+                timezone.localtime(order.updated_at).strftime("%d/%m/%Y %H:%M"),
+                order.get_status_display(),
+                order.get_payment_status_display_name(),
+                order.get_payment_method_display_name(),
+                order.customer_name,
+                order.customer_email,
+                order.customer_phone,
+                order.customer_address,
+                order.total_amount,
+                "Đã xác nhận" if order.customer_confirmed else "Chưa xác nhận",
+                order.transaction_id or "",
+            )
+            for order in orders
+        ]
+        add_detail_sheet(
+            "Đơn hàng",
+            "Lịch sử đầy đủ, mỗi đơn hàng xuất đúng một dòng; tổng tiền chỉ xuất tại sheet này.",
+            [
+                "Mã đơn", "Ngày tạo", "Cập nhật", "Trạng thái đơn", "Thanh toán",
+                "Phương thức", "Khách hàng", "Email", "Điện thoại", "Địa chỉ giao hàng",
+                "Tổng tiền", "Khách xác nhận", "Mã giao dịch",
+            ],
+            order_rows,
+            {
+                "A": 14, "B": 20, "C": 20, "D": 30, "E": 18, "F": 28, "G": 26,
+                "H": 32, "I": 18, "J": 50, "K": 20, "L": 20, "M": 24,
+            },
+            currency_columns=(11,),
+        )
+
+        order_item_rows = [
+            (
+                item.id,
+                item.order_id,
+                item.product_id or "",
+                item.product_name,
+                item.price,
+                item.quantity,
+                item.subtotal,
+            )
+            for item in order_items
+        ]
+        add_detail_sheet(
+            "Chi tiết đơn",
+            "Mỗi dòng là một mặt hàng trong đơn; không lặp tổng tiền đơn hàng tại sheet này.",
+            ["Mã chi tiết", "Mã đơn", "Mã sản phẩm", "Tên sản phẩm", "Đơn giá", "Số lượng", "Thành tiền"],
+            order_item_rows,
+            {"A": 16, "B": 14, "C": 16, "D": 36, "E": 20, "F": 16, "G": 20},
+            currency_columns=(5, 7),
+        )
+
+        contact_rows = [
+            (
+                contact.id,
+                timezone.localtime(contact.created_at).strftime("%d/%m/%Y %H:%M"),
+                contact.name,
+                contact.email,
+                contact.phone,
+                contact.address,
+                contact.message,
+                "Đã xem" if contact.is_read else "Chưa xem",
+                "Đã phản hồi" if contact.is_responded else "Chưa phản hồi",
+            )
+            for contact in contacts
+        ]
+        add_detail_sheet(
+            "Liên hệ",
+            "Toàn bộ form liên hệ, trạng thái xem và phản hồi.",
+            ["Mã liên hệ", "Ngày gửi", "Họ tên", "Email", "Điện thoại", "Địa chỉ", "Nội dung", "Trạng thái xem", "Trạng thái phản hồi"],
+            contact_rows,
+            {"A": 16, "B": 20, "C": 26, "D": 32, "E": 18, "F": 42, "G": 64, "H": 18, "I": 22},
+        )
+
+        brand_rows = [
+            (brand.id, brand.name, brand.get_categories_display())
+            for brand in brands
+        ]
+        add_detail_sheet(
+            "Hãng",
+            "Toàn bộ hãng và các danh mục được liên kết.",
+            ["Mã hãng", "Tên hãng", "Danh mục áp dụng"],
+            brand_rows,
+            {"A": 14, "B": 34, "C": 48},
+        )
+
+        user_rows = [
+            (
+                user.id,
+                user.name,
+                user.email,
+                user.phone,
+                user.role,
+                timezone.localtime(user.created_at).strftime("%d/%m/%Y %H:%M"),
+            )
+            for user in users
+        ]
+        add_detail_sheet(
+            "Người dùng",
+            "Toàn bộ tài khoản người dùng. Vì an toàn, báo cáo không bao gồm mật khẩu.",
+            ["Mã người dùng", "Họ tên", "Email", "Điện thoại", "Vai trò", "Ngày tạo"],
+            user_rows,
+            {"A": 16, "B": 30, "C": 36, "D": 20, "E": 18, "F": 22},
+        )
+
+        review_rows = [
+            (
+                review.id,
+                review.product_id,
+                review.product.name,
+                review.user.name if review.user_id else "Khách",
+                review.user.email if review.user_id else "",
+                review.rating,
+                review.comment,
+                timezone.localtime(review.created_at).strftime("%d/%m/%Y %H:%M"),
+            )
+            for review in reviews
+        ]
+        add_detail_sheet(
+            "Đánh giá",
+            "Toàn bộ đánh giá; mỗi nhận xét xuất đúng một dòng.",
+            ["Mã đánh giá", "Mã sản phẩm", "Sản phẩm", "Người đánh giá", "Email", "Số sao", "Bình luận", "Ngày đánh giá"],
+            review_rows,
+            {"A": 16, "B": 16, "C": 34, "D": 28, "E": 34, "F": 12, "G": 64, "H": 22},
+        )
 
         response = HttpResponse(
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -214,6 +599,12 @@ class HuyPhatAdminSite(AdminSite):
         total_users = User.objects.count()
         selected_date_str = request.GET.get("stats_date", today.isoformat())
         selected_mode = request.GET.get("mode", "revenue")
+        selected_time_unit = request.GET.get("time_unit", "day")
+        if selected_time_unit not in {"day", "week", "month"}:
+            selected_time_unit = "day"
+        stats_scope = request.GET.get("stats_scope", "quick")
+        if stats_scope not in {"quick", "custom"}:
+            stats_scope = "quick"
 
         try:
             selected_date = datetime.strptime(selected_date_str, "%Y-%m-%d").date()
@@ -243,6 +634,25 @@ class HuyPhatAdminSite(AdminSite):
             from_date_str = from_date.isoformat()
             to_date_str = to_date.isoformat()
 
+        if stats_scope == "quick":
+            to_date = today
+            if selected_time_unit == "week":
+                from_date = today - timedelta(days=today.weekday())
+            elif selected_time_unit == "month":
+                from_date = today.replace(day=1)
+            else:
+                from_date = today
+            from_date_str = from_date.isoformat()
+            to_date_str = to_date.isoformat()
+            selected_date = today
+            selected_date_str = today.isoformat()
+
+        period_truncation = {
+            "day": TruncDate,
+            "week": TruncWeek,
+            "month": TruncMonth,
+        }[selected_time_unit]
+
         # Calculate range statistics
         completed_orders_range = Order.objects.filter(
             status="completed", 
@@ -261,6 +671,83 @@ class HuyPhatAdminSite(AdminSite):
             .aggregate(total=Sum("quantity"))["total"]
             or 0
         )
+
+        def period_start(value):
+            if selected_time_unit == "week":
+                return value - timedelta(days=value.weekday())
+            if selected_time_unit == "month":
+                return value.replace(day=1)
+            return value
+
+        revenue_by_period = {
+            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row
+            for row in completed_orders_range.annotate(
+                period=period_truncation("created_at")
+            ).values("period").annotate(
+                revenue=Sum("total_amount"),
+                orders=Count("id"),
+            ).order_by("period")
+        }
+        phones_by_period = {
+            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row["quantity"]
+            for row in OrderItem.objects.filter(
+                order__status="completed",
+                order__created_at__date__gte=from_date,
+                order__created_at__date__lte=to_date,
+                product__category="smartphone",
+            ).annotate(
+                period=period_truncation("order__created_at")
+            ).values("period").annotate(
+                quantity=Sum("quantity")
+            ).order_by("period")
+        }
+        users_by_period = {
+            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row["count"]
+            for row in User.objects.filter(
+                created_at__date__gte=from_date,
+                created_at__date__lte=to_date,
+            ).annotate(
+                period=period_truncation("created_at")
+            ).values("period").annotate(count=Count("id")).order_by("period")
+        }
+        products_by_period = {
+            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row["count"]
+            for row in Product.objects.filter(
+                created_at__date__gte=from_date,
+                created_at__date__lte=to_date,
+            ).annotate(
+                period=period_truncation("created_at")
+            ).values("period").annotate(count=Count("id")).order_by("period")
+        }
+
+        period_stats = []
+        current_period = period_start(from_date)
+        last_period = period_start(to_date)
+        while current_period <= last_period:
+            if selected_time_unit == "day":
+                next_period = current_period + timedelta(days=1)
+                period_label = current_period.strftime("%d/%m/%Y")
+            elif selected_time_unit == "week":
+                period_end = current_period + timedelta(days=6)
+                next_period = current_period + timedelta(days=7)
+                period_label = (
+                    f"{max(current_period, from_date).strftime('%d/%m/%Y')} - "
+                    f"{min(period_end, to_date).strftime('%d/%m/%Y')}"
+                )
+            else:
+                next_period = (current_period.replace(day=28) + timedelta(days=4)).replace(day=1)
+                period_label = current_period.strftime("Tháng %m/%Y")
+
+            order_data = revenue_by_period.get(current_period, {})
+            period_stats.append({
+                "label": period_label,
+                "revenue": int(order_data.get("revenue") or 0),
+                "orders": order_data.get("orders", 0),
+                "phones_sold": phones_by_period.get(current_period, 0) or 0,
+                "new_users": users_by_period.get(current_period, 0),
+                "new_products": products_by_period.get(current_period, 0),
+            })
+            current_period = next_period
 
         completed_orders_today = Order.objects.filter(status="completed", created_at__date=selected_date)
         today_revenue = completed_orders_today.aggregate(total=Sum("total_amount"))["total"] or 0
@@ -506,6 +993,8 @@ class HuyPhatAdminSite(AdminSite):
             "from_date_display": from_date.strftime('%d/%m/%Y'),
             "to_date_display": to_date.strftime('%d/%m/%Y'),
             "selected_mode": selected_mode,
+            "selected_time_unit": selected_time_unit,
+            "period_stats": period_stats,
             "product_categories": product_categories,
             "top_rated_products": top_rated_products,
             "best_selling_products": best_selling_products,
@@ -1129,7 +1618,4 @@ class OrderAdmin(admin.ModelAdmin):
     def created_at_formatted(self, obj):
         return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else ""
     created_at_formatted.short_description = "Ngày tạo"
-
-
-
 

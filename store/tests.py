@@ -1,10 +1,14 @@
 from unittest.mock import patch
+from io import BytesIO
+from datetime import datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 from django.urls import reverse
+from openpyxl import load_workbook
 
-from .models import Order, OrderItem, Product, Review, User
+from .models import Brand, ContactMessage, Order, OrderItem, Product, ProductImage, Review, User
 
 
 class AdminExportReportTests(TestCase):
@@ -22,6 +26,133 @@ class AdminExportReportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response["Content-Type"])
         self.assertIn("attachment; filename=", response["Content-Disposition"])
+
+    def test_export_includes_dashboard_metrics_daily_sales_and_product_rankings(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_export_details",
+            password="adminpass123",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(staff_user)
+
+        customer = User.objects.create(
+            name="Report Customer",
+            email="report-customer@example.com",
+            password="password",
+            phone="0123456789",
+        )
+        product = Product.objects.create(
+            name="Report Smartphone",
+            category="smartphone",
+            price=300000,
+        )
+        order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Test address",
+            total_amount=600000,
+            status="completed",
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=product,
+            product_name=product.name,
+            price=300000,
+            quantity=2,
+            subtotal=600000,
+        )
+        cancelled_order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Test address",
+            total_amount=900000,
+            status="cancelled",
+        )
+        OrderItem.objects.create(
+            order=cancelled_order,
+            product=product,
+            product_name=product.name,
+            price=300000,
+            quantity=3,
+            subtotal=900000,
+        )
+        Review.objects.create(product=product, rating=5, comment="Excellent")
+        Brand.objects.create(name="Report Brand", categories="smartphone")
+        ContactMessage.objects.create(
+            name="Report Contact",
+            email="contact@example.com",
+            phone="0987654321",
+            message="Please contact me",
+        )
+        ProductImage.objects.create(product=product, image="products/report-image.jpg")
+
+        report_date = timezone.localdate()
+        response = self.client.get(
+            reverse("admin:export_report"),
+            {
+                "from_date": report_date.isoformat(),
+                "to_date": report_date.isoformat(),
+                "stats_date": report_date.isoformat(),
+                "mode": "revenue",
+            },
+        )
+        workbook = load_workbook(BytesIO(response.content), data_only=True)
+
+        self.assertEqual(
+            workbook.sheetnames,
+            [
+                "Tổng quan", "Doanh thu", "Danh mục", "Sản phẩm", "Đơn hàng",
+                "Chi tiết đơn", "Liên hệ", "Hãng", "Người dùng", "Đánh giá",
+            ],
+        )
+        summary = workbook["Tổng quan"]
+        self.assertEqual(summary["B9"].value, 600000)
+        self.assertEqual(summary["B10"].value, 1)
+        self.assertEqual(summary["B11"].value, 2)
+        self.assertEqual(summary["B12"].value, 1)
+        self.assertEqual(summary["B27"].value, 1)
+        self.assertEqual(summary["B28"].value, 1)
+        self.assertEqual(summary["B29"].value, 2)
+        self.assertEqual(summary["B39"].value, 1)
+
+        revenue_sheet = workbook["Doanh thu"]
+        self.assertEqual(revenue_sheet["A6"].value, report_date.strftime("%d/%m/%Y"))
+        self.assertEqual(revenue_sheet["B6"].value, 600000)
+        self.assertEqual(revenue_sheet["C6"].value, 1)
+        self.assertEqual(len(revenue_sheet._charts), 1)
+
+        category_sheet = workbook["Danh mục"]
+        self.assertEqual(category_sheet["A5"].value, "Điện thoại")
+        self.assertEqual(category_sheet["B5"].value, 1)
+
+        product_sheet = workbook["Sản phẩm"]
+        self.assertEqual(product_sheet["A5"].value, product.id)
+        self.assertEqual(product_sheet["B5"].value, product.name)
+        self.assertEqual(product_sheet["J5"].value, 2)
+        self.assertEqual(product_sheet["J5"].number_format, "#,##0")
+
+        order_sheet = workbook["Đơn hàng"]
+        self.assertEqual(order_sheet.max_row, 6)
+        self.assertEqual(order_sheet["A5"].value, order.id)
+        self.assertEqual(order_sheet["D5"].value, "Hoàn thành")
+        self.assertEqual(order_sheet["D6"].value, "Đã hủy")
+
+        order_item_sheet = workbook["Chi tiết đơn"]
+        self.assertEqual(order_item_sheet.max_row, 6)
+        self.assertEqual(order_item_sheet["F5"].value, 2)
+        self.assertEqual(order_item_sheet["F5"].number_format, "#,##0")
+        self.assertEqual(order_item_sheet["F6"].value, 3)
+
+        self.assertEqual(workbook["Liên hệ"]["C5"].value, "Report Contact")
+        self.assertEqual(workbook["Hãng"]["B5"].value, "Report Brand")
+        self.assertEqual(workbook["Người dùng"]["B5"].value, "Report Customer")
+        self.assertEqual(workbook["Đánh giá"]["G5"].value, "Excellent")
+        self.assertNotIn("Ảnh sản phẩm", workbook.sheetnames)
 
 
 class AdminDashboardProductStatsTests(TestCase):
@@ -99,6 +230,95 @@ class AdminDashboardProductStatsTests(TestCase):
             [(best_seller.name, 6), (top_rated.name, 2)],
         )
         self.assertNotContains(response, "Cancelled Only")
+
+    def test_dashboard_groups_statistics_by_day_week_and_month(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_time_stats",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username=staff_user.username, password="test-password")
+
+        customer = User.objects.create(
+            name="Time Stats Customer",
+            email="time-stats-customer@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        start_date = timezone.localdate().replace(day=1)
+        second_date = start_date + timedelta(days=1)
+        end_date = start_date + timedelta(days=2)
+        for index, order_date in enumerate((start_date, second_date), start=1):
+            order = Order.objects.create(
+                user=customer,
+                customer_name=customer.name,
+                customer_email=customer.email,
+                customer_phone=customer.phone,
+                customer_address="Test address",
+                total_amount=index * 100000,
+                status="completed",
+            )
+            Order.objects.filter(pk=order.pk).update(
+                created_at=timezone.make_aware(datetime.combine(order_date, time.min))
+            )
+
+        date_params = {
+            "from_date": start_date.isoformat(),
+            "to_date": end_date.isoformat(),
+            "stats_scope": "custom",
+        }
+        daily_response = self.client.get(reverse("admin:index"), {
+            **date_params,
+            "time_unit": "day",
+        })
+        weekly_response = self.client.get(reverse("admin:index"), {
+            **date_params,
+            "time_unit": "week",
+        })
+        monthly_response = self.client.get(reverse("admin:index"), {
+            **date_params,
+            "time_unit": "month",
+        })
+
+        self.assertEqual(len(daily_response.context["period_stats"]), 3)
+        self.assertEqual(len(weekly_response.context["period_stats"]), 1)
+        self.assertEqual(weekly_response.context["period_stats"][0]["orders"], 2)
+        self.assertEqual(weekly_response.context["period_stats"][0]["revenue"], 300000)
+        self.assertEqual(len(monthly_response.context["period_stats"]), 1)
+        self.assertEqual(
+            monthly_response.context["period_stats"][0]["label"],
+            start_date.strftime("Tháng %m/%Y"),
+        )
+
+    def test_dashboard_quick_periods_use_today_current_week_and_current_month(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_quick_periods",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username=staff_user.username, password="test-password")
+        today = timezone.localdate()
+        week_start = today - timedelta(days=today.weekday())
+        month_start = today.replace(day=1)
+
+        for time_unit, expected_start in (
+            ("day", today),
+            ("week", week_start),
+            ("month", month_start),
+        ):
+            with self.subTest(time_unit=time_unit):
+                response = self.client.get(reverse("admin:index"), {
+                    "time_unit": time_unit,
+                    "from_date": "2020-01-01",
+                    "to_date": "2020-01-02",
+                })
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["from_date_str"], expected_start.isoformat())
+                self.assertEqual(response.context["to_date_str"], today.isoformat())
+                self.assertEqual(len(response.context["period_stats"]), 1)
 
 
 class OrderReceiptConfirmationTests(TestCase):
@@ -809,3 +1029,101 @@ class OrderDisplayNameTests(TestCase):
 
         self.assertEqual(order.get_payment_status_display_name(), "Đã thanh toán")
         self.assertEqual(order.get_payment_method_display_name(), "Chuyển khoản")
+
+
+class ProductComparisonTests(TestCase):
+    def setUp(self):
+        self.phones = [
+            Product.objects.create(
+                name=f"Điện thoại {number}",
+                category="smartphone",
+                price=10000000 + number,
+                brand="Huy Phát",
+                description=f"RAM: {number} GB\nBộ nhớ: {number * 128} GB",
+            )
+            for number in range(1, 5)
+        ]
+        self.laptop = Product.objects.create(
+            name="Laptop",
+            category="laptop",
+            price=20000000,
+        )
+
+    def _add_product(self, product):
+        return self.client.post(
+            reverse("comparison_add"),
+            {"product_id": product.id},
+            content_type="application/json",
+        )
+
+    def test_comparison_accepts_three_products_and_rejects_a_fourth(self):
+        for product in self.phones[:3]:
+            response = self._add_product(product)
+            self.assertEqual(response.status_code, 200)
+
+        response = self._add_product(self.phones[3])
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("tối đa 3", response.json()["message"])
+        self.assertEqual(response.json()["count"], 3)
+
+        response = self.client.post(
+            reverse("comparison_remove"),
+            {"product_id": self.phones[1].id},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        response = self._add_product(self.phones[3])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 3)
+
+    def test_comparison_rejects_products_from_different_categories(self):
+        self.assertEqual(self._add_product(self.phones[0]).status_code, 200)
+
+        response = self._add_product(self.laptop)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("cùng loại", response.json()["message"])
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["items"][0]["id"], self.phones[0].id)
+
+    def test_comparison_page_renders_product_details_and_shared_specs(self):
+        self._add_product(self.phones[0])
+        self._add_product(self.phones[1])
+
+        response = self.client.get(reverse("compare_products"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.phones[0].name)
+        self.assertContains(response, "RAM")
+        self.assertContains(response, "Bộ nhớ")
+
+    def test_comparison_state_handles_invalid_and_missing_product_ids(self):
+        invalid_response = self.client.post(
+            reverse("comparison_add"),
+            {"product_id": "not-an-id"},
+            content_type="application/json",
+        )
+        missing_response = self.client.post(
+            reverse("comparison_add"),
+            {"product_id": 999999},
+            content_type="application/json",
+        )
+
+        self.assertEqual(invalid_response.status_code, 400)
+        self.assertEqual(missing_response.status_code, 404)
+        self.assertEqual(self.client.get(reverse("comparison_state")).json()["count"], 0)
+
+    def test_compare_controls_are_available_on_product_browsing_pages(self):
+        pages = [
+            reverse("index"),
+            f'{reverse("product_list")}?category=smartphone',
+            f'{reverse("search_products")}?q=Điện%20thoại%201',
+            reverse("product_detail", kwargs={"product_id": self.phones[0].id}),
+        ]
+
+        for url in pages:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f'data-product-id="{self.phones[0].id}"')

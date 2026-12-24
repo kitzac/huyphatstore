@@ -277,6 +277,7 @@
           <button class="buy-btn mt-3" onclick="buyNow({{ product.id }})">MUA NGAY</button>
           <button class="cart-btn mt-3" onclick="addToCart({{ product.id }})">THÊM VÀO GIỎ</button>
         </div>
+        {% include 'compare_button.html' with compared_product=product %}
 
         <div class="commitments">
           <h6>Cam kết của Huy Phát Store:</h6>

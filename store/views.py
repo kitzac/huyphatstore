@@ -1008,15 +1008,7 @@ def product_detail(request, product_id):
         images = product.images.all()
 
         # Parse description thành danh sách (key, value)
-        specs = []
-        if product.description:
-            for line in product.description.split('\n'):
-                line = line.strip()
-                if line and ':' in line:
-                    parts = line.split(':', 1)
-                    key = parts[0].strip()
-                    value = parts[1].strip() if len(parts) > 1 else ''
-                    specs.append((key, value))
+        specs = _parse_product_specs(product)
 
         reviews = product.reviews.select_related('user').order_by('-created_at')
         selected_rating_filter = None
@@ -1054,6 +1046,180 @@ def product_detail(request, product_id):
     except Product.DoesNotExist:
         messages.error(request, 'Sản phẩm không tồn tại!')
         return redirect('product_list')
+
+
+COMPARISON_SESSION_KEY = 'comparison_product_ids'
+MAX_COMPARISON_PRODUCTS = 3
+
+
+def _parse_product_specs(product):
+    specs = []
+    for line in product.description.splitlines():
+        line = line.strip()
+        if line and ':' in line:
+            key, value = line.split(':', 1)
+            if key.strip():
+                specs.append((key.strip(), value.strip()))
+    return specs
+
+
+def _comparison_products(request):
+    stored_ids = request.session.get(COMPARISON_SESSION_KEY, [])
+    if not isinstance(stored_ids, list):
+        stored_ids = []
+
+    product_ids = []
+    for value in stored_ids:
+        if str(value).isdigit():
+            product_id = int(value)
+            if product_id not in product_ids:
+                product_ids.append(product_id)
+        if len(product_ids) == MAX_COMPARISON_PRODUCTS:
+            break
+
+    products_by_id = Product.objects.in_bulk(product_ids)
+    products = [products_by_id[product_id] for product_id in product_ids if product_id in products_by_id]
+    if products:
+        category = products[0].category
+        products = [product for product in products if product.category == category]
+
+    normalized_ids = [product.id for product in products]
+    if stored_ids != normalized_ids:
+        request.session[COMPARISON_SESSION_KEY] = normalized_ids
+    return products
+
+
+def _comparison_product_data(product):
+    return {
+        'id': product.id,
+        'name': product.name,
+        'category': product.category,
+        'category_label': product.get_category_display(),
+        'price': str(product.price),
+        'original_price': str(product.original_price) if product.original_price else '',
+        'discount_percent': product.discount_percent,
+        'image': product.image.url if product.image else '',
+        'url': reverse('product_detail', kwargs={'product_id': product.id}),
+    }
+
+
+def _comparison_state_data(request):
+    products = _comparison_products(request)
+    return {
+        'success': True,
+        'items': [_comparison_product_data(product) for product in products],
+        'count': len(products),
+        'limit': MAX_COMPARISON_PRODUCTS,
+    }
+
+
+def comparison_state(request):
+    if request.method != 'GET':
+        return JsonResponse({'success': False, 'message': 'Yêu cầu không hợp lệ.'}, status=405)
+    return JsonResponse(_comparison_state_data(request))
+
+
+def add_comparison_product(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Yêu cầu không hợp lệ.'}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({'success': False, 'message': 'Dữ liệu sản phẩm không hợp lệ.'}, status=400)
+
+    product_id = payload.get('product_id') if isinstance(payload, dict) else None
+    if not str(product_id or '').isdigit():
+        return JsonResponse({'success': False, 'message': 'Vui lòng chọn sản phẩm hợp lệ.'}, status=400)
+
+    product = Product.objects.filter(id=int(product_id)).first()
+    if product is None:
+        return JsonResponse({'success': False, 'message': 'Sản phẩm không tồn tại.'}, status=404)
+
+    products = _comparison_products(request)
+    if any(item.id == product.id for item in products):
+        return JsonResponse({**_comparison_state_data(request), 'message': 'Sản phẩm đã có trong danh sách so sánh.'})
+
+    if products and products[0].category != product.category:
+        return JsonResponse({
+            **_comparison_state_data(request),
+            'message': 'Chỉ có thể so sánh các sản phẩm cùng loại.',
+        }, status=400)
+
+    if len(products) >= MAX_COMPARISON_PRODUCTS:
+        return JsonResponse({
+            **_comparison_state_data(request),
+            'message': 'Bạn chỉ có thể so sánh tối đa 3 sản phẩm cùng lúc.',
+        }, status=400)
+
+    request.session[COMPARISON_SESSION_KEY] = [item.id for item in products] + [product.id]
+    return JsonResponse({
+        **_comparison_state_data(request),
+        'message': 'Đã thêm sản phẩm vào danh sách so sánh.',
+    })
+
+
+def remove_comparison_product(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Yêu cầu không hợp lệ.'}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({'success': False, 'message': 'Dữ liệu sản phẩm không hợp lệ.'}, status=400)
+
+    product_id = payload.get('product_id') if isinstance(payload, dict) else None
+    if not str(product_id or '').isdigit():
+        return JsonResponse({'success': False, 'message': 'Vui lòng chọn sản phẩm hợp lệ.'}, status=400)
+
+    products = _comparison_products(request)
+    request.session[COMPARISON_SESSION_KEY] = [
+        product.id for product in products if product.id != int(product_id)
+    ]
+    return JsonResponse({
+        **_comparison_state_data(request),
+        'message': 'Đã xóa sản phẩm khỏi danh sách so sánh.',
+    })
+
+
+def clear_comparison(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Yêu cầu không hợp lệ.'}, status=405)
+    request.session[COMPARISON_SESSION_KEY] = []
+    return JsonResponse({
+        **_comparison_state_data(request),
+        'message': 'Đã xóa danh sách so sánh.',
+    })
+
+
+def compare_products(request):
+    products = _comparison_products(request)
+    category = products[0].category if products else ''
+    spec_names = []
+    product_specs = []
+    for product in products:
+        specs = dict(_parse_product_specs(product))
+        product_specs.append(specs)
+        for name in specs:
+            if name not in spec_names:
+                spec_names.append(name)
+
+    comparison_rows = [
+        {'name': name, 'values': [specs.get(name, '') or 'Chưa cập nhật' for specs in product_specs]}
+        for name in spec_names
+    ]
+    related_products = Product.objects.none()
+    if category:
+        related_products = Product.objects.filter(category=category).exclude(
+            id__in=[product.id for product in products]
+        ).order_by('-created_at')[:8]
+
+    return render(request, 'compare_products.html', {
+        'products': products,
+        'comparison_rows': comparison_rows,
+        'related_products': related_products,
+        'category_label': products[0].get_category_display() if products else '',
+    })
 
 
 def get_logged_in_user(request):

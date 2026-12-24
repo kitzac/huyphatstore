@@ -5,7 +5,7 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20260928-roboto-scale">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261030-dashboard-controls-final">
 {% endblock %}
 
 {% block content %}
@@ -27,16 +27,17 @@
             <div class="revenue-dashboard-title">
                 <h2 style="color: #FFFFFF;">Thống kê tổng quan</h2>
                 <p class="revenue-dashboard-subtitle">Chọn chế độ thống kê để xem doanh thu, người dùng hoặc sản phẩm.</p>
-            </div>
-            <div class="dashboard-top-actions">
                 <div class="dashboard-tabs" role="tablist" aria-label="Chế độ thống kê">
                     <button type="button" class="dashboard-mode-button{% if selected_mode == 'revenue' %} active{% endif %}" data-mode="revenue">Doanh thu</button>
                     <button type="button" class="dashboard-mode-button{% if selected_mode == 'users' %} active{% endif %}" data-mode="users">Người dùng</button>
                     <button type="button" class="dashboard-mode-button{% if selected_mode == 'products' %} active{% endif %}" data-mode="products">Sản phẩm</button>
                 </div>
+            </div>
+            <div class="dashboard-top-actions">
                 <form id="dashboard-date-filter-form" class="dashboard-date-filter" method="get" action="">
                     <input type="hidden" name="mode" value="{{ selected_mode }}">
                     <input type="hidden" name="stats_date" id="stats_date" value="{{ selected_date_str }}">
+                    <input type="hidden" name="stats_scope" id="stats_scope" value="quick">
                     <div class="date-range-wrapper">
                         <div class="date-input-group">
                             <label for="from_date">Từ ngày</label>
@@ -48,6 +49,14 @@
                             <input type="date" id="to_date" name="to_date" lang="vi" value="{{ to_date_str }}" aria-label="Đến ngày thống kê">
                         </div>
                         <button type="submit" class="date-submit">Áp dụng</button>
+                    </div>
+                    <div class="date-input-group time-unit-group">
+                        <label for="time_unit">Phân loại thời gian</label>
+                        <select id="time_unit" name="time_unit" aria-label="Phân loại thời gian thống kê">
+                            <option value="day"{% if selected_time_unit == 'day' %} selected{% endif %}>Hôm nay</option>
+                            <option value="week"{% if selected_time_unit == 'week' %} selected{% endif %}>Tuần này</option>
+                            <option value="month"{% if selected_time_unit == 'month' %} selected{% endif %}>Tháng này</option>
+                        </select>
                     </div>
                 </form>
                 <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
@@ -109,6 +118,7 @@
                             <button type="button" id="revenue-search-btn" class="revenue-search-btn">Tìm kiếm</button>
                         </div>
                     </div>
+
                 </div>
 
                 <div class="dashboard-chart-container"
@@ -122,6 +132,46 @@
                 <div class="dashboard-chart-legend" aria-label="Chú thích biểu đồ"></div>
             </div>
         </div>
+
+        <section class="period-stats-section" aria-labelledby="period-stats-title">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">Chi tiết theo thời gian</p>
+                    <h3 id="period-stats-title">
+                        Thống kê {% if selected_time_unit == 'week' %}theo tuần{% elif selected_time_unit == 'month' %}theo tháng{% else %}theo ngày{% endif %}
+                    </h3>
+                </div>
+                <span class="product-rankings-caption">{{ from_date_display }} – {{ to_date_display }}</span>
+            </div>
+            <div class="period-stats-table-wrapper">
+                <table class="period-stats-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Thời gian</th>
+                            <th scope="col">Doanh thu hoàn thành</th>
+                            <th scope="col">Đơn hoàn thành</th>
+                            <th scope="col">Điện thoại bán</th>
+                            <th scope="col">Người dùng mới</th>
+                            <th scope="col">Sản phẩm mới</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for period in period_stats %}
+                        <tr>
+                            <th scope="row">{{ period.label }}</th>
+                            <td>{{ period.revenue|floatformat:0 }} đ</td>
+                            <td>{{ period.orders }}</td>
+                            <td>{{ period.phones_sold }}</td>
+                            <td>{{ period.new_users }}</td>
+                            <td>{{ period.new_products }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="product-ranking-empty">Không có dữ liệu trong khoảng thời gian này.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <section class="dashboard-section product-rankings-section">

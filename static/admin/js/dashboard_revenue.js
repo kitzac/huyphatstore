@@ -338,6 +338,23 @@ function initializeDashboardChart() {
     const chartContainer = document.querySelector('.dashboard-chart-container');
     if (!chartContainer) return;
 
+    const dashboardForm = document.getElementById('dashboard-date-filter-form');
+    const statsScopeInput = document.getElementById('stats_scope');
+    const timeUnitSelect = document.getElementById('time_unit');
+
+    if (dashboardForm && statsScopeInput) {
+        dashboardForm.addEventListener('submit', (event) => {
+            statsScopeInput.value = event.submitter?.classList.contains('date-submit') ? 'custom' : 'quick';
+        });
+    }
+
+    if (dashboardForm && statsScopeInput && timeUnitSelect) {
+        timeUnitSelect.addEventListener('change', () => {
+            statsScopeInput.value = 'quick';
+            dashboardForm.requestSubmit();
+        });
+    }
+
     const chartData = parseChartData(chartContainer);
     const selectedMode = chartContainer.dataset.selectedMode || 'revenue';
     const chart = new DashboardDonutChart(chartContainer, chartData, selectedMode);

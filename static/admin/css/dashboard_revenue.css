@@ -51,13 +51,16 @@
     background-color: var(--color-background);
     transition: background-color var(--transition-base);
     max-width: 1600px;
+    container-name: dashboard;
+    container-type: inline-size;
 }
 
 /* ===== HEADER SECTION ===== */
 .revenue-dashboard-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-lg);
+    align-items: start;
     margin-bottom: var(--spacing-xl);
     background: linear-gradient(135deg, #1F2937 0%, #111827 100%);
     padding: var(--spacing-lg);
@@ -65,7 +68,14 @@
 }
 
 .revenue-dashboard-title {
-    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.revenue-dashboard-title .dashboard-tabs {
+    margin-top: var(--spacing-md);
 }
 
 .revenue-dashboard-title h2 {
@@ -85,11 +95,25 @@
 }
 
 .dashboard-top-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-lg);
-    flex-wrap: wrap;
-    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "filters"
+        "export";
+    gap: var(--spacing-md) var(--spacing-lg);
+    align-content: space-between;
+    align-items: start;
+    min-width: 0;
+}
+
+.dashboard-top-actions > .dashboard-date-filter {
+    grid-area: filters;
+}
+
+.dashboard-top-actions > .export-report-btn {
+    grid-area: export;
+    justify-self: end;
+    align-self: end;
 }
 
 .dashboard-tabs {
@@ -118,9 +142,9 @@
 
 .dashboard-date-filter {
     display: flex;
-    gap: var(--spacing-md);
-    align-items: flex-end;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    align-items: flex-start;
 }
 
 .dashboard-date-filter .date-range-wrapper {
@@ -133,6 +157,10 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+.dashboard-date-filter .time-unit-group {
+    align-self: flex-start;
 }
 
 .dashboard-date-filter .date-input-group label {
@@ -195,15 +223,22 @@
     color: #ffffff;
     font-weight: 700;
     text-decoration: none;
-    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+    transition: color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
     box-shadow: 0 6px 18px rgba(34, 197, 94, 0.28);
     white-space: nowrap;
 }
 
-.export-report-btn:hover {
+.dashboard-revenue-container .export-report-btn:link,
+.dashboard-revenue-container .export-report-btn:visited {
+    color: #ffffff;
+    text-decoration: none;
+}
+
+.dashboard-revenue-container .export-report-btn:hover,
+.dashboard-revenue-container .export-report-btn:focus-visible {
     transform: translateY(-1px);
     box-shadow: 0 8px 22px rgba(34, 197, 94, 0.35);
-    color: #ffffff;
+    color: #0b1f3a;
     text-decoration: none;
 }
 
@@ -263,6 +298,42 @@
 .product-ranking-empty {
     color: var(--color-text-secondary);
     text-align: center !important;
+}
+
+.period-stats-section {
+    margin-bottom: var(--spacing-xl);
+}
+
+.period-stats-table-wrapper {
+    overflow-x: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-background);
+}
+
+.period-stats-table {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: collapse;
+}
+
+.period-stats-table th,
+.period-stats-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-primary);
+    text-align: left;
+    white-space: nowrap;
+}
+
+.period-stats-table thead th {
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+
+.period-stats-table tbody tr:last-child th,
+.period-stats-table tbody tr:last-child td {
+    border-bottom: 0;
 }
 
 @media (max-width: 720px) {
@@ -1041,6 +1112,24 @@
     font-size: 15px;
 }
 
+.dashboard-date-filter .date-input-group select {
+    box-sizing: border-box;
+    min-width: 136px;
+    min-height: 42px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 13px;
+}
+
+.dashboard-date-filter .date-input-group select:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
 .kpi-card-value {
     font-size: clamp(26px, 2vw, 34px);
 }
@@ -1064,6 +1153,143 @@
     .chart-y-axis,
     .chart-x-labels {
         font-size: 12px;
+    }
+}
+
+/* Keep the title, mode buttons, and filters balanced when space allows. */
+@container dashboard (min-width: 900px) {
+    .revenue-dashboard-header {
+        grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.15fr);
+        align-items: stretch;
+    }
+
+    .revenue-dashboard-title {
+        min-width: 0;
+        justify-content: center;
+    }
+
+    .revenue-dashboard-title h2 {
+        margin-bottom: var(--spacing-sm);
+    }
+
+    .revenue-dashboard-subtitle {
+        margin: 0;
+    }
+
+    .dashboard-top-actions {
+        gap: var(--spacing-md);
+    }
+
+    .dashboard-mode-button,
+    .dashboard-date-filter .date-submit,
+    .export-report-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-height: 42px;
+        white-space: nowrap;
+    }
+
+    .dashboard-mode-button {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+
+    .dashboard-date-filter .date-range-wrapper {
+        gap: var(--spacing-sm);
+        flex-wrap: nowrap;
+    }
+
+    .dashboard-date-filter .date-input-group input[type="date"] {
+        box-sizing: border-box;
+        width: 158px;
+        min-width: 0;
+        height: 42px;
+    }
+
+    .dashboard-date-filter .time-unit-group select {
+        min-width: 158px;
+        height: 42px;
+    }
+
+    .export-report-btn {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+}
+
+@container dashboard (max-width: 899px) {
+    .dashboard-date-filter .date-range-wrapper {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: end;
+    }
+
+    .dashboard-date-filter .date-input-group input[type="date"] {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .dashboard-date-filter .time-unit-group {
+        width: 100%;
+    }
+
+    .dashboard-date-filter .time-unit-group select {
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+    .dashboard-date-filter .date-separator {
+        display: none;
+    }
+
+    .dashboard-date-filter .date-submit {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 768px) {
+    .dashboard-top-actions {
+        gap: var(--spacing-md);
+    }
+
+    .dashboard-tabs {
+        display: flex;
+        width: 100%;
+    }
+
+    .dashboard-mode-button {
+        flex: 1 1 0;
+        padding-right: var(--spacing-sm);
+        padding-left: var(--spacing-sm);
+    }
+
+    .dashboard-date-filter {
+        width: 100%;
+    }
+
+    .export-report-btn {
+        justify-self: end;
+        padding: 10px 12px;
+    }
+}
+
+@media (max-width: 520px) {
+    .dashboard-top-actions {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "filters"
+            "export";
+    }
+
+    .dashboard-top-actions > .export-report-btn {
+        justify-self: end;
+    }
+
+    .revenue-dashboard-header {
+        padding: var(--spacing-md);
     }
 }
 

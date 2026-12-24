@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% load money_filters %}
+
+{% block title %}So sánh sản phẩm - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<main class="comparison-page">
+    <div class="comparison-page-heading">
+        <div>
+            <h1>So sánh sản phẩm{% if category_label %} {{ category_label|lower }}{% endif %}</h1>
+            <p>So sánh tối đa 3 sản phẩm cùng loại để chọn sản phẩm phù hợp.</p>
+        </div>
+        {% if products %}
+            <span>{{ products|length }}/3 sản phẩm</span>
+        {% endif %}
+    </div>
+
+    {% if products %}
+        <section class="comparison-table-wrap" aria-label="Bảng so sánh sản phẩm">
+            <div class="comparison-table-scroll">
+                <table class="comparison-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Sản phẩm</th>
+                            {% for product in products %}
+                                <th scope="col" class="comparison-product-cell">
+                                    {% if product.image %}
+                                        <img src="{{ product.image.url }}" alt="{{ product.name }}">
+                                    {% endif %}
+                                    <a href="{% url 'product_detail' product.id %}">{{ product.name }}</a>
+                                    <span class="comparison-product-price">{{ product.price|money }}</span>
+                                    {% if product.original_price %}
+                                        <span class="comparison-old-price">{{ product.original_price|money }}</span>
+                                    {% endif %}
+                                    {% if product.discount_percent %}
+                                        <span>Giảm {{ product.discount_percent }}%</span>
+                                    {% endif %}
+                                    <button type="button"
+                                            class="comparison-product-remove"
+                                            data-compare-remove="{{ product.id }}">
+                                        × Xóa khỏi danh sách
+                                    </button>
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th scope="row">Hãng</th>
+                            {% for product in products %}<td>{{ product.brand|default:"Chưa cập nhật" }}</td>{% endfor %}
+                        </tr>
+                        <tr>
+                            <th scope="row">Loại sản phẩm</th>
+                            {% for product in products %}<td>{{ product.get_category_display }}</td>{% endfor %}
+                        </tr>
+                        <tr>
+                            <th scope="row">Mô tả</th>
+                            {% for product in products %}<td>{{ product.description|default:"Chưa cập nhật"|linebreaksbr }}</td>{% endfor %}
+                        </tr>
+                        <tr>
+                            <th scope="row">Ngày thêm</th>
+                            {% for product in products %}<td>{{ product.created_at|date:"d/m/Y" }}</td>{% endfor %}
+                        </tr>
+                        {% for row in comparison_rows %}
+                            <tr>
+                                <th scope="row">{{ row.name }}</th>
+                                {% for value in row.values %}<td>{{ value }}</td>{% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        {% if related_products %}
+            <section class="comparison-recommendations">
+                <h2>Thêm {{ category_label|lower }} để so sánh</h2>
+                <div class="comparison-recommendation-grid">
+                    {% for product in related_products %}
+                        <article class="comparison-recommendation">
+                            <strong>{{ product.name }}</strong>
+                            <span>{{ product.price|money }}</span>
+                            {% include 'compare_button.html' with compared_product=product %}
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+    {% else %}
+        <section class="comparison-empty">
+            <h2>Danh sách so sánh đang trống</h2>
+            <p>Hãy chọn ít nhất 2 sản phẩm cùng loại để bắt đầu so sánh.</p>
+            <a href="{% url 'product_list' %}?category=smartphone">Khám phá điện thoại</a>
+        </section>
+    {% endif %}
+</main>
+{% endblock %}
