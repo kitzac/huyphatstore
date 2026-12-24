@@ -9,13 +9,6 @@
 {% endblock %}
 
 {% block content %}
-<style>
-    .dashboard-inventory-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
-    .dashboard-inventory-summary a { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1px solid #dbeafe; border-radius: 14px; background: #fff; color: #1e3a8a; text-decoration: none; }
-    .dashboard-inventory-summary strong { font-size: 27px; }
-    .dashboard-inventory-summary span { color: #475569; font-weight: 700; }
-    @media (max-width: 600px) { .dashboard-inventory-summary { grid-template-columns: 1fr; } }
-</style>
 <div id="content-main" class="dashboard">
     <section class="dashboard-hero" aria-labelledby="dashboard-title">
         <div>
@@ -23,6 +16,7 @@
             <h1 id="dashboard-title">Xin chào, {{ user.get_short_name|default:user.username }}</h1>
             <p>Quản lý sản phẩm, tài khoản và hình ảnh bán hàng trong một không gian rõ ràng, nhanh và dễ thao tác.</p>
         </div>
+        <a class="hero-action" href="{% url 'admin:store_product_add' %}">Thêm sản phẩm</a>
     </section>
 
     {% block content_title %}{% endblock %}
@@ -345,16 +339,6 @@
         </div>
     </section>
 
-    <section class="dashboard-inventory-summary" aria-label="Tình hình tồn kho">
-        <a href="{% url 'admin:inventory_adjustment' %}">
-            <strong>{{ inventory_low_stock_count }}</strong>
-            <span>Sản phẩm sắp hết</span>
-        </a>
-        <a href="{% url 'admin:inventory_adjustment' %}?stock=out">
-            <strong>{{ inventory_out_of_stock_count }}</strong>
-            <span>Sản phẩm hết hàng</span>
-        </a>
-    </section>
 
     {% block app_list %}
     <section class="dashboard-section">

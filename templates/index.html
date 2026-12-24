@@ -130,26 +130,18 @@
                                             {% if product.image %}
                                                 <img src="{{ product.image.url }}" alt="{{ product.name }}">
                                             {% else %}
-                                                <img src="{% static 'img/default.svg' %}" alt="{{ product.name }}">
+                                                <img src="{% static 'img/default.jpg' %}" alt="{{ product.name }}">
                                             {% endif %}
                                             </a>
                                         </div>
                                         <div class="product-info">
                                             <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
-                                            {% include 'favorite_button.html' with favorite_product=product %}
                                             <div class="product-price">
                                                 <span class="price-current">{{ product.price|money }}</span>
                                                 <span class="price-original">{{ product.original_price|default:product.price|money }}</span>
                                             </div>
-                                            <p class="product-stock-status">
-                                                {% if product.sold_quantity %}
-                                                    Đã bán được {{ product.sold_quantity }} sản phẩm
-                                                {% else %}
-                                                    Chưa có sản phẩm nào được bán
-                                                {% endif %}
-                                            </p>
                                             <div class="product-actions homepage-product-actions">
-                                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if product.is_out_of_stock %} disabled aria-disabled="true"{% endif %}><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
                                                 <div class="homepage-product-secondary-actions">
                                                     {% include 'compare_button.html' with compared_product=product %}
                                                     <a class="homepage-detail-button" href="{% url 'product_detail' product.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
@@ -194,28 +186,20 @@
                                     {% if phone.image %}
                                         <img src="{{ phone.image.url }}" alt="{{ phone.name }}">
                                     {% else %}
-                                        <img src="{% static 'img/default.svg' %}" alt="{{ phone.name }}">
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ phone.name }}">
                                     {% endif %}
                                     </a>
                                 </div>
                                 <div class="product-info">
                                     <h3 class="product-name"><a href="{% url 'product_detail' phone.id %}">{{ phone.name }}</a></h3>
-                                    {% include 'favorite_button.html' with favorite_product=phone %}
                                     <div class="product-price">
                                         <span class="price-current">{{ phone.price|money }}</span>
                                         {% if phone.original_price %}
                                             <span class="price-original">{{ phone.original_price|money }}</span>
                                         {% endif %}
                                     </div>
-                                    <p class="product-stock-status">
-                                        {% if phone.sold_quantity %}
-                                            Đã bán được {{ phone.sold_quantity }} sản phẩm
-                                        {% else %}
-                                            Chưa có sản phẩm nào được bán
-                                        {% endif %}
-                                    </p>
                                     <div class="product-actions homepage-product-actions">
-                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ phone.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if phone.is_out_of_stock %} disabled aria-disabled="true"{% endif %}><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ phone.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
                                         <div class="homepage-product-secondary-actions">
                                             {% include 'compare_button.html' with compared_product=phone %}
                                             <a class="homepage-detail-button" href="{% url 'product_detail' phone.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
@@ -259,26 +243,18 @@
                                             {% if laptop.image %}
                                                 <img src="{{ laptop.image.url }}" alt="{{ laptop.name }}">
                                             {% else %}
-                                                <img src="{% static 'img/default.svg' %}" alt="{{ laptop.name }}">
+                                                <img src="{% static 'img/default.jpg' %}" alt="{{ laptop.name }}">
                                             {% endif %}
                                             </a>
                                         </div>
                                         <div class="product-info">
                                             <h3 class="product-name"><a href="{% url 'product_detail' laptop.id %}">{{ laptop.name }}</a></h3>
-                                            {% include 'favorite_button.html' with favorite_product=laptop %}
                                             <div class="product-price">
                                                 <span class="price-current">{{ laptop.price|money }}</span>
                                                 <span class="price-original">{{ laptop.original_price|default:laptop.price|money }}</span>
                                             </div>
-                                            <p class="product-stock-status">
-                                                {% if laptop.sold_quantity %}
-                                                    Đã bán được {{ laptop.sold_quantity }} sản phẩm
-                                                {% else %}
-                                                    Chưa có sản phẩm nào được bán
-                                                {% endif %}
-                                            </p>
                                             <div class="product-actions homepage-product-actions">
-                                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ laptop.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if laptop.is_out_of_stock %} disabled aria-disabled="true"{% endif %}><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ laptop.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
                                                 <div class="homepage-product-secondary-actions">
                                                     {% include 'compare_button.html' with compared_product=laptop %}
                                                     <a class="homepage-detail-button" href="{% url 'product_detail' laptop.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
@@ -320,26 +296,18 @@
                                     {% if tablet.image %}
                                         <img src="{{ tablet.image.url }}" alt="{{ tablet.name }}">
                                     {% else %}
-                                        <img src="{% static 'img/default.svg' %}" alt="{{ tablet.name }}">
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ tablet.name }}">
                                     {% endif %}
                                     </a>
                                 </div>
                                 <div class="product-info">
                                     <h3 class="product-name"><a href="{% url 'product_detail' tablet.id %}">{{ tablet.name }}</a></h3>
-                                    {% include 'favorite_button.html' with favorite_product=tablet %}
                                     <div class="product-price">
                                         <span class="price-current">{{ tablet.price|money }}</span>
                                         <span class="price-original">{{ tablet.original_price|default:tablet.price|money }}</span>
                                     </div>
-                                    <p class="product-stock-status">
-                                        {% if tablet.sold_quantity %}
-                                            Đã bán được {{ tablet.sold_quantity }} sản phẩm
-                                        {% else %}
-                                            Chưa có sản phẩm nào được bán
-                                        {% endif %}
-                                    </p>
                                     <div class="product-actions homepage-product-actions">
-                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ tablet.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if tablet.is_out_of_stock %} disabled aria-disabled="true"{% endif %}><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ tablet.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
                                         <div class="homepage-product-secondary-actions">
                                             {% include 'compare_button.html' with compared_product=tablet %}
                                             <a class="homepage-detail-button" href="{% url 'product_detail' tablet.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
@@ -379,26 +347,18 @@
                                     {% if accessory.image %}
                                         <img src="{{ accessory.image.url }}" alt="{{ accessory.name }}">
                                     {% else %}
-                                        <img src="{% static 'img/default.svg' %}" alt="{{ accessory.name }}">
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ accessory.name }}">
                                     {% endif %}
                                     </a>
                                 </div>
                                 <div class="product-info">
                                     <h3 class="product-name"><a href="{% url 'product_detail' accessory.id %}">{{ accessory.name }}</a></h3>
-                                    {% include 'favorite_button.html' with favorite_product=accessory %}
                                     <div class="product-price">
                                         <span class="price-current">{{ accessory.price|money }}</span>
                                         <span class="price-original">{{ accessory.original_price|default:accessory.price|money }}</span>
                                     </div>
-                                    <p class="product-stock-status">
-                                        {% if accessory.sold_quantity %}
-                                            Đã bán được {{ accessory.sold_quantity }} sản phẩm
-                                        {% else %}
-                                            Chưa có sản phẩm nào được bán
-                                        {% endif %}
-                                    </p>
                                     <div class="product-actions homepage-product-actions">
-                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ accessory.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if accessory.is_out_of_stock %} disabled aria-disabled="true"{% endif %}><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ accessory.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
                                         <div class="homepage-product-secondary-actions">
                                             {% include 'compare_button.html' with compared_product=accessory %}
                                             <a class="homepage-detail-button" href="{% url 'product_detail' accessory.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
@@ -438,26 +398,18 @@
                                     {% if product.image %}
                                         <img src="{{ product.image.url }}" alt="{{ product.name }}">
                                     {% else %}
-                                        <img src="{% static 'img/default.svg' %}" alt="{{ product.name }}">
+                                        <img src="{% static 'img/default.jpg' %}" alt="{{ product.name }}">
                                     {% endif %}
                                     </a>
                                 </div>
                                 <div class="product-info">
                                     <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
-                                    {% include 'favorite_button.html' with favorite_product=product %}
                                     <div class="product-price">
                                         <span class="price-current">{{ product.price|money }}</span>
                                         <span class="price-original">{{ product.original_price|default:product.price|money }}</span>
                                     </div>
-                                    <p class="product-stock-status">
-                                        {% if product.sold_quantity %}
-                                            Đã bán được {{ product.sold_quantity }} sản phẩm
-                                        {% else %}
-                                            Chưa có sản phẩm nào được bán
-                                        {% endif %}
-                                    </p>
                                     <div class="product-actions homepage-product-actions">
-                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if product.is_out_of_stock %} disabled aria-disabled="true"{% endif %}><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
                                         <div class="homepage-product-secondary-actions">
                                             {% include 'compare_button.html' with compared_product=product %}
                                             <a class="homepage-detail-button" href="{% url 'product_detail' product.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>

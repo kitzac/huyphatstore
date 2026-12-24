@@ -54,20 +54,6 @@
                             {% for product in products %}<td>{{ product.get_category_display }}</td>{% endfor %}
                         </tr>
                         <tr>
-                            <th scope="row">Tình trạng kho</th>
-                            {% for product in products %}
-                                <td>
-                                    {% if product.is_out_of_stock %}
-                                        Hết hàng
-                                    {% elif product.is_low_stock %}
-                                        Sắp hết · còn {{ product.stock_quantity }}
-                                    {% else %}
-                                        Còn hàng · {{ product.stock_quantity }}
-                                    {% endif %}
-                                </td>
-                            {% endfor %}
-                        </tr>
-                        <tr>
                             <th scope="row">Mô tả</th>
                             {% for product in products %}<td>{{ product.description|default:"Chưa cập nhật"|linebreaksbr }}</td>{% endfor %}
                         </tr>

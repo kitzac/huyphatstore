@@ -50,15 +50,6 @@
       cursor: pointer;
     }
     .buy-btn:hover { background: #e65c00; }
-    .buy-btn:disabled,
-    .buy-btn:disabled:hover,
-    .cart-btn:disabled,
-    .cart-btn:disabled:hover {
-      background: #94a3b8;
-      border-color: #94a3b8;
-      color: #fff;
-      cursor: not-allowed;
-    }
     .action-row{
       display: flex;
       gap: 12px;
@@ -283,8 +274,8 @@
           {% endif %}
         </div>
         <div class="action-row">
-          <button class="buy-btn mt-3" onclick="buyNow({{ product.id }})"{% if product.is_out_of_stock %} disabled{% endif %}>MUA NGAY</button>
-          <button class="cart-btn mt-3" onclick="addToCart({{ product.id }})"{% if product.is_out_of_stock %} disabled{% endif %}>THÊM VÀO GIỎ</button>
+          <button class="buy-btn mt-3" onclick="buyNow({{ product.id }})">MUA NGAY</button>
+          <button class="cart-btn mt-3" onclick="addToCart({{ product.id }})">THÊM VÀO GIỎ</button>
         </div>
         {% include 'compare_button.html' with compared_product=product %}
 
@@ -372,29 +363,14 @@
         {% if product.original_price %}
           <div class="old-price">{{ product.original_price|money }}</div>
         {% endif %}
-        <p class="product-stock-status" role="status">
-          {% if product.is_out_of_stock %}
-            Sản phẩm hiện đã hết hàng.
-          {% else %}
-            Còn hàng ({{ product.stock_quantity }} sản phẩm).
-          {% endif %}
-        </p>
-        <p class="product-stock-status">
-          {% if product.sold_quantity %}
-            Đã bán được {{ product.sold_quantity }} sản phẩm.
-          {% else %}
-            Chưa có sản phẩm nào được bán.
-          {% endif %}
-        </p>
-        {% include 'favorite_button.html' with favorite_product=product %}
 
         <!-- Quantity Selection -->
         <div class="quantity-section">
           <div class="quantity-label">Số lượng:</div>
           <div class="quantity-control">
-            <button type="button" class="qty-btn" onclick="decreaseQuantity()" aria-label="Giảm số lượng">−</button>
-            <input type="number" id="quantity" value="1" min="1" max="{{ product.stock_quantity }}" inputmode="numeric" {% if product.is_out_of_stock %}disabled{% endif %} />
-            <button type="button" class="qty-btn" onclick="increaseQuantity()" aria-label="Tăng số lượng"{% if product.is_out_of_stock %} disabled{% endif %}>+</button>
+            <button type="button" class="qty-btn" onclick="decreaseQuantity()">−</button>
+            <input type="number" id="quantity" value="1" min="1" />
+            <button type="button" class="qty-btn" onclick="increaseQuantity()">+</button>
           </div>
         </div>
 
@@ -413,128 +389,81 @@
         </div>
         {% endif %}
 
-        <section class="product-review-section">
-          <h5 class="product-review-title">Đánh giá sản phẩm</h5>
-          <div class="product-review-content">
-            <div class="product-review-summary">
-              <div class="product-review-score">
-                <strong>{{ average_rating }} <span>/ 5</span></strong>
-                <div class="product-review-stars" aria-label="{{ average_rating }} trên 5 sao">
+        <div class="specs" style="margin-top: 20px;">
+          <h5 style="background: #fff3cd; padding: 12px 15px; margin: -10px -0px 0 -0px; border-radius: 6px 6px 0 0; border-left: 4px solid #ffc107;">Đánh giá sản phẩm</h5>
+          <div style="background: #fff; border-radius: 0 0 6px 6px; border: 1px solid #e0e0e0; border-top: none; padding: 15px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 18px; font-weight: 700;">{{ average_rating }} / 5</div>
+                <div style="color: #ffb400; font-size: 18px;">
                   {% for i in "12345" %}
-                    <span>{% if forloop.counter <= average_rating %}★{% else %}☆{% endif %}</span>
+                    <span style="margin-right: 2px;">{% if forloop.counter <= average_rating|floatformat:0 %}★{% else %}☆{% endif %}</span>
                   {% endfor %}
                 </div>
-                <div class="product-review-total">{{ total_reviews }} nhận xét</div>
+                <div style="font-size: 14px; color: #555;">({{ total_reviews }} nhận xét)</div>
               </div>
-              <nav class="product-review-filters" aria-label="Lọc đánh giá theo số sao">
-                <a href="{% url 'product_detail' product.id %}" class="product-review-filter{% if not selected_rating_filter %} is-active{% endif %}">Tất cả ({{ total_reviews }})</a>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <a href="{% url 'product_detail' product.id %}" class="cart-btn" style="padding: 8px 11px; font-size: 13px;{% if not selected_rating_filter %} background: #ffc107; color: #000; border-color: #ffc107;{% endif %}">Tất cả ({{ total_reviews }})</a>
                 {% for item in review_counts %}
-                  <a href="{% url 'product_detail' product.id %}?rating_filter={{ item.star }}" class="product-review-filter{% if selected_rating_filter == item.star %} is-active{% endif %}">{{ item.star }} sao ({{ item.count }})</a>
+                  <a href="{% url 'product_detail' product.id %}?rating_filter={{ item.star }}" class="cart-btn" style="padding: 8px 11px; font-size: 13px;{% if selected_rating_filter == item.star %} background: #ffc107; color: #000; border-color: #ffc107;{% endif %}">{{ item.star }} sao ({{ item.count }})</a>
                 {% endfor %}
-              </nav>
+              </div>
             </div>
 
-            <div class="product-reviews-layout">
-              <div class="product-review-list">
+            <div style="margin-top: 20px; gap: 20px; display: grid; grid-template-columns: 1.4fr 1fr;">
+              <div>
                 {% if reviews %}
                   {% for review in reviews %}
-                    <article class="review-card">
-                      <header class="review-card-header">
-                        <span class="review-avatar" aria-hidden="true">{{ review.user.name|default:"K"|first|upper }}</span>
-                        <div class="review-author">
-                          <strong>{% if review.user %}{{ review.user.name }}{% else %}Khách{% endif %}</strong>
-                          <span class="review-verified"><i class="fas fa-check-circle" aria-hidden="true"></i> Đã mua hàng</span>
-                        </div>
-                        <time class="review-date" datetime="{{ review.created_at|date:'c' }}">{{ review.created_at|date:"d/m/Y H:i" }}</time>
-                      </header>
-                      <div class="review-rating" aria-label="{{ review.rating }} trên 5 sao">
+                    <div style="border-bottom: 1px solid #f1f1f1; padding: 12px 0;">
+                      <div style="display:flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <strong>{% if review.user %}{{ review.user.name }}{% else %}Khách{% endif %}</strong>
+                        <span style="font-size: 14px; color: #666;">{{ review.created_at|date:"d/m/Y H:i" }}</span>
+                      </div>
+                      <div style="margin: 6px 0; color: #ffb400; font-size: 14px;">
                         {% for i in "12345" %}
                           <span>{% if forloop.counter <= review.rating %}★{% else %}☆{% endif %}</span>
                         {% endfor %}
                       </div>
-                      {% if review.comment %}
-                        <p class="review-comment">{{ review.comment }}</p>
-                      {% endif %}
-                      {% if review.media_files.all %}
-                        <div class="review-media-gallery" aria-label="Hình ảnh và video trong đánh giá">
-                          {% for media in review.media_files.all %}
-                            {% if media.media_type == "image" %}
-                              <button type="button" class="review-media-trigger" data-review-media-kind="image" data-review-media-url="{{ media.file.url }}" aria-label="Phóng to ảnh trong đánh giá của {{ review.user.name|default:'Khách' }}">
-                                <img src="{{ media.file.url }}" alt="Ảnh trong đánh giá của {{ review.user.name|default:'Khách' }}" loading="lazy">
-                              </button>
-                            {% else %}
-                              <button type="button" class="review-media-trigger review-media-trigger--video" data-review-media-kind="video" data-review-media-url="{{ media.file.url }}" data-review-media-type="{% if media.is_webm %}video/webm{% else %}video/mp4{% endif %}" aria-label="Xem video trong đánh giá của {{ review.user.name|default:'Khách' }}">
-                                <video muted playsinline preload="metadata" aria-hidden="true">
-                                  <source src="{{ media.file.url }}" type="{% if media.is_webm %}video/webm{% else %}video/mp4{% endif %}">
-                                </video>
-                                <span class="review-video-play" aria-hidden="true"><i class="fas fa-play"></i></span>
-                                <span class="review-video-duration" data-review-video-duration>--:--</span>
-                              </button>
-                            {% endif %}
-                          {% endfor %}
-                        </div>
-                      {% endif %}
-                    </article>
+                      <p style="margin: 0; color: #333; white-space: pre-line;">{{ review.comment }}</p>
+                    </div>
                   {% endfor %}
                 {% else %}
-                  <div class="review-empty">Chưa có đánh giá nào. Hãy là người đầu tiên nhận xét sản phẩm này.</div>
+                  <div style="color: #555;">Chưa có đánh giá nào. Hãy là người đầu tiên nhận xét sản phẩm này.</div>
                 {% endif %}
               </div>
 
-              <aside class="review-submission-panel">
-                <h6>Gửi đánh giá của bạn</h6>
+              <div style="background: #f8f9fa; border-radius: 10px; padding: 18px;">
+                <h6 style="margin-top: 0;">Gửi đánh giá của bạn</h6>
                 {% if user_name %}
                   {% if has_purchased_product %}
-                    <form class="review-submission-form" method="post" enctype="multipart/form-data">
+                    <form method="post">
                       {% csrf_token %}
-                      <label for="rating">Chọn số sao</label>
-                      <select id="rating" name="rating">
+                      <label for="rating" style="display:block; font-weight: 600; margin-bottom: 8px;">Chọn số sao</label>
+                      <select id="rating" name="rating" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; margin-bottom: 12px;">
                         <option value="5">5 sao</option>
                         <option value="4">4 sao</option>
                         <option value="3">3 sao</option>
                         <option value="2">2 sao</option>
                         <option value="1">1 sao</option>
                       </select>
-                      <label for="comment">Bình luận</label>
-                      <textarea id="comment" name="comment" rows="5" placeholder="Chia sẻ cảm nhận của bạn về sản phẩm..."></textarea>
-                      <label for="review-images">Hình ảnh <span>(tối đa 5 ảnh, 5 MB/ảnh)</span></label>
-                      <input id="review-images" name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple>
-                      {% if review_form.images.errors %}
-                        <ul class="errorlist">{% for error in review_form.images.errors %}<li>{{ error }}</li>{% endfor %}</ul>
-                      {% endif %}
-                      <label for="review-videos">Video <span>(tối đa 1 video MP4/WebM, 25 MB)</span></label>
-                      <input id="review-videos" name="videos" type="file" accept="video/mp4,video/webm">
-                      {% if review_form.videos.errors %}
-                        <ul class="errorlist">{% for error in review_form.videos.errors %}<li>{{ error }}</li>{% endfor %}</ul>
-                      {% endif %}
-                      <button type="submit" class="buy-btn">Gửi đánh giá</button>
+                      <label for="comment" style="display:block; font-weight: 600; margin-bottom: 8px;">Bình luận</label>
+                      <textarea id="comment" name="comment" rows="5" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; resize: vertical;" placeholder="Viết cảm nhận của bạn..."></textarea>
+                      <button type="submit" class="buy-btn" style="width: 100%; margin-top: 12px;">Gửi đánh giá</button>
                     </form>
                   {% else %}
-                    <div class="review-notice">
-                      Bạn chỉ có thể gửi đánh giá sau khi đã nhận sản phẩm này.
+                    <div style="padding: 18px; background: #fff3cd; border-radius: 8px; color: #856404;">
+                      Bạn chỉ có thể gửi đánh giá sau khi đã mua sản phẩm này.
                     </div>
                   {% endif %}
                 {% else %}
-                  <div class="review-notice">
-                    Vui lòng <a href="{% url 'login' %}">đăng nhập</a> để gửi đánh giá.
+                  <div style="padding: 14px; background: #fff3cd; border-radius: 8px; color: #856404;">
+                    Vui lòng <a href="{% url 'login' %}" style="font-weight: 700; color: #856404;">đăng nhập</a> để gửi đánh giá.
                   </div>
                 {% endif %}
-              </aside>
+              </div>
             </div>
           </div>
-        </section>
-        <dialog class="review-media-dialog" id="review-media-dialog" aria-label="Xem ảnh hoặc video đánh giá">
-          <button type="button" class="review-media-dialog-close" aria-label="Đóng">×</button>
-          <div class="review-media-dialog-stage">
-            <button type="button" class="review-media-dialog-nav review-media-dialog-nav--previous" data-review-media-step="-1" aria-label="Ảnh hoặc video trước" hidden>
-              <i class="fas fa-chevron-left" aria-hidden="true"></i>
-            </button>
-            <div class="review-media-dialog-content" id="review-media-dialog-content"></div>
-            <button type="button" class="review-media-dialog-nav review-media-dialog-nav--next" data-review-media-step="1" aria-label="Ảnh hoặc video tiếp theo" hidden>
-              <i class="fas fa-chevron-right" aria-hidden="true"></i>
-            </button>
-          </div>
-        </dialog>
+        </div>
       </div>
 
     </div>
@@ -606,13 +535,6 @@
                   {{ rel_product.original_price|money }}
                 </div>
                 {% endif %}
-                <div style="margin-top: 8px; color: #0b7a75; font-size: 12px; font-weight: 600;">
-                  {% if rel_product.sold_quantity %}
-                    Đã bán được {{ rel_product.sold_quantity }} sản phẩm
-                  {% else %}
-                    Chưa bán
-                  {% endif %}
-                </div>
               </div>
             </div>
           </div>
@@ -620,28 +542,6 @@
         {% endfor %}
       </div>
     </div>
-    {% endif %}
-
-    {% if recently_viewed_products %}
-    <section class="recently-viewed-section">
-      <h3>Sản phẩm đã xem gần đây</h3>
-      <div class="recently-viewed-grid">
-        {% for viewed_product in recently_viewed_products %}
-        <article class="recently-viewed-card">
-          <a href="{% url 'product_detail' viewed_product.id %}">
-            {% if viewed_product.image %}
-              <img src="{{ viewed_product.image.url }}" alt="{{ viewed_product.name }}">
-            {% else %}
-              <img src="{% static 'img/default.svg' %}" alt="{{ viewed_product.name }}">
-            {% endif %}
-            <strong>{{ viewed_product.name }}</strong>
-          </a>
-          <span>{{ viewed_product.price|money }}</span>
-          {% include 'favorite_button.html' with favorite_product=viewed_product %}
-        </article>
-        {% endfor %}
-      </div>
-    </section>
     {% endif %}
 
   </div>
@@ -742,11 +642,7 @@
 
   function increaseQuantity() {
     const quantityInput = document.getElementById('quantity');
-    const currentQuantity = parseInt(quantityInput.value, 10) || 1;
-    const maxQuantity = parseInt(quantityInput.max, 10);
-    if (currentQuantity < maxQuantity) {
-      quantityInput.value = currentQuantity + 1;
-    }
+    quantityInput.value = parseInt(quantityInput.value) + 1;
   }
 
   function decreaseQuantity() {
@@ -762,98 +658,5 @@
     const idx = galleryImages.indexOf(mainSrc);
     currentIndex = idx >= 0 ? idx : 0;
   });
-</script>
-<script>
-  (() => {
-    const dialog = document.getElementById('review-media-dialog');
-    const viewer = document.getElementById('review-media-dialog-content');
-    const stage = dialog && dialog.querySelector('.review-media-dialog-stage');
-    if (!dialog || !viewer || !stage) return;
-    const previousButton = dialog.querySelector('[data-review-media-step="-1"]');
-    const nextButton = dialog.querySelector('[data-review-media-step="1"]');
-    if (!previousButton || !nextButton) return;
-    let currentMediaIndex = -1;
-
-    const formatDuration = (duration) => {
-      if (!Number.isFinite(duration)) return '--:--';
-      const minutes = Math.floor(duration / 60);
-      const seconds = Math.floor(duration % 60).toString().padStart(2, '0');
-      return `${minutes}:${seconds}`;
-    };
-
-    document.querySelectorAll('.review-media-trigger--video video').forEach((video) => {
-      const updateDuration = () => {
-        const label = video.closest('.review-media-trigger').querySelector('[data-review-video-duration]');
-        label.textContent = formatDuration(video.duration);
-      };
-      video.addEventListener('loadedmetadata', updateDuration, { once: true });
-      if (video.readyState >= 1) updateDuration();
-    });
-
-    const showMedia = (index) => {
-      const triggers = Array.from(document.querySelectorAll('.review-media-trigger'));
-      if (!triggers.length) return;
-
-      currentMediaIndex = (index + triggers.length) % triggers.length;
-      const trigger = triggers[currentMediaIndex];
-      stage.classList.toggle('has-navigation', triggers.length > 1);
-      previousButton.hidden = triggers.length < 2;
-      nextButton.hidden = triggers.length < 2;
-      viewer.replaceChildren();
-
-      if (trigger.dataset.reviewMediaKind === 'video') {
-        const video = document.createElement('video');
-        const source = document.createElement('source');
-        video.controls = true;
-        video.autoplay = true;
-        video.playsInline = true;
-        source.src = trigger.dataset.reviewMediaUrl;
-        source.type = trigger.dataset.reviewMediaType;
-        video.appendChild(source);
-        viewer.appendChild(video);
-      } else {
-        const image = document.createElement('img');
-        const thumbnail = trigger.querySelector('img');
-        image.src = trigger.dataset.reviewMediaUrl;
-        image.alt = thumbnail ? thumbnail.alt : 'Ảnh trong đánh giá sản phẩm';
-        viewer.appendChild(image);
-      }
-
-      if (!dialog.open) dialog.showModal();
-    };
-
-    previousButton.addEventListener('click', () => showMedia(currentMediaIndex - 1));
-    nextButton.addEventListener('click', () => showMedia(currentMediaIndex + 1));
-
-    document.addEventListener('click', (event) => {
-      const trigger = event.target.closest('.review-media-trigger');
-      if (trigger) {
-        const triggers = Array.from(document.querySelectorAll('.review-media-trigger'));
-        showMedia(triggers.indexOf(trigger));
-        return;
-      }
-
-      if (event.target === dialog) dialog.close();
-    });
-
-    dialog.querySelector('.review-media-dialog-close').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('cancel', (event) => {
-      event.preventDefault();
-      dialog.close();
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && dialog.open) {
-        event.preventDefault();
-        dialog.close();
-      }
-    });
-    dialog.addEventListener('close', () => {
-      viewer.replaceChildren();
-      currentMediaIndex = -1;
-      stage.classList.remove('has-navigation');
-      previousButton.hidden = true;
-      nextButton.hidden = true;
-    });
-  })();
 </script>
 {% endblock %}

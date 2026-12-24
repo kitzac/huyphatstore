@@ -1,3 +1,105 @@
-{% extends "checkout_cart.html" %}
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
 
-{% block title %}Thanh toán - HUY PHÁT STORE{% endblock %}
+{% block title %}Thanh toán - Huy Phát Store{% endblock %}
+
+{% block content %}
+<section class="checkout-page" style="padding: 40px 0;">
+    <div class="container" style="max-width: 1100px; margin: auto;">
+        <div style="display:flex; gap:30px; flex-wrap:wrap;">
+            <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
+                <h2 style="margin-bottom:20px;">Xác nhận đơn hàng</h2>
+                <div style="margin-bottom:20px;">
+                    <strong>Sản phẩm:</strong>
+                    <p style="margin:8px 0 0;">{{ product.name }}</p>
+                </div>
+                <div style="margin-bottom:20px;">
+                    <strong>Số lượng:</strong>
+                    <p style="margin:8px 0 0;">{{ quantity }}</p>
+                </div>
+                <div style="margin-bottom:20px;">
+                    <strong>Giá mỗi sản phẩm:</strong>
+                    <p style="margin:8px 0 0;">{{ product.price|money }}</p>
+                </div>
+                <div style="margin-bottom:20px; border-top:1px solid #eee; padding-top:20px;">
+                    <strong>Tổng thanh toán:</strong>
+                    <p style="font-size:1.5rem; color:#ff6600; margin:10px 0 0;">{{ total_amount|money }}</p>
+                </div>
+                <p id="payment_info" style="color:#555; margin-top:20px;">Quét mã VietQR để chuyển khoản tới OCB. Nội dung chuyển khoản bắt đầu bằng HUYPHATSTORE và có mã đơn hàng.</p>
+            </div>
+            <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
+                <h2 style="margin-bottom:20px;">Thông tin thanh toán</h2>
+                <form method="post">
+                    {% csrf_token %}
+                    <div style="margin-bottom:15px;">
+                        <label for="name" style="display:block; margin-bottom:6px; font-weight:600;">Họ và tên</label>
+                        <input id="name" name="name" type="text" value="{{ user.name }}" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">
+                    </div>
+                    <div style="margin-bottom:15px;">
+                        <label for="email" style="display:block; margin-bottom:6px; font-weight:600;">Email</label>
+                        <input id="email" name="email" type="email" value="{{ user.email }}" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">
+                    </div>
+                    <div style="margin-bottom:15px;">
+                        <label for="phone" style="display:block; margin-bottom:6px; font-weight:600;">Số điện thoại</label>
+                        <input id="phone" name="phone" type="text" value="{{ user.phone }}" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">
+                    </div>
+                    <div class="checkout-address-field" style="margin-bottom:20px;">
+                        <label for="saved_address" style="display:block; margin-bottom:6px; font-weight:600;">Địa chỉ giao hàng</label>
+                        <select id="saved_address" name="saved_address" aria-controls="new-address-field" style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px; margin-bottom:10px;">
+                            {% for saved_address in saved_addresses %}
+                            <option value="{{ saved_address.id }}"{% if default_address_id == saved_address.id|stringformat:"s" %} selected{% endif %}>
+                                {{ saved_address.label|default:"Địa chỉ đã lưu" }}{% if saved_address.is_default %} · Mặc định{% endif %} — {{ saved_address.address }}
+                            </option>
+                            {% endfor %}
+                            <option value="__new__"{% if default_address_id == "__new__" %} selected{% endif %}>+ Nhập địa chỉ mới</option>
+                        </select>
+                        <div id="new-address-field"{% if default_address_id != "__new__" %} hidden{% endif %}>
+                            <textarea id="address" name="address" rows="3" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" {% if default_address_id == "__new__" %}required{% else %}disabled{% endif %} style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;"></textarea>
+                        </div>
+                        <small>Địa chỉ mới sẽ được lưu vào tài khoản để bạn chọn cho lần đặt hàng sau.</small>
+                    </div>
+                    <div style="margin-bottom:20px;">
+                        <label for="payment_method" style="display:block; margin-bottom:6px; font-weight:600;">Phương thức thanh toán</label>
+                        <select id="payment_method" name="payment_method" onchange="updatePaymentInfo()" style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">
+                            <option value="vietqr" selected>Chuyển khoản ngân hàng (Quét mã QR)</option>
+                            <option value="COD">Thanh toán khi nhận hàng (COD)</option>
+                        </select>
+                    </div>
+                    <button type="submit" style="width:100%; padding:16px; border:none; border-radius:12px; background:#ff6600; color:#fff; font-size:16px; font-weight:700; cursor:pointer;">Xác nhận đặt hàng</button>
+                </form>
+                <p style="margin-top:18px; color:#888; font-size:0.95rem;">Chỉ cho phép đặt hàng khi đã đăng nhập và đã điền đầy đủ thông tin.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+function updatePaymentInfo() {
+    const paymentMethod = document.getElementById('payment_method').value;
+    const paymentInfo = document.getElementById('payment_info');
+    
+    if (paymentMethod === 'COD') {
+        paymentInfo.textContent = 'Bạn sẽ thanh toán khi nhận hàng. Nhấn "Xác nhận đặt hàng" để hoàn thành đơn hàng.';
+    } else {
+        paymentInfo.textContent = 'Quét mã VietQR để chuyển khoản tới OCB. Nội dung chuyển khoản bắt đầu bằng HUYPHATSTORE và có mã đơn hàng.';
+    }
+}
+</script>
+<script>
+(() => {
+    const addressSelect = document.getElementById('saved_address');
+    const newAddressField = document.getElementById('new-address-field');
+    const newAddressInput = document.getElementById('address');
+    if (!addressSelect || !newAddressField || !newAddressInput) return;
+    const updateAddressField = () => {
+        const enteringNewAddress = addressSelect.value === '__new__';
+        newAddressField.hidden = !enteringNewAddress;
+        newAddressInput.disabled = !enteringNewAddress;
+        newAddressInput.required = enteringNewAddress;
+    };
+    addressSelect.addEventListener('change', updateAddressField);
+    updateAddressField();
+})();
+</script>
+{% endblock %}

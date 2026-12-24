@@ -1260,8 +1260,7 @@ nav ul li:nth-child(8) a:hover {
     font-size: 16px;
 
 }
-.adress-form-content form input,
-.adress-form-content form select {
+.adress-form-content form input,select {
     height: 45px;
     display: block;
     width: 100%;

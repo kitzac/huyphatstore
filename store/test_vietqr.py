@@ -75,7 +75,7 @@ class VietQRPaymentTests(TestCase):
         self.assertTrue(get_transfer_description(self.order.id).startswith("HUYPHATSTORE"))
 
     def test_checkout_offers_vietqr_by_default(self):
-        product = Product.objects.create(name="Test Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="Test Phone", price=540000)
 
         response = self.client.get(reverse("checkout", args=[product.id]))
 
@@ -86,7 +86,7 @@ class VietQRPaymentTests(TestCase):
         self.assertNotContains(response, "MoMo")
 
     def test_checkout_creates_vietqr_order_and_shows_transfer_qr(self):
-        product = Product.objects.create(name="Test Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="Test Phone", price=540000)
 
         response = self.client.post(
             reverse("checkout", args=[product.id]),
@@ -114,7 +114,7 @@ class VietQRPaymentTests(TestCase):
         self.assertContains(payment_page, "bắt buộc")
 
     def test_single_product_checkout_uses_saved_address(self):
-        product = Product.objects.create(name="Saved Address Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="Saved Address Phone", price=540000)
         saved_address = UserAddress.objects.create(
             user=self.user,
             label="Nhà riêng",
@@ -143,7 +143,7 @@ class VietQRPaymentTests(TestCase):
         self.assertEqual(self.user.saved_addresses.count(), 1)
 
     def test_single_product_checkout_saves_a_new_address(self):
-        product = Product.objects.create(name="New Address Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="New Address Phone", price=540000)
 
         response = self.client.post(
             reverse("checkout", args=[product.id]),
@@ -172,7 +172,7 @@ class VietQRPaymentTests(TestCase):
         )
 
     def test_cart_checkout_creates_vietqr_order(self):
-        product = Product.objects.create(name="Cart Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="Cart Phone", price=540000)
         session = self.client.session
         session["cart"] = {
             str(product.id): {
@@ -211,7 +211,7 @@ class VietQRPaymentTests(TestCase):
         )
 
     def test_cart_checkout_uses_an_existing_saved_address(self):
-        product = Product.objects.create(name="Saved Cart Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="Saved Cart Phone", price=540000)
         saved_address = UserAddress.objects.create(
             user=self.user,
             label="Công ty",
@@ -250,7 +250,7 @@ class VietQRPaymentTests(TestCase):
         self.assertEqual(self.user.saved_addresses.count(), 1)
 
     def test_checkout_does_not_accept_another_users_saved_address(self):
-        product = Product.objects.create(name="Private Address Phone", price=540000, stock_quantity=10)
+        product = Product.objects.create(name="Private Address Phone", price=540000)
         another_user = User.objects.create(
             name="Another Customer",
             email="another@example.com",
