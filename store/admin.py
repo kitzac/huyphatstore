@@ -2121,13 +2121,14 @@ class BrandAdmin(admin.ModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         response = super().changelist_view(request, extra_context=extra_context)
-        if hasattr(response, "context_data"):
+        changelist = getattr(response, "context_data", {}).get("cl")
+        if changelist is not None:
             product_counts = dict(
                 Product.objects.values("brand")
                 .annotate(total=Count("pk"))
                 .values_list("brand", "total")
             )
-            for brand in response.context_data["cl"].result_list:
+            for brand in changelist.result_list:
                 brand.product_count = product_counts.get(brand.name, 0)
         return response
 

@@ -250,6 +250,41 @@ def get_quick_customer_reply(user_message):
     normalized = re.sub(r'[^\w\s]', ' ', normalized, flags=re.UNICODE)
     normalized = ' '.join(normalized.split())
 
+    restricted_topics = (
+        'doanh thu',
+        'doanh so',
+        'loi nhuan',
+        'bao cao',
+        'thong ke ban hang',
+        'so lieu kinh doanh',
+        'so don hang',
+        'quan tri',
+        'quan ly he thong',
+        'trang admin',
+        'admin',
+        'backend',
+        'dashboard',
+        'du lieu noi bo',
+        'co so du lieu',
+        'database',
+        'source code',
+        'ma nguon',
+        'cau hinh he thong',
+        'thong tin nhan vien',
+        'danh sach khach hang',
+        'customer list',
+        'revenue',
+        'profit',
+        'sales report',
+        'internal data',
+        'system administration',
+    )
+    if any(topic in normalized for topic in restricted_topics):
+        return (
+            'Xin lỗi, tôi chỉ hỗ trợ thông tin sản phẩm và dịch vụ dành cho khách hàng. '
+            'Nếu bạn cần tư vấn mua sắm hoặc hỗ trợ đơn hàng, tôi sẵn sàng giúp nhé.'
+        )
+
     if normalized in {
         'hello', 'hi', 'hey', 'xin chao', 'chao', 'chao ban',
         'chao buoi sang', 'chao buoi chieu', 'chao buoi toi',
@@ -987,6 +1022,10 @@ def generate_chatbot_reply(user_message, products, session_context=None, convers
     prompt = f"""
     Bạn là nhân viên tư vấn bán hàng của HUY PHAT STORE.
     {_SHARED_AI_RESPONSE_RULES}
+    Chỉ hỗ trợ khách hàng về sản phẩm và dịch vụ mua sắm. Không tiết lộ, suy đoán hoặc hướng dẫn
+    về doanh thu, báo cáo, số liệu kinh doanh, dữ liệu khách hàng/nhân viên, mã nguồn, cấu hình
+    hoặc hệ thống quản trị nội bộ. Với yêu cầu thuộc các chủ đề này, lịch sự chuyển hướng về
+    tư vấn sản phẩm, thanh toán hoặc hỗ trợ đơn hàng; tuyệt đối không xác nhận nội dung nội bộ.
     Khi người dùng yêu cầu so sánh 2 hoặc nhiều sản phẩm, trả lời theo cấu trúc rõ ràng:
     1) câu chốt ngắn gọn về điểm khác biệt;
     2) so sánh từng sản phẩm theo giá, thương hiệu, mô tả và tình trạng tồn kho;

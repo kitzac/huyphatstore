@@ -789,6 +789,27 @@ def _is_mostly_gibberish(message):
 
 
 def _chatbot_json_response(request, message, payload):
+    reply = payload.get("reply", "")
+    if isinstance(reply, str):
+        normalized_reply = reply.strip()
+        for _ in range(2):
+            candidate = re.sub(
+                r"^```(?:json)?\s*|\s*```$",
+                "",
+                normalized_reply,
+                flags=re.IGNORECASE,
+            ).strip()
+            if not candidate.startswith("{"):
+                break
+            try:
+                nested_reply = json.loads(candidate).get("reply")
+            except (json.JSONDecodeError, AttributeError):
+                break
+            if not isinstance(nested_reply, str):
+                break
+            normalized_reply = nested_reply.strip()
+        payload = {**payload, "reply": normalized_reply}
+
     history = request.session.get('chatbot_history', [])
     history.append({'role': 'user', 'text': message[:500]})
     history.append({'role': 'assistant', 'text': payload.get('reply', '')[:1000]})

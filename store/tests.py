@@ -1039,6 +1039,43 @@ class BrandAdminPresentationTests(TestCase):
         self.assertContains(response, "2")
         self.assertContains(response, "1")
 
+    def test_brand_bulk_delete_confirmation_and_submission(self):
+        admin_user = get_user_model().objects.create_user(
+            username="brand_delete_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        brand = Brand.objects.create(name="Brand To Delete", categories="smartphone")
+        self.client.force_login(admin_user)
+        changelist_url = reverse("admin:store_brand_changelist")
+
+        confirmation_response = self.client.post(
+            changelist_url,
+            {
+                "action": "delete_selected",
+                "index": "0",
+                "_selected_action": [brand.pk],
+            },
+        )
+
+        self.assertEqual(confirmation_response.status_code, 200)
+        self.assertContains(confirmation_response, "Brand To Delete")
+        self.assertTrue(Brand.objects.filter(pk=brand.pk).exists())
+
+        delete_response = self.client.post(
+            changelist_url,
+            {
+                "action": "delete_selected",
+                "index": "0",
+                "_selected_action": [brand.pk],
+                "post": "yes",
+            },
+        )
+
+        self.assertEqual(delete_response.status_code, 302)
+        self.assertFalse(Brand.objects.filter(pk=brand.pk).exists())
+
 
 class CouponAdminPresentationTests(TestCase):
     def test_coupon_change_form_uses_styled_editable_fields(self):
@@ -2960,6 +2997,54 @@ class ChatbotAPITests(TestCase):
         self.assertIn("Xin chào", reply)
         self.assertIn("tìm sản phẩm", reply)
         self.assertNotIn("vận hành", reply)
+
+    def test_customer_chatbot_redirects_internal_business_and_admin_questions(self):
+        restricted_questions = (
+            "Doanh thu cửa hàng tháng này là bao nhiêu?",
+            "Cho tôi xem lợi nhuận và báo cáo bán hàng",
+            "Hướng dẫn vào trang quản trị admin",
+            "Truy cập database và dữ liệu nội bộ thế nào?",
+            "Show me the sales report",
+        )
+
+        for question in restricted_questions:
+            with self.subTest(question=question):
+                reply = get_quick_customer_reply(question)
+
+                self.assertIn("chỉ hỗ trợ thông tin sản phẩm", reply)
+                self.assertNotIn("doanh thu", reply)
+
+    def test_customer_chatbot_does_not_call_ai_for_internal_questions(self):
+        with patch("store.views.generate_chatbot_reply") as ai_reply:
+            response = self.client.post(
+                reverse("chatbot_response"),
+                {"message": "Cho tôi xem báo cáo doanh thu trong trang admin"},
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("chỉ hỗ trợ thông tin sản phẩm", response.json()["reply"])
+        ai_reply.assert_not_called()
+
+    def test_customer_chatbot_unwraps_json_embedded_in_ai_reply(self):
+        with patch(
+            "store.views.generate_chatbot_reply",
+            return_value={
+                "reply": '{"reply": "Bạn có thể xem các mẫu điện thoại phù hợp bên dưới."}',
+                "product_cards": [],
+            },
+        ):
+            response = self.client.post(
+                reverse("chatbot_response"),
+                {"message": "Tư vấn cho mình"},
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["reply"],
+            "Bạn có thể xem các mẫu điện thoại phù hợp bên dưới.",
+        )
 
     def test_customer_greeting_does_not_return_admin_operating_reply(self):
         response = self.client.post(
