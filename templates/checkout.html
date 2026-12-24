@@ -44,9 +44,20 @@
                         <label for="phone" style="display:block; margin-bottom:6px; font-weight:600;">Số điện thoại</label>
                         <input id="phone" name="phone" type="text" value="{{ user.phone }}" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">
                     </div>
-                    <div style="margin-bottom:20px;">
-                        <label for="address" style="display:block; margin-bottom:6px; font-weight:600;">Địa chỉ giao hàng</label>
-                        <textarea id="address" name="address" rows="5" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">{{ user.address }}</textarea>
+                    <div class="checkout-address-field" style="margin-bottom:20px;">
+                        <label for="saved_address" style="display:block; margin-bottom:6px; font-weight:600;">Địa chỉ giao hàng</label>
+                        <select id="saved_address" name="saved_address" aria-controls="new-address-field" style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px; margin-bottom:10px;">
+                            {% for saved_address in saved_addresses %}
+                            <option value="{{ saved_address.id }}"{% if default_address_id == saved_address.id|stringformat:"s" %} selected{% endif %}>
+                                {{ saved_address.label|default:"Địa chỉ đã lưu" }}{% if saved_address.is_default %} · Mặc định{% endif %} — {{ saved_address.address }}
+                            </option>
+                            {% endfor %}
+                            <option value="__new__"{% if default_address_id == "__new__" %} selected{% endif %}>+ Nhập địa chỉ mới</option>
+                        </select>
+                        <div id="new-address-field"{% if default_address_id != "__new__" %} hidden{% endif %}>
+                            <textarea id="address" name="address" rows="3" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" {% if default_address_id == "__new__" %}required{% else %}disabled{% endif %} style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;"></textarea>
+                        </div>
+                        <small>Địa chỉ mới sẽ được lưu vào tài khoản để bạn chọn cho lần đặt hàng sau.</small>
                     </div>
                     <div style="margin-bottom:20px;">
                         <label for="payment_method" style="display:block; margin-bottom:6px; font-weight:600;">Phương thức thanh toán</label>
@@ -74,5 +85,21 @@ function updatePaymentInfo() {
         paymentInfo.textContent = 'Quét mã VietQR để chuyển khoản tới OCB. Nội dung chuyển khoản bắt đầu bằng HUYPHATSTORE và có mã đơn hàng.';
     }
 }
+</script>
+<script>
+(() => {
+    const addressSelect = document.getElementById('saved_address');
+    const newAddressField = document.getElementById('new-address-field');
+    const newAddressInput = document.getElementById('address');
+    if (!addressSelect || !newAddressField || !newAddressInput) return;
+    const updateAddressField = () => {
+        const enteringNewAddress = addressSelect.value === '__new__';
+        newAddressField.hidden = !enteringNewAddress;
+        newAddressInput.disabled = !enteringNewAddress;
+        newAddressInput.required = enteringNewAddress;
+    };
+    addressSelect.addEventListener('change', updateAddressField);
+    updateAddressField();
+})();
 </script>
 {% endblock %}

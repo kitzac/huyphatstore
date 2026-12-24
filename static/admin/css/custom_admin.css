@@ -2512,3 +2512,173 @@ p.help,
         padding: 22px;
     }
 }
+
+/* Payment review changelist */
+body.model-paymenttransaction.change-list .payment-review-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 95% 0%, rgba(20, 184, 166, 0.12), transparent 34%),
+        linear-gradient(120deg, #ffffff 0%, #f8fbff 100%);
+    border: 1px solid #d5e5ee;
+    border-left: 5px solid var(--primary);
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 20px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-paymenttransaction.change-list .payment-review-copy {
+    min-width: 0;
+}
+
+body.model-paymenttransaction.change-list .payment-review-eyebrow {
+    color: var(--primary-dark);
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-paymenttransaction.change-list .payment-review-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-paymenttransaction.change-list .payment-review-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-paymenttransaction.change-list .payment-review-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-paymenttransaction.change-list .payment-review-count-value {
+    align-items: center;
+    background: #16a34a;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-paymenttransaction.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-paymenttransaction.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-paymenttransaction.change-list #changelist {
+    border-color: #dbe5ef;
+    border-radius: 14px;
+}
+
+body.model-paymenttransaction.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+}
+
+body.model-paymenttransaction.change-list #toolbar form {
+    display: block;
+}
+
+body.model-paymenttransaction.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-paymenttransaction.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-paymenttransaction.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-paymenttransaction.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-paymenttransaction.change-list #toolbar form input[type="submit"] {
+    background: var(--primary);
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-paymenttransaction.change-list #toolbar form input[type="submit"]:hover {
+    background: var(--primary-dark);
+}
+
+body.model-paymenttransaction.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+@media (max-width: 640px) {
+    body.model-paymenttransaction.change-list .payment-review-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-paymenttransaction.change-list .payment-review-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-paymenttransaction.change-list #toolbar form input[type="text"],
+    body.model-paymenttransaction.change-list #toolbar form input[type="submit"] {
+        max-width: 100%;
+    }
+}

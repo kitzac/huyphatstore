@@ -110,7 +110,7 @@
 <!---------------------------------------------------------------------->
 <section class="slide-product-one">
     <div class="container">
-        <div class="slide-product-one-content">
+        <div class="slide-product-one-content sale-featured-content">
             <div class="slide-product-one-content-title">
                 <h2>Săn SALE mỗi ngày</h2>
                 <a class="slide-product-one-viewall" href="{% url 'product_list' %}?category=sale">Xem tất cả</a>
@@ -120,31 +120,36 @@
                     {% if sale_products %}
                         {% for product in sale_products|slice:":5" %}
                             <div class="slide-product-one-content-item">
-                                <a href="{% url 'product_detail' product.id %}" class="homepage-product-link">
+                                <div class="homepage-product-link">
                                     <div class="product-card homepage-product-card">
                                         {% if product.discount_percent > 0 %}
                                             <div class="discount-badge">-{{ product.discount_percent }}%</div>
                                         {% endif %}
                                         <div class="product-image">
+                                            <a href="{% url 'product_detail' product.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ product.name }}">
                                             {% if product.image %}
                                                 <img src="{{ product.image.url }}" alt="{{ product.name }}">
                                             {% else %}
                                                 <img src="{% static 'img/default.jpg' %}" alt="{{ product.name }}">
                                             {% endif %}
+                                            </a>
                                         </div>
                                         <div class="product-info">
-                                            <h3 class="product-name">{{ product.name }}</h3>
+                                            <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
                                             <div class="product-price">
                                                 <span class="price-current">{{ product.price|money }}</span>
                                                 <span class="price-original">{{ product.original_price|default:product.price|money }}</span>
                                             </div>
-                                            <div class="product-actions">
-                                                <span class="btn-add-cart">Xem chi tiết</span>
-                                                {% include 'compare_button.html' with compared_product=product %}
+                                            <div class="product-actions homepage-product-actions">
+                                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                                <div class="homepage-product-secondary-actions">
+                                                    {% include 'compare_button.html' with compared_product=product %}
+                                                    <a class="homepage-detail-button" href="{% url 'product_detail' product.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
-                                </a>
+                                </div>
                             </div>
                         {% empty %}
                             <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Không có sản phẩm giảm giá</p>
@@ -171,33 +176,38 @@
             <div class="product-gallerry-one-content-product">
                 {% if featured_phones %}
                     {% for phone in featured_phones %}
-                        <a href="{% url 'product_detail' phone.id %}" class="homepage-product-link">
+                        <div class="homepage-product-link">
                             <div class="product-card homepage-featured-card">
                                 {% if phone.discount_percent > 0 %}
                                     <div class="discount-badge">-{{ phone.discount_percent }}%</div>
                                 {% endif %}
                                 <div class="product-image">
+                                    <a href="{% url 'product_detail' phone.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ phone.name }}">
                                     {% if phone.image %}
                                         <img src="{{ phone.image.url }}" alt="{{ phone.name }}">
                                     {% else %}
                                         <img src="{% static 'img/default.jpg' %}" alt="{{ phone.name }}">
                                     {% endif %}
+                                    </a>
                                 </div>
                                 <div class="product-info">
-                                    <h3 class="product-name">{{ phone.name }}</h3>
+                                    <h3 class="product-name"><a href="{% url 'product_detail' phone.id %}">{{ phone.name }}</a></h3>
                                     <div class="product-price">
                                         <span class="price-current">{{ phone.price|money }}</span>
                                         {% if phone.original_price %}
                                             <span class="price-original">{{ phone.original_price|money }}</span>
                                         {% endif %}
                                     </div>
-                                    <div class="product-actions">
-                                        <span class="btn-add-cart">Xem chi tiết</span>
-                                        {% include 'compare_button.html' with compared_product=phone %}
+                                    <div class="product-actions homepage-product-actions">
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ phone.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <div class="homepage-product-secondary-actions">
+                                            {% include 'compare_button.html' with compared_product=phone %}
+                                            <a class="homepage-detail-button" href="{% url 'product_detail' phone.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </a>
+                        </div>
                     {% endfor %}
                 {% else %}
                     <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có sản phẩm điện thoại nào</p>
@@ -223,31 +233,36 @@
                     {% if laptop_products %}
                         {% for laptop in laptop_products %}
                             <div class="product-gallery-two-content-left-bottom-item">
-                                <a href="{% url 'product_detail' laptop.id %}" class="homepage-product-link">
+                                <div class="homepage-product-link">
                                     <div class="product-card homepage-product-card">
                                         {% if laptop.discount_percent > 0 %}
                                             <div class="discount-badge">-{{ laptop.discount_percent }}%</div>
                                         {% endif %}
                                         <div class="product-image">
+                                            <a href="{% url 'product_detail' laptop.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ laptop.name }}">
                                             {% if laptop.image %}
                                                 <img src="{{ laptop.image.url }}" alt="{{ laptop.name }}">
                                             {% else %}
                                                 <img src="{% static 'img/default.jpg' %}" alt="{{ laptop.name }}">
                                             {% endif %}
+                                            </a>
                                         </div>
                                         <div class="product-info">
-                                            <h3 class="product-name">{{ laptop.name }}</h3>
+                                            <h3 class="product-name"><a href="{% url 'product_detail' laptop.id %}">{{ laptop.name }}</a></h3>
                                             <div class="product-price">
                                                 <span class="price-current">{{ laptop.price|money }}</span>
                                                 <span class="price-original">{{ laptop.original_price|default:laptop.price|money }}</span>
                                             </div>
-                                            <div class="product-actions">
-                                                <span class="btn-add-cart">Xem chi tiết</span>
-                                                {% include 'compare_button.html' with compared_product=laptop %}
+                                            <div class="product-actions homepage-product-actions">
+                                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ laptop.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                                <div class="homepage-product-secondary-actions">
+                                                    {% include 'compare_button.html' with compared_product=laptop %}
+                                                    <a class="homepage-detail-button" href="{% url 'product_detail' laptop.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
-                                </a>
+                                </div>
                             </div>
                         {% endfor %}
                     {% else %}
@@ -261,7 +276,7 @@
 
 <section class="product-gallerry-one">
     <div class="container">
-        <div class="product-gallerry-one-content">
+        <div class="product-gallerry-one-content ipad-featured-content">
             <div class="product-gallerry-one-content-title">
                 <h2>iPad Nổi Bật</h2>
                 <ul>
@@ -271,31 +286,36 @@
             <div class="product-gallerry-one-content-product">
                 {% if tablet_products %}
                     {% for tablet in tablet_products %}
-                        <a href="{% url 'product_detail' tablet.id %}" class="homepage-product-link">
+                        <div class="homepage-product-link">
                             <div class="product-card homepage-product-card">
                                 {% if tablet.discount_percent > 0 %}
                                     <div class="discount-badge">-{{ tablet.discount_percent }}%</div>
                                 {% endif %}
                                 <div class="product-image">
+                                    <a href="{% url 'product_detail' tablet.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ tablet.name }}">
                                     {% if tablet.image %}
                                         <img src="{{ tablet.image.url }}" alt="{{ tablet.name }}">
                                     {% else %}
                                         <img src="{% static 'img/default.jpg' %}" alt="{{ tablet.name }}">
                                     {% endif %}
+                                    </a>
                                 </div>
                                 <div class="product-info">
-                                    <h3 class="product-name">{{ tablet.name }}</h3>
+                                    <h3 class="product-name"><a href="{% url 'product_detail' tablet.id %}">{{ tablet.name }}</a></h3>
                                     <div class="product-price">
                                         <span class="price-current">{{ tablet.price|money }}</span>
                                         <span class="price-original">{{ tablet.original_price|default:tablet.price|money }}</span>
                                     </div>
-                                    <div class="product-actions">
-                                        <span class="btn-add-cart">Xem chi tiết</span>
-                                        {% include 'compare_button.html' with compared_product=tablet %}
+                                    <div class="product-actions homepage-product-actions">
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ tablet.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <div class="homepage-product-secondary-actions">
+                                            {% include 'compare_button.html' with compared_product=tablet %}
+                                            <a class="homepage-detail-button" href="{% url 'product_detail' tablet.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </a>
+                        </div>
                     {% endfor %}
                 {% else %}
                     <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có sản phẩm iPad nào</p>
@@ -307,7 +327,7 @@
 
 <section class="product-gallerry-one">
     <div class="container">
-        <div class="product-gallerry-one-content">
+        <div class="product-gallerry-one-content accessory-featured-content">
             <div class="product-gallerry-one-content-title">
                 <h2>Phụ Kiện Di Động</h2>
                 <ul>
@@ -317,31 +337,36 @@
             <div class="product-gallerry-one-content-product">
                 {% if accessory_products %}
                     {% for accessory in accessory_products %}
-                        <a href="{% url 'product_detail' accessory.id %}" class="homepage-product-link">
+                        <div class="homepage-product-link">
                             <div class="product-card homepage-product-card">
                                 {% if accessory.discount_percent > 0 %}
                                     <div class="discount-badge">-{{ accessory.discount_percent }}%</div>
                                 {% endif %}
                                 <div class="product-image">
+                                    <a href="{% url 'product_detail' accessory.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ accessory.name }}">
                                     {% if accessory.image %}
                                         <img src="{{ accessory.image.url }}" alt="{{ accessory.name }}">
                                     {% else %}
                                         <img src="{% static 'img/default.jpg' %}" alt="{{ accessory.name }}">
                                     {% endif %}
+                                    </a>
                                 </div>
                                 <div class="product-info">
-                                    <h3 class="product-name">{{ accessory.name }}</h3>
+                                    <h3 class="product-name"><a href="{% url 'product_detail' accessory.id %}">{{ accessory.name }}</a></h3>
                                     <div class="product-price">
                                         <span class="price-current">{{ accessory.price|money }}</span>
                                         <span class="price-original">{{ accessory.original_price|default:accessory.price|money }}</span>
                                     </div>
-                                    <div class="product-actions">
-                                        <span class="btn-add-cart">Xem chi tiết</span>
-                                        {% include 'compare_button.html' with compared_product=accessory %}
+                                    <div class="product-actions homepage-product-actions">
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ accessory.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <div class="homepage-product-secondary-actions">
+                                            {% include 'compare_button.html' with compared_product=accessory %}
+                                            <a class="homepage-detail-button" href="{% url 'product_detail' accessory.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </a>
+                        </div>
                     {% endfor %}
                 {% else %}
                     <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có phụ kiện nào</p>
@@ -353,7 +378,7 @@
 
 <section class="product-gallerry-one">
     <div class="container">
-        <div class="product-gallerry-one-content">
+        <div class="product-gallerry-one-content other-featured-content">
             <div class="product-gallerry-one-content-title">
                 <h2>Thiết Bị Khác</h2>
                 <ul>
@@ -363,31 +388,36 @@
             <div class="product-gallerry-one-content-product">
                 {% if other_products %}
                     {% for product in other_products %}
-                        <a href="{% url 'product_detail' product.id %}" class="homepage-product-link">
+                        <div class="homepage-product-link">
                             <div class="product-card homepage-product-card">
                                 {% if product.discount_percent > 0 %}
                                     <div class="discount-badge">-{{ product.discount_percent }}%</div>
                                 {% endif %}
                                 <div class="product-image">
+                                    <a href="{% url 'product_detail' product.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ product.name }}">
                                     {% if product.image %}
                                         <img src="{{ product.image.url }}" alt="{{ product.name }}">
                                     {% else %}
                                         <img src="{% static 'img/default.jpg' %}" alt="{{ product.name }}">
                                     {% endif %}
+                                    </a>
                                 </div>
                                 <div class="product-info">
-                                    <h3 class="product-name">{{ product.name }}</h3>
+                                    <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
                                     <div class="product-price">
                                         <span class="price-current">{{ product.price|money }}</span>
                                         <span class="price-original">{{ product.original_price|default:product.price|money }}</span>
                                     </div>
-                                    <div class="product-actions">
-                                        <span class="btn-add-cart">Xem chi tiết</span>
-                                        {% include 'compare_button.html' with compared_product=product %}
+                                    <div class="product-actions homepage-product-actions">
+                                        <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Thêm vào giỏ hàng</button>
+                                        <div class="homepage-product-secondary-actions">
+                                            {% include 'compare_button.html' with compared_product=product %}
+                                            <a class="homepage-detail-button" href="{% url 'product_detail' product.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </a>
+                        </div>
                     {% endfor %}
                 {% else %}
                     <p style="grid-column: 1/-1; text-align: center; padding: 20px;">Hiện chưa có sản phẩm khác</p>

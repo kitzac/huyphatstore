@@ -3,6 +3,7 @@ import re
 import uuid
 from datetime import timedelta
 
+from django import forms
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
@@ -11,10 +12,9 @@ from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from django.utils.html import strip_tags
 
-from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, Review, User
+from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, Review, User, UserAddress
 from .services.chatbot_ai import generate_chatbot_reply
 from .services.vietqr import (
     ACCOUNT_NAME,
@@ -28,6 +28,24 @@ from .services.order_payments import (
     expire_order_if_due,
     expire_unpaid_online_orders,
 )
+
+MAX_PAYMENT_PROOF_SIZE = 5 * 1024 * 1024
+
+
+class VietQRTransferReportForm(forms.Form):
+    proof_image = forms.ImageField(
+        label="Ảnh chứng từ chuyển khoản",
+        error_messages={
+            "required": "Vui lòng tải lên ảnh giao dịch.",
+            "invalid": "Tệp đã chọn không phải ảnh hợp lệ.",
+        },
+    )
+
+    def clean_proof_image(self):
+        image = self.cleaned_data["proof_image"]
+        if image.size > MAX_PAYMENT_PROOF_SIZE:
+            raise forms.ValidationError("Ảnh giao dịch không được vượt quá 5 MB.")
+        return image
 
 
 def index(request):
@@ -79,10 +97,13 @@ def register(request):
         name = request.POST.get('name', '').strip()
         email = request.POST.get('email', '').strip().lower()
         phone = request.POST.get('phone', '').strip()
+        address = request.POST.get('address', '').strip()
         password = request.POST.get('password', '')
         confirm_password = request.POST.get('confirm_password', '')
 
-        if password != confirm_password:
+        if not all([name, email, phone, address, password, confirm_password]):
+            messages.error(request, 'Vui lòng nhập đầy đủ họ tên, email, số điện thoại, địa chỉ và mật khẩu.')
+        elif password != confirm_password:
             messages.error(request, 'Mật khẩu không khớp!')
         elif not email:
             messages.error(request, 'Vui lòng nhập email hợp lệ!')
@@ -91,6 +112,10 @@ def register(request):
         else:
             try:
                 User.objects.create(name=name, email=email, phone=phone, password=password)
+                registered_user = User.objects.get(email=email)
+                registered_user.address = address
+                registered_user.save(update_fields=["address"])
+                save_user_address(registered_user, address, "Địa chỉ mặc định", make_default=True)
                 messages.success(request, 'Đăng ký thành công! Hãy đăng nhập.')
                 return redirect('login')
             except IntegrityError:
@@ -864,20 +889,67 @@ def edit_profile(request):
         return redirect('login')
 
     if request.method == 'POST':
+        address_action = request.POST.get("address_action", "").strip()
+        if address_action == "add":
+            new_address = request.POST.get("new_address", "").strip()
+            label = request.POST.get("address_label", "").strip()
+            if not new_address:
+                messages.error(request, "Vui lòng nhập địa chỉ muốn lưu.")
+            elif len(label) > 80:
+                messages.error(request, "Tên địa chỉ không được vượt quá 80 ký tự.")
+            else:
+                saved_address = save_user_address(user, new_address, label)
+                messages.success(request, "Địa chỉ đã được lưu.")
+            return redirect("edit_profile")
+
+        if address_action in {"default", "delete"}:
+            address_id = request.POST.get("address_id", "").strip()
+            saved_address = user.saved_addresses.filter(pk=address_id).first()
+            if not saved_address:
+                messages.error(request, "Địa chỉ không hợp lệ.")
+                return redirect("edit_profile")
+
+            if address_action == "default":
+                set_default_user_address(user, saved_address)
+                messages.success(request, "Đã cập nhật địa chỉ mặc định.")
+            else:
+                was_default = saved_address.is_default
+                saved_address.delete()
+                if was_default:
+                    replacement = user.saved_addresses.first()
+                    if replacement:
+                        set_default_user_address(user, replacement)
+                    else:
+                        user.address = ""
+                        user.save(update_fields=["address"])
+                messages.success(request, "Đã xóa địa chỉ.")
+            return redirect("edit_profile")
+
         name = request.POST.get('name', '').strip()
         email = request.POST.get('email', '').strip()
         phone = request.POST.get('phone', '').strip()
         address = request.POST.get('address', '').strip()
 
-        if not name or not email or not phone:
-            messages.error(request, 'Vui lòng nhập đầy đủ họ tên, email và số điện thoại.')
+        if not name or not email or not phone or not address:
+            messages.error(request, 'Vui lòng nhập đầy đủ họ tên, email, số điện thoại và địa chỉ.')
         elif User.objects.filter(email=email).exclude(id=user.id).exists():
             messages.error(request, 'Email này đã được sử dụng bởi tài khoản khác.')
         else:
             user.name = name
             user.email = email
             user.phone = phone
-            user.address = address
+            saved_default = user.saved_addresses.filter(is_default=True).first()
+            alternative = user.saved_addresses.filter(address__iexact=address).first()
+            if alternative:
+                set_default_user_address(user, alternative)
+            elif saved_default:
+                saved_default.address = address
+                saved_default.label = saved_default.label or "Địa chỉ mặc định"
+                saved_default.save(update_fields=["address", "label"])
+                user.address = address
+            else:
+                user.address = address
+                save_user_address(user, address, "Địa chỉ mặc định", make_default=True)
             user.save()
             request.session['user_name'] = user.name
             messages.success(request, 'Cập nhật thông tin thành công.')
@@ -886,6 +958,7 @@ def edit_profile(request):
     user_name = request.session.get('user_name', None)
     return render(request, 'edit_profile.html', {
         'user': user,
+        'saved_addresses': user.saved_addresses.all(),
         'user_name': user_name,
     })
 
@@ -1246,6 +1319,42 @@ def get_logged_in_user(request):
     return User.objects.filter(id=user_id).first()
 
 
+def save_user_address(user, address, label="", make_default=False):
+    address = address.strip()
+    saved_address = user.saved_addresses.filter(address__iexact=address).first()
+    if saved_address is None:
+        saved_address = UserAddress.objects.create(
+            user=user,
+            address=address,
+            label=label.strip()[:80],
+            is_default=False,
+        )
+
+    should_be_default = make_default or not user.saved_addresses.filter(is_default=True).exists()
+    if should_be_default:
+        user.saved_addresses.exclude(pk=saved_address.pk).update(is_default=False)
+        if not saved_address.is_default:
+            saved_address.is_default = True
+            saved_address.save(update_fields=["is_default"])
+        if user.address != saved_address.address:
+            user.address = saved_address.address
+            user.save(update_fields=["address"])
+    return saved_address
+
+
+def set_default_user_address(user, saved_address):
+    if saved_address.user_id != user.id:
+        return False
+    user.saved_addresses.exclude(pk=saved_address.pk).update(is_default=False)
+    if not saved_address.is_default:
+        saved_address.is_default = True
+        saved_address.save(update_fields=["is_default"])
+    if user.address != saved_address.address:
+        user.address = saved_address.address
+        user.save(update_fields=["address"])
+    return True
+
+
 def get_order_status_steps():
     return [
         ('processing', 'Đang xử lý'),
@@ -1266,16 +1375,25 @@ def checkout(request, product_id):
     product = get_object_or_404(Product, id=product_id)
     quantity = int(request.GET.get('quantity', 1))
     quantity = max(1, quantity)
+    saved_addresses = user.saved_addresses.all()
 
     if request.method == 'POST':
         customer_name = request.POST.get('name', '').strip()
         customer_email = request.POST.get('email', '').strip()
         customer_phone = request.POST.get('phone', '').strip()
+        selected_address_id = request.POST.get('saved_address', '').strip()
         customer_address = request.POST.get('address', '').strip()
+        if selected_address_id and selected_address_id != "__new__":
+            saved_address = user.saved_addresses.filter(pk=selected_address_id).first()
+            customer_address = saved_address.address if saved_address else ''
+        else:
+            saved_address = None
         payment_method = request.POST.get('payment_method', 'vietqr').strip()
 
-        if not all([customer_name, customer_email, customer_phone, customer_address]):
-            messages.error(request, 'Vui lòng điền đầy đủ thông tin thanh toán.')
+        if selected_address_id and selected_address_id != "__new__" and not saved_address:
+            messages.error(request, 'Địa chỉ đã chọn không hợp lệ. Vui lòng chọn lại.')
+        elif not all([customer_name, customer_email, customer_phone, customer_address]):
+            messages.error(request, 'Vui lòng chọn địa chỉ đã lưu hoặc nhập địa chỉ giao hàng mới.')
         elif payment_method not in {'vietqr', 'COD'}:
             messages.error(request, 'Phương thức thanh toán không hợp lệ.')
         else:
@@ -1303,8 +1421,8 @@ def checkout(request, product_id):
                 quantity=quantity,
                 subtotal=total_amount,
             )
-            user.address = customer_address
-            user.save(update_fields=['address'])
+            if not saved_address:
+                save_user_address(user, customer_address)
 
             return redirect('order_payment', order_id=order.id)
 
@@ -1314,6 +1432,11 @@ def checkout(request, product_id):
         'quantity': quantity,
         'total_amount': total_amount,
         'user': user,
+        'saved_addresses': saved_addresses,
+        'default_address_id': next(
+            (str(address.pk) for address in saved_addresses if address.is_default),
+            "__new__",
+        ),
         'user_name': request.session.get('user_name', None),
     })
 
@@ -1414,6 +1537,7 @@ def checkout_cart(request):
         return redirect('view_cart')
 
     cart_items = []
+    saved_addresses = user.saved_addresses.all()
     total_amount = 0
     for product_id, item in cart.items():
         quantity = int(item['quantity'])
@@ -1433,11 +1557,19 @@ def checkout_cart(request):
         customer_name = request.POST.get('name', '').strip()
         customer_email = request.POST.get('email', '').strip()
         customer_phone = request.POST.get('phone', '').strip()
+        selected_address_id = request.POST.get('saved_address', '').strip()
         customer_address = request.POST.get('address', '').strip()
+        if selected_address_id and selected_address_id != "__new__":
+            saved_address = user.saved_addresses.filter(pk=selected_address_id).first()
+            customer_address = saved_address.address if saved_address else ''
+        else:
+            saved_address = None
         payment_method = request.POST.get('payment_method', 'vietqr').strip()
 
-        if not all([customer_name, customer_email, customer_phone, customer_address]):
-            messages.error(request, 'Vui lòng điền đầy đủ thông tin thanh toán.')
+        if selected_address_id and selected_address_id != "__new__" and not saved_address:
+            messages.error(request, 'Địa chỉ đã chọn không hợp lệ. Vui lòng chọn lại.')
+        elif not all([customer_name, customer_email, customer_phone, customer_address]):
+            messages.error(request, 'Vui lòng chọn địa chỉ đã lưu hoặc nhập địa chỉ giao hàng mới.')
         elif payment_method not in {'vietqr', 'COD'}:
             messages.error(request, 'Phương thức thanh toán không hợp lệ.')
         else:
@@ -1467,8 +1599,8 @@ def checkout_cart(request):
                     subtotal=item['subtotal'],
                 )
 
-            user.address = customer_address
-            user.save(update_fields=['address'])
+            if not saved_address:
+                save_user_address(user, customer_address)
             request.session['cart'] = {}
             request.session.modified = True
             return redirect('order_payment', order_id=order.id)
@@ -1477,6 +1609,11 @@ def checkout_cart(request):
         'cart_items': cart_items,
         'total_amount': total_amount,
         'user': user,
+        'saved_addresses': saved_addresses,
+        'default_address_id': next(
+            (str(address.pk) for address in saved_addresses if address.is_default),
+            "__new__",
+        ),
         'user_name': request.session.get('user_name', None),
     })
 
@@ -1597,22 +1734,9 @@ def report_vietqr_transfer(request, order_id):
         messages.error(request, 'Đơn hàng này không sử dụng thanh toán VietQR.')
         return redirect('order_payment', order_id=order.id)
 
+    report_form = VietQRTransferReportForm(request.POST, request.FILES)
     expire_order_if_due(order.id)
-    reference = request.POST.get('transaction_reference', '').strip()[:100]
-    transaction_time_value = request.POST.get('customer_transaction_at', '').strip()
-    customer_transaction_at = (
-        parse_datetime(transaction_time_value) if transaction_time_value else None
-    )
-    if transaction_time_value and not customer_transaction_at:
-        messages.error(request, 'Thời gian giao dịch không hợp lệ.')
-        return redirect('order_payment', order_id=order.id)
-    if customer_transaction_at and timezone.is_naive(customer_transaction_at):
-        customer_transaction_at = timezone.make_aware(customer_transaction_at)
-
     now = timezone.now()
-    if customer_transaction_at and customer_transaction_at > now + timedelta(minutes=5):
-        messages.error(request, 'Thời gian giao dịch không được ở trong tương lai.')
-        return redirect('order_payment', order_id=order.id)
 
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order.id)
@@ -1632,16 +1756,22 @@ def report_vietqr_transfer(request, order_id):
             messages.error(request, 'Vui lòng bấm thanh toán lại trước khi gửi xác nhận mới.')
             return redirect('order_payment', order_id=order.id)
 
+        if not report_form.is_valid():
+            messages.error(
+                request,
+                " ".join(str(error) for error in report_form.errors.get("proof_image", [])),
+            )
+            return redirect('order_payment', order_id=order.id)
+
+        proof_image = report_form.cleaned_data["proof_image"]
         if latest_payment:
-            latest_payment.customer_reference = reference
-            latest_payment.customer_transaction_at = customer_transaction_at
+            latest_payment.proof_image = proof_image
             latest_payment.status = 'reported'
             latest_payment.reported_at = now
             latest_payment.result_code = 'CUSTOMER_REPORTED'
             latest_payment.failure_reason = 'Khách hàng báo đã chuyển khoản; chờ cửa hàng đối soát.'
             latest_payment.save(update_fields=[
-                'customer_reference',
-                'customer_transaction_at',
+                'proof_image',
                 'status',
                 'reported_at',
                 'result_code',
@@ -1652,8 +1782,7 @@ def report_vietqr_transfer(request, order_id):
                 order=order,
                 request_id=f"VQ-{uuid.uuid4().hex}",
                 order_reference=f"VQ{order.id}-{uuid.uuid4().hex[:12].upper()}",
-                customer_reference=reference,
-                customer_transaction_at=customer_transaction_at,
+                proof_image=proof_image,
                 amount=order.total_amount,
                 status='reported',
                 reported_at=now,

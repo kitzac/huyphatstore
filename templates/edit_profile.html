@@ -1,173 +1,150 @@
 {% extends 'base.html' %}
-{% load static %}
 
 {% block title %}Chỉnh sửa thông tin - HuyPhat Store{% endblock %}
 
 {% block content %}
-<style>
-    .info-container {
-        max-width: 1200px;
-        margin: 40px auto;
-        padding: 0 15px;
-    }
-    .info-content {
-        display: flex;
-        gap: 20px;
-        flex-wrap: wrap;
-    }
-    .info-sidebar {
-        width: 250px;
-        background: #fff;
-        padding: 20px;
-        border-radius: 5px;
-    }
-    .info-sidebar h3 {
-        margin-bottom: 15px;
-        color: #333;
-        font-size: 18px;
-        line-height: 1.3;
-    }
-    .info-sidebar ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-    }
-    .info-sidebar li {
-        padding: 10px 0;
-        border-bottom: 1px solid #eee;
-        line-height: 1.6;
-    }
-    .info-sidebar a {
-        color: #333;
-        text-decoration: none;
-        display: block;
-    }
-    .info-sidebar a:hover,
-    .info-sidebar a.active {
-        color: #e74c3c;
-    }
-    .info-main {
-        flex: 1;
-        background: #ffffff;
-        padding: 28px;
-        border-radius: 16px;
-        box-shadow: 0 18px 50px rgba(73, 91, 149, 0.08);
-    }
-    .info-main h2 {
-        margin-bottom: 12px;
-        color: #111;
-        font-size: 26px;
-    }
-    .info-main p.description {
-        margin-bottom: 24px;
-        color: #6b7280;
-        line-height: 1.8;
-    }
-    .form-row {
-        display: grid;
-        gap: 20px;
-        margin-bottom: 22px;
-    }
-    .form-row label {
-        display: block;
-        margin-bottom: 10px;
-        color: #4b5563;
-        font-size: 14px;
-    }
-    .form-row input,
-    .form-row textarea {
-        width: 100%;
-        padding: 15px 18px;
-        border-radius: 12px;
-        border: 1px solid #d1d5db;
-        font-size: 16px;
-        color: #111;
-        box-sizing: border-box;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .form-row input:focus,
-    .form-row textarea:focus {
-        outline: none;
-        border-color: #f97e0e;
-        box-shadow: 0 0 0 4px rgba(249,126,14,0.1);
-    }
-    .form-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        align-items: center;
-    }
-    .btn-primary,
-    .btn-secondary {
-        border: none;
-        border-radius: 12px;
-        padding: 14px 26px;
-        font-size: 15px;
-        cursor: pointer;
-        transition: transform 0.2s ease, filter 0.2s ease;
-    }
-    .btn-primary {
-        background: #f97e0e;
-        color: #fff;
-    }
-    .btn-primary:hover {
-        filter: brightness(1.05);
-        transform: translateY(-1px);
-    }
-    .btn-secondary {
-        background: #f4f4f4;
-        color: #111;
-    }
-    .btn-secondary:hover {
-        background: #e9e9e9;
-    }
-    @media (max-width: 900px) {
-        .info-content {
-            flex-direction: column;
-        }
-        .info-sidebar {
-            width: 100%;
-        }
-    }
-</style>
+<main class="account-page">
+    <div class="container account-container">
+        <nav class="account-breadcrumb" aria-label="Điều hướng">
+            <a href="{% url 'info' %}">Tài khoản</a>
+            <span aria-hidden="true">/</span>
+            <span>Chỉnh sửa thông tin</span>
+        </nav>
 
-<div class="info-container">
-    <div class="info-content">
-        <div class="info-sidebar">
-            <h3>Tài khoản của tôi</h3>
-            <ul>
-                <li><a href="{% url 'info' %}">Thông tin tài khoản</a></li>
-                <li><a href="{% url 'change_password' %}">Đổi mật khẩu</a></li>
-                <li><a href="{% url 'logout' %}">Đăng xuất</a></li>
-            </ul>
-        </div>
-        <div class="info-main">
-            <h2>Chỉnh sửa thông tin</h2>
-            <p class="description">Cập nhật thông tin hồ sơ để giúp quản lý đơn hàng và liên hệ dễ dàng hơn.</p>
-            <form method="POST">
-                {% csrf_token %}
-                <div class="form-row">
-                    <label for="name">Họ và tên</label>
-                    <input type="text" id="name" name="name" value="{{ user.name }}" required>
+        <header class="account-page-heading">
+            <span class="account-page-heading__icon" aria-hidden="true"><i class="fa-solid fa-user-pen"></i></span>
+            <div>
+                <p class="account-page-heading__eyebrow">KHU VỰC CÁ NHÂN</p>
+                <h1>Chỉnh sửa thông tin</h1>
+                <p>Cập nhật hồ sơ để quản lý đơn hàng và liên hệ thuận tiện hơn.</p>
+            </div>
+        </header>
+
+        <div class="account-layout">
+            <aside class="account-sidebar">
+                <div class="account-sidebar__identity">
+                    <span class="account-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+                    <div>
+                        <span class="account-sidebar__eyebrow">Xin chào</span>
+                        <strong>{{ user.name }}</strong>
+                    </div>
                 </div>
-                <div class="form-row">
-                    <label for="email">Email</label>
-                    <input type="email" id="email" name="email" value="{{ user.email }}" required>
+                <nav aria-label="Tài khoản của tôi">
+                    <a class="account-nav-link" href="{% url 'info' %}">
+                        <i class="fa-regular fa-id-card" aria-hidden="true"></i> Thông tin tài khoản
+                    </a>
+                    <a class="account-nav-link account-nav-link--active" href="{% url 'edit_profile' %}" aria-current="page">
+                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Chỉnh sửa thông tin
+                    </a>
+                    <a class="account-nav-link" href="{% url 'change_password' %}">
+                        <i class="fa-solid fa-key" aria-hidden="true"></i> Đổi mật khẩu
+                    </a>
+                    <a class="account-nav-link account-nav-link--logout" href="{% url 'logout' %}">
+                        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Đăng xuất
+                    </a>
+                </nav>
+                <div class="account-sidebar__note">
+                    <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                    <span>Giữ thông tin liên hệ chính xác để nhận cập nhật đơn hàng.</span>
                 </div>
-                <div class="form-row">
-                    <label for="phone">Số điện thoại</label>
-                    <input type="text" id="phone" name="phone" value="{{ user.phone }}" required>
+            </aside>
+
+            <section class="account-panel">
+                <div class="account-panel__heading">
+                    <span class="account-panel__icon" aria-hidden="true"><i class="fa-regular fa-address-card"></i></span>
+                    <div>
+                        <p class="account-panel__eyebrow">HỒ SƠ CỦA BẠN</p>
+                        <h2>Cập nhật thông tin</h2>
+                    </div>
                 </div>
-                <div class="form-row">
-                    <label for="address">Địa chỉ giao hàng</label>
-                    <textarea id="address" name="address" rows="4">{{ user.address }}</textarea>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn-primary">Lưu thay đổi</button>
-                    <a href="{% url 'info' %}" class="btn-secondary">Quay lại</a>
-                </div>
-            </form>
+                <form method="POST" class="account-form">
+                    {% csrf_token %}
+                    <div class="account-form__field">
+                        <label for="name">Họ và tên</label>
+                        <input type="text" id="name" name="name" value="{{ user.name }}" autocomplete="name" required>
+                    </div>
+                    <div class="account-form__field">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" name="email" value="{{ user.email }}" autocomplete="email" required>
+                    </div>
+                    <div class="account-form__field">
+                        <label for="phone">Số điện thoại</label>
+                        <input type="text" id="phone" name="phone" value="{{ user.phone }}" autocomplete="tel" required>
+                    </div>
+                    <div class="account-form__field">
+                        <label for="address">Địa chỉ giao hàng</label>
+                        <textarea id="address" name="address" rows="3" autocomplete="street-address" required>{{ user.address }}</textarea>
+                    </div>
+                    <div class="account-actions">
+                        <button type="submit" class="account-action account-action--primary">
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Lưu thay đổi
+                        </button>
+                        <a href="{% url 'info' %}" class="account-action account-action--secondary">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Quay lại
+                        </a>
+                    </div>
+                </form>
+
+                <section class="saved-addresses" aria-labelledby="saved-addresses-title">
+                    <div class="saved-addresses__heading">
+                        <div>
+                            <p class="account-panel__eyebrow">SỔ ĐỊA CHỈ</p>
+                            <h3 id="saved-addresses-title">Địa chỉ giao hàng đã lưu</h3>
+                        </div>
+                    </div>
+                    <p class="saved-addresses__intro">Lưu nhiều địa chỉ, chọn địa chỉ mặc định hoặc xóa địa chỉ không còn dùng.</p>
+
+                    <div class="saved-addresses__list">
+                        {% for saved_address in saved_addresses %}
+                        <article class="saved-address-card{% if saved_address.is_default %} saved-address-card--default{% endif %}">
+                            <div class="saved-address-card__content">
+                                <div class="saved-address-card__title">
+                                    <strong>{{ saved_address.label|default:"Địa chỉ giao hàng" }}</strong>
+                                    {% if saved_address.is_default %}<span>Mặc định</span>{% endif %}
+                                </div>
+                                <p>{{ saved_address.address }}</p>
+                            </div>
+                            <div class="saved-address-card__actions">
+                                {% if not saved_address.is_default %}
+                                <form method="post">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="address_action" value="default">
+                                    <input type="hidden" name="address_id" value="{{ saved_address.id }}">
+                                    <button type="submit" class="account-action account-action--secondary">Đặt mặc định</button>
+                                </form>
+                                {% endif %}
+                                <form method="post" onsubmit="return confirm('Bạn có chắc muốn xóa địa chỉ này?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="address_action" value="delete">
+                                    <input type="hidden" name="address_id" value="{{ saved_address.id }}">
+                                    <button type="submit" class="saved-address-delete">Xóa</button>
+                                </form>
+                            </div>
+                        </article>
+                        {% empty %}
+                        <p class="saved-addresses__empty">Chưa có địa chỉ nào được lưu.</p>
+                        {% endfor %}
+                    </div>
+
+                    <form method="post" class="saved-address-add-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="address_action" value="add">
+                        <h4>Thêm địa chỉ mới</h4>
+                        <div class="account-form__field">
+                            <label for="address_label">Tên gợi nhớ <span>(không bắt buộc)</span></label>
+                            <input id="address_label" name="address_label" type="text" maxlength="80" placeholder="Nhà riêng, công ty...">
+                        </div>
+                        <div class="account-form__field">
+                            <label for="new_address">Địa chỉ đầy đủ</label>
+                            <textarea id="new_address" name="new_address" rows="3" autocomplete="street-address" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" required></textarea>
+                        </div>
+                        <button type="submit" class="account-action account-action--primary">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i> Lưu địa chỉ
+                        </button>
+                    </form>
+                </section>
+            </section>
         </div>
     </div>
-</div>
+</main>
 {% endblock %}

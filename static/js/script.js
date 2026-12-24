@@ -12,6 +12,61 @@ function showNotification(message, type = 'success') {
     }, 3000);
 }
 
+document.addEventListener('click', async function(event) {
+    if (!(event.target instanceof Element)) return;
+
+    const button = event.target.closest('[data-add-to-cart]');
+    if (!button || button.disabled) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const csrfToken = document.cookie
+        .split('; ')
+        .find(cookie => cookie.startsWith('csrftoken='))
+        ?.split('=')[1];
+
+    if (!csrfToken) {
+        showNotification('Không thể xác thực yêu cầu. Vui lòng tải lại trang và thử lại.', 'error');
+        return;
+    }
+
+    button.disabled = true;
+    try {
+        const response = await fetch(button.dataset.addToCartUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': decodeURIComponent(csrfToken)
+            },
+            body: JSON.stringify({
+                product_id: button.dataset.addToCart,
+                quantity: 1
+            })
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            showNotification(data.message || 'Không thể thêm sản phẩm vào giỏ hàng.', 'error');
+            if (data.redirect_url) {
+                window.location.href = data.redirect_url;
+            }
+            return;
+        }
+
+        showNotification(data.message, 'success');
+        const cartCount = document.getElementById('cart-count');
+        if (cartCount && Number.isFinite(data.cart_count)) {
+            cartCount.textContent = data.cart_count;
+        }
+    } catch (error) {
+        console.error('Unable to add product to cart:', error);
+        showNotification('Có lỗi khi thêm sản phẩm vào giỏ hàng. Vui lòng thử lại.', 'error');
+    } finally {
+        button.disabled = false;
+    }
+});
+
 // Address form functionality removed
 // slide---------------------------------------------------------------
 let imgNumber = []

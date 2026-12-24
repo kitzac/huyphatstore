@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <title>{% block title %}HUY PHÁT STORE{% endblock %}</title>
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/storefront_refresh.css' %}?v=20261104-saved-address-book-1">
 </head>
 <body>
     {% block header %}
@@ -148,7 +149,7 @@
         </div>
     </div>
 
-    <script src="{% static 'js/script.js' %}"></script>
+    <script src="{% static 'js/script.js' %}?v=20261104-product-page-add-to-cart-2"></script>
     <script src="{% static 'js/product_comparison.js' %}?v=20261030-collapsible-tray-2"></script>
     <script>
         // Display Django messages as notifications

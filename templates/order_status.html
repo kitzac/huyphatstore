@@ -1,58 +1,613 @@
 {% extends 'base.html' %}
-{% load static money_filters %}
+{% load money_filters %}
 
 {% block title %}Trạng thái đơn hàng #{{ order.id }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .order-status-page {
+        --status-ink: #172b45;
+        --status-muted: #68798d;
+        --status-blue: #1769aa;
+        --status-line: #e4ebf3;
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        padding: 34px 0 64px;
+        background:
+            radial-gradient(ellipse at 9% 8%, rgba(251, 191, 36, .12), transparent 30%),
+            radial-gradient(ellipse at 92% 10%, rgba(56, 161, 219, .11), transparent 32%),
+            linear-gradient(180deg, #f8fafc 0%, #eef4fa 100%);
+        color: var(--status-ink);
+    }
+
+    .order-status-container {
+        max-width: 1120px;
+    }
+
+    .order-status-breadcrumb {
+        position: static;
+        z-index: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        color: #8996a8;
+        font-size: 13px;
+    }
+
+    .order-status-breadcrumb a {
+        color: #45617d;
+        font-weight: 650;
+    }
+
+    .order-status-breadcrumb a:hover {
+        color: var(--status-blue);
+    }
+
+    .order-status-shell {
+        padding: clamp(20px, 3.5vw, 36px);
+        border: 1px solid rgba(215, 226, 238, .95);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, .96);
+        box-shadow: 0 16px 38px rgba(23, 43, 77, .075);
+    }
+
+    .order-status-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 22px;
+        height: auto;
+        padding: 0;
+        overflow: visible;
+        background: transparent;
+        text-align: left;
+    }
+
+    .order-status-title {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        min-width: 0;
+    }
+
+    .order-status-title-icon {
+        display: grid;
+        flex: 0 0 54px;
+        width: 54px;
+        height: 54px;
+        place-items: center;
+        border: 1px solid #cfe5f4;
+        border-radius: 16px;
+        background: linear-gradient(145deg, #fff, #eaf6ff);
+        box-shadow: 0 8px 18px rgba(23, 105, 170, .1);
+        color: #1769aa;
+        font-size: 21px;
+    }
+
+    .order-status-eyebrow,
+    .order-status-kicker {
+        margin: 0 0 5px;
+        color: #1783b8;
+        font-size: 10px;
+        font-weight: 850;
+        letter-spacing: .13em;
+    }
+
+    .order-status-heading h1 {
+        margin: 0;
+        color: #162d49;
+        font-size: clamp(24px, 3vw, 32px);
+        font-weight: 800;
+        letter-spacing: -.035em;
+        line-height: 1.2;
+    }
+
+    .order-status-heading p:last-child {
+        margin: 6px 0 0;
+        color: var(--status-muted);
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    .order-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex: 0 0 auto;
+        padding: 9px 14px;
+        border: 1px solid #cfe2f5;
+        border-radius: 999px;
+        background: #eff7ff;
+        color: #17609a;
+        font-size: 13px;
+        font-weight: 750;
+    }
+
+    .order-status-badge::before {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+        content: "";
+    }
+
+    .order-status-badge--cancelled {
+        border-color: #f0c7c7;
+        background: #fff3f3;
+        color: #a52c2c;
+    }
+
+    .order-status-progress {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        margin: 0 0 24px;
+        padding: 16px 12px;
+        border: 1px solid rgba(215, 226, 238, .92);
+        border-radius: 16px;
+        background: linear-gradient(120deg, #fbfdff, #f6faff);
+        list-style: none;
+    }
+
+    .order-status-step {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        color: #94a3b8;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.35;
+        text-align: center;
+    }
+
+    .order-status-step:not(:first-child)::before {
+        position: absolute;
+        top: 16px;
+        right: calc(50% + 17px);
+        left: calc(-50% + 17px);
+        height: 2px;
+        background: #e2e8f0;
+        content: "";
+    }
+
+    .order-status-step-marker {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        width: 33px;
+        height: 33px;
+        place-items: center;
+        border: 1px solid #dce5ef;
+        border-radius: 50%;
+        background: #fff;
+        color: #94a3b8;
+        font-size: 12px;
+    }
+
+    .order-status-step--complete,
+    .order-status-step--current {
+        color: #1769aa;
+    }
+
+    .order-status-step--complete .order-status-step-marker {
+        border-color: #1769aa;
+        background: #1769aa;
+        color: #fff;
+    }
+
+    .order-status-step--current .order-status-step-marker {
+        border: 2px solid #2b94c7;
+        background: #effaff;
+        color: #1769aa;
+        box-shadow: 0 0 0 4px rgba(56, 161, 219, .11);
+    }
+
+    .order-status-cancelled {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin: 0 0 22px;
+        padding: 15px 17px;
+        border: 1px solid #f0c7c7;
+        border-radius: 13px;
+        background: #fff5f5;
+        color: #8f2929;
+        line-height: 1.55;
+    }
+
+    .order-status-cancelled i {
+        margin-top: 3px;
+    }
+
+    .order-status-cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .order-status-card {
+        min-width: 0;
+        padding: 21px;
+        border: 1px solid #e5ebf2;
+        border-radius: 16px;
+        background: #fff;
+    }
+
+    .order-status-card-heading {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin-bottom: 15px;
+    }
+
+    .order-status-card-icon {
+        display: grid;
+        flex: 0 0 39px;
+        width: 39px;
+        height: 39px;
+        place-items: center;
+        border-radius: 12px;
+        background: #eaf5ff;
+        color: #1976b7;
+    }
+
+    .order-status-card-icon--gold {
+        background: #fff7df;
+        color: #bd7800;
+    }
+
+    .order-status-kicker {
+        margin-bottom: 3px;
+        color: #8795a7;
+        font-size: 9px;
+        letter-spacing: .11em;
+    }
+
+    .order-status-card h2 {
+        margin: 0;
+        color: var(--status-ink);
+        font-size: 17px;
+        font-weight: 800;
+    }
+
+    .order-status-info-list {
+        display: grid;
+        gap: 10px;
+        margin: 0;
+    }
+
+    .order-status-info-list div {
+        display: grid;
+        grid-template-columns: minmax(105px, .7fr) minmax(0, 1.3fr);
+        align-items: start;
+        gap: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #eef2f6;
+    }
+
+    .order-status-info-list div:last-child {
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+
+    .order-status-info-list dt {
+        color: var(--status-muted);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .order-status-info-list dd {
+        margin: 0;
+        color: #344156;
+        font-size: 13px;
+        font-weight: 650;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    .order-status-info-list .order-status-info-danger dd {
+        color: #a52c2c;
+    }
+
+    .order-status-total {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 15px;
+        padding: 14px 15px;
+        border: 1px solid #f4dfca;
+        border-radius: 12px;
+        background: linear-gradient(120deg, #fff9f0, #fff5eb);
+        color: #586477;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .order-status-total strong {
+        color: #e76d18;
+        font-size: 21px;
+        font-weight: 850;
+        text-align: right;
+    }
+
+    .order-status-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 11px;
+        margin-top: 22px;
+    }
+
+    .order-status-action {
+        display: inline-flex;
+        min-height: 45px;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        padding: 0 17px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 750;
+        text-decoration: none;
+        transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+        cursor: pointer;
+    }
+
+    .order-status-action:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 7px 16px rgba(23, 43, 77, .12);
+    }
+
+    .order-status-action--confirm {
+        background: #198754;
+        color: #fff;
+    }
+
+    .order-status-action--confirm:hover {
+        background: #157347;
+        color: #fff;
+    }
+
+    .order-status-action--payment {
+        background: #1769aa;
+        color: #fff;
+    }
+
+    .order-status-action--payment:hover {
+        background: #12578e;
+        color: #fff;
+    }
+
+    .order-status-action--orders {
+        border-color: #dce5ef;
+        background: #fff;
+        color: #45566d;
+    }
+
+    .order-status-action--orders:hover {
+        background: #f6f9fc;
+        color: #253a55;
+    }
+
+    @media (max-width: 760px) {
+        .order-status-cards {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .order-status-progress {
+            padding-right: 7px;
+            padding-left: 7px;
+        }
+    }
+
+    @media (max-width: 560px) {
+        .order-status-page {
+            padding: 24px 0 42px;
+        }
+
+        .order-status-shell {
+            padding: 18px 15px;
+            border-radius: 17px;
+        }
+
+        .order-status-heading {
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .order-status-title {
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .order-status-title-icon {
+            flex-basis: 43px;
+            width: 43px;
+            height: 43px;
+            border-radius: 13px;
+            font-size: 17px;
+        }
+
+        .order-status-heading p:last-child {
+            font-size: 12px;
+        }
+
+        .order-status-badge {
+            padding: 7px 9px;
+            font-size: 10px;
+        }
+
+        .order-status-progress {
+            gap: 2px;
+            padding: 12px 4px;
+        }
+
+        .order-status-step {
+            gap: 6px;
+            font-size: 9px;
+        }
+
+        .order-status-step-marker {
+            width: 29px;
+            height: 29px;
+        }
+
+        .order-status-step:not(:first-child)::before {
+            top: 14px;
+            right: calc(50% + 15px);
+            left: calc(-50% + 15px);
+        }
+
+        .order-status-card {
+            padding: 17px 14px;
+        }
+
+        .order-status-info-list div {
+            grid-template-columns: minmax(88px, .65fr) minmax(0, 1.35fr);
+            gap: 8px;
+        }
+
+        .order-status-total {
+            align-items: flex-start;
+        }
+
+        .order-status-total strong {
+            font-size: 18px;
+        }
+
+        .order-status-actions {
+            flex-direction: column;
+        }
+
+        .order-status-action {
+            width: 100%;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .order-status-page *,
+        .order-status-page *::before,
+        .order-status-page *::after {
+            transition-duration: .01ms !important;
+        }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<section style="padding:40px 0;">
-    <div class="container" style="max-width:1000px; margin:auto;">
-        <div style="background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:36px;">
-            <h2>Trạng thái đơn hàng #{{ order.id }}</h2>
-            <p style="margin-top:10px; color:#555;">Đơn hàng của bạn hiện đang ở giai đoạn: <strong>{{ order.get_status_display }}</strong></p>
+<section class="order-status-page">
+    <div class="container order-status-container">
+        <nav class="order-status-breadcrumb" aria-label="Điều hướng">
+            <a href="{% url 'order_list' %}">Đơn hàng của tôi</a>
+            <span aria-hidden="true">/</span>
+            <span>Trạng thái #{{ order.id }}</span>
+        </nav>
 
-            <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:30px;">
+        <div class="order-status-shell">
+            <header class="order-status-heading">
+                <div class="order-status-title">
+                    <span class="order-status-title-icon" aria-hidden="true"><i class="fas fa-box"></i></span>
+                    <div>
+                        <p class="order-status-eyebrow">THEO DÕI ĐƠN HÀNG</p>
+                        <h1>Đơn hàng #{{ order.id }}</h1>
+                        <p>Đơn hàng của bạn hiện đang ở giai đoạn này.</p>
+                    </div>
+                </div>
+                <span class="order-status-badge{% if order.status == 'cancelled' %} order-status-badge--cancelled{% endif %}">{{ order.get_status_display }}</span>
+            </header>
+
+            <ol class="order-status-progress" aria-label="Tiến trình đơn hàng">
                 {% for key, label in steps %}
-                <div style="flex:1 1 160px; padding:18px; border-radius:18px; background:{% if forloop.counter0 <= status_index %}#007bff{% else %}#f4f4f4{% endif %}; color:{% if forloop.counter0 <= status_index %}#fff{% else %}#333{% endif %}; text-align:center; font-weight:700;">
-                    {{ label }}
-                </div>
+                    {% if key != 'cancelled' %}
+                    <li class="order-status-step{% if order.status == 'cancelled' %}{% elif key == order.status %} order-status-step--current{% elif forloop.counter0 < status_index %} order-status-step--complete{% endif %}">
+                        <span class="order-status-step-marker">
+                            {% if order.status != 'cancelled' and forloop.counter0 < status_index %}
+                                <i class="fas fa-check" aria-hidden="true"></i>
+                            {% else %}
+                                {{ forloop.counter }}
+                            {% endif %}
+                        </span>
+                        <span>{{ label }}</span>
+                    </li>
+                    {% endif %}
                 {% endfor %}
+            </ol>
+
+            {% if order.status == 'cancelled' %}
+            <div class="order-status-cancelled" role="status">
+                <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+                <div><strong>Đơn hàng đã được hủy.</strong>{% if order.cancel_reason %} Lý do: {{ order.cancel_reason }}{% endif %}</div>
+            </div>
+            {% endif %}
+
+            <div class="order-status-cards">
+                <section class="order-status-card">
+                    <div class="order-status-card-heading">
+                        <span class="order-status-card-icon" aria-hidden="true"><i class="fas fa-user"></i></span>
+                        <div>
+                            <p class="order-status-kicker">THÔNG TIN GIAO HÀNG</p>
+                            <h2>Thông tin khách hàng</h2>
+                        </div>
+                    </div>
+                    <dl class="order-status-info-list">
+                        <div><dt>Họ tên</dt><dd>{{ order.customer_name }}</dd></div>
+                        <div><dt>Email</dt><dd>{{ order.customer_email }}</dd></div>
+                        <div><dt>Điện thoại</dt><dd>{{ order.customer_phone }}</dd></div>
+                        <div><dt>Địa chỉ</dt><dd>{{ order.customer_address }}</dd></div>
+                    </dl>
+                </section>
+
+                <section class="order-status-card">
+                    <div class="order-status-card-heading">
+                        <span class="order-status-card-icon order-status-card-icon--gold" aria-hidden="true"><i class="fas fa-receipt"></i></span>
+                        <div>
+                            <p class="order-status-kicker">TÓM TẮT GIAO DỊCH</p>
+                            <h2>Chi tiết đơn hàng</h2>
+                        </div>
+                    </div>
+                    <dl class="order-status-info-list">
+                        <div><dt>Sản phẩm</dt><dd>{{ order.product_names }}</dd></div>
+                        <div><dt>Thanh toán</dt><dd>{{ order.get_payment_method_display_name }}</dd></div>
+                        <div><dt>Trạng thái</dt><dd>{{ order.get_status_display }}</dd></div>
+                        <div><dt>Ngày tạo đơn</dt><dd>{{ order.created_at|date:'d/m/Y H:i:s' }}</dd></div>
+                        {% if order.paid_at %}
+                        <div><dt>Đã thanh toán lúc</dt><dd>{{ order.paid_at|date:'d/m/Y H:i:s' }}</dd></div>
+                        {% endif %}
+                    </dl>
+                    <div class="order-status-total">
+                        <span>Tổng thanh toán</span>
+                        <strong>{{ order.total_amount|money }}</strong>
+                    </div>
+                </section>
             </div>
 
-            <div style="margin-top:32px; display:grid; grid-template-columns:1fr 1fr; gap:24px;">
-                <div style="background:#f8f9ff; border-radius:18px; padding:22px;">
-                    <h3>Thông tin khách hàng</h3>
-                    <p><strong>Họ tên:</strong> {{ order.customer_name }}</p>
-                    <p><strong>Email:</strong> {{ order.customer_email }}</p>
-                    <p><strong>Điện thoại:</strong> {{ order.customer_phone }}</p>
-                    <p><strong>Địa chỉ:</strong> {{ order.customer_address }}</p>
-                </div>
-                <div style="background:#f8f9ff; border-radius:18px; padding:22px;">
-                    <h3>Chi tiết đơn hàng</h3>
-                    <p><strong>Sản phẩm:</strong> {{ order.product_names }}</p>
-                    <p><strong>Tổng tiền:</strong> {{ order.total_amount|money }}</p>
-                    <p><strong>Thanh toán:</strong> {{ order.get_payment_method_display_name }}</p>
-                    <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
-                    <p><strong>Ngày tạo đơn:</strong> {{ order.created_at|date:'d/m/Y H:i:s' }}</p>
-                    {% if order.paid_at %}
-                    <p><strong>Thanh toán thành công lúc:</strong> {{ order.paid_at|date:'d/m/Y H:i:s' }}</p>
-                    {% endif %}
-                    {% if order.transaction_id %}
-                    <p><strong>Mã giao dịch:</strong> {{ order.transaction_id }}</p>
-                    {% endif %}
-                    {% if order.cancel_reason %}
-                    <p style="color:#b02a37;"><strong>Lý do hủy:</strong> {{ order.cancel_reason }}</p>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div style="margin-top:30px;">
+            <div class="order-status-actions">
                 {% if can_confirm_received %}
-                <form method="post" action="{% url 'confirm_order_received' order.id %}" style="display:inline-block; margin-right:10px;">
+                <form method="post" action="{% url 'confirm_order_received' order.id %}">
                     {% csrf_token %}
-                    <button type="submit" style="padding:14px 24px; border:0; border-radius:12px; background:#198754; color:#fff; font-weight:700; cursor:pointer;">Xác nhận đã nhận hàng</button>
+                    <button type="submit" class="order-status-action order-status-action--confirm">
+                        <i class="fas fa-check-circle" aria-hidden="true"></i> Xác nhận đã nhận hàng
+                    </button>
                 </form>
                 {% endif %}
-                <a href="{% url 'order_payment' order.id %}" style="display:inline-block; padding:14px 24px; border-radius:12px; background:#ff6600; color:#fff; text-decoration:none;">Quay lại trang thanh toán</a>
+                <a class="order-status-action order-status-action--payment" href="{% url 'order_payment' order.id %}">
+                    <i class="fas fa-credit-card" aria-hidden="true"></i> Quay lại trang thanh toán
+                </a>
+                <a class="order-status-action order-status-action--orders" href="{% url 'order_list' %}">
+                    <i class="fas fa-list" aria-hidden="true"></i> Danh sách đơn hàng
+                </a>
             </div>
         </div>
     </div>

@@ -54,6 +54,27 @@ class User(models.Model):
         ordering = ["-created_at"]
 
 
+class UserAddress(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="saved_addresses",
+        verbose_name="Người dùng",
+    )
+    label = models.CharField(max_length=80, blank=True, verbose_name="Tên địa chỉ")
+    address = models.TextField(verbose_name="Địa chỉ")
+    is_default = models.BooleanField(default=False, verbose_name="Địa chỉ mặc định")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày lưu")
+
+    def __str__(self):
+        return self.label or self.address
+
+    class Meta:
+        verbose_name = "Địa chỉ giao hàng đã lưu"
+        verbose_name_plural = "Địa chỉ giao hàng đã lưu"
+        ordering = ["-is_default", "created_at", "id"]
+
+
 class Product(models.Model):
 
     id = models.AutoField(primary_key=True)
@@ -281,7 +302,11 @@ class PaymentTransaction(models.Model):
     request_id = models.CharField(max_length=100, unique=True, verbose_name="Mã yêu cầu")
     order_reference = models.CharField(max_length=100, unique=True, verbose_name="Mã đơn tại cổng thanh toán")
     transaction_id = models.CharField(max_length=100, blank=True, verbose_name="Mã giao dịch tại cổng thanh toán")
-    customer_reference = models.CharField(max_length=100, blank=True, verbose_name="Mã giao dịch khách cung cấp")
+    proof_image = models.ImageField(
+        upload_to="payment_proofs/%Y/%m/",
+        blank=True,
+        verbose_name="Ảnh chứng từ chuyển khoản",
+    )
     amount = models.DecimalField(max_digits=14, decimal_places=0, verbose_name="Số tiền")
     checkout_url = models.URLField(max_length=1000, blank=True, verbose_name="Liên kết thanh toán")
     status = models.CharField(
@@ -294,7 +319,6 @@ class PaymentTransaction(models.Model):
     failure_reason = models.TextField(blank=True, verbose_name="Lý do thất bại")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian tạo")
     reported_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian khách báo đã chuyển")
-    customer_transaction_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian giao dịch ngân hàng")
     completed_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian hoàn tất")
 
     def __str__(self):

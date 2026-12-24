@@ -1,31 +1,55 @@
 ﻿from datetime import datetime, timedelta
 import json
+import logging
+import queue
+import threading
 
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.admin import AdminSite
 from django.contrib.admin.filters import DateFieldListFilter
+from django.core.exceptions import RequestDataTooBig
 from django.db.models import Avg, Count, Sum
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse, QueryDict, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_POST
 from urllib.parse import urlencode
 
-from .models import CATEGORY_CHOICES, Brand, ContactMessage, Product, ProductImage, Review, User, Order, OrderItem, PaymentTransaction
+from .models import (
+    CATEGORY_CHOICES,
+    Brand,
+    ContactMessage,
+    Order,
+    OrderItem,
+    PaymentTransaction,
+    Product,
+    ProductImage,
+    Review,
+    User,
+    UserAddress,
+)
 from .services.order_payments import (
     PAYMENT_TIMEOUT_REASON,
     VIETQR_RETRY_EXPIRED_REASON,
     confirm_reported_payment,
     expire_unpaid_online_orders,
 )
+from .services.chatbot_ai import (
+    generate_admin_ai_reply,
+    get_quick_admin_reply,
+    get_product_performance_recommendations,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class HuyPhatAdminSite(AdminSite):
@@ -44,8 +68,193 @@ class HuyPhatAdminSite(AdminSite):
         custom_urls = [
             path("export-report-page/", self.admin_view(self.export_report_page), name="export_report_page"),
             path("export-report/", self.admin_view(self.export_report), name="export_report"),
+            path("refresh-product-ai/", self.admin_view(require_POST(self.refresh_product_ai)), name="refresh_product_ai"),
+            path("admin-ai-chat/", self.admin_view(require_POST(self.admin_ai_chat)), name="admin_ai_chat"),
         ]
         return custom_urls + urls
+
+    def admin_ai_chat(self, request):
+        try:
+            request_body = request.body
+        except RequestDataTooBig:
+            return JsonResponse({"error": "Tin nhắn gửi lên quá lớn."}, status=413)
+
+        if len(request_body) > 16000:
+            return JsonResponse({"error": "Tin nhắn gửi lên quá lớn."}, status=413)
+
+        try:
+            payload = json.loads(request_body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"error": "Dữ liệu gửi lên không hợp lệ."}, status=400)
+
+        if not isinstance(payload, dict):
+            return JsonResponse({"error": "Dữ liệu gửi lên không hợp lệ."}, status=400)
+
+        message = payload.get("message")
+        if not isinstance(message, str) or not message.strip() or len(message) > 1200:
+            return JsonResponse(
+                {"error": "Tin nhắn phải có nội dung và không quá 1.200 ký tự."},
+                status=400,
+            )
+
+        raw_history = payload.get("history", [])
+        if not isinstance(raw_history, list):
+            return JsonResponse({"error": "Lịch sử hội thoại không hợp lệ."}, status=400)
+
+        history = []
+        for turn in raw_history[-8:]:
+            if not isinstance(turn, dict):
+                return JsonResponse({"error": "Lịch sử hội thoại không hợp lệ."}, status=400)
+            role = turn.get("role")
+            text = turn.get("text")
+            if role not in {"user", "assistant"} or not isinstance(text, str):
+                return JsonResponse({"error": "Lịch sử hội thoại không hợp lệ."}, status=400)
+            history.append({"role": role, "text": text[:800]})
+
+        quick_reply = get_quick_admin_reply(message.strip())
+        if quick_reply:
+            return JsonResponse({"reply": quick_reply})
+
+        rating_counts = {
+            str(item["rating"]): item["count"]
+            for item in Review.objects.values("rating").annotate(count=Count("id"))
+        }
+        review_stats = Review.objects.aggregate(
+            average_rating=Avg("rating"),
+            total_reviews=Count("id"),
+        )
+        top_rated = list(
+            Product.objects.annotate(
+                average_rating=Avg("reviews__rating"),
+                review_count=Count("reviews"),
+            )
+            .filter(review_count__gt=0)
+            .order_by("-average_rating", "-review_count", "name")
+            .values("name", "average_rating", "review_count")[:5]
+        )
+        best_selling = list(
+            Product.objects.filter(orderitem__order__status="completed")
+            .annotate(units_sold=Sum("orderitem__quantity"))
+            .order_by("-units_sold", "name")
+            .values("name", "units_sold")[:5]
+        )
+        performance_context = {
+            "total_reviews": review_stats["total_reviews"],
+            "average_rating": (
+                round(float(review_stats["average_rating"]), 2)
+                if review_stats["average_rating"] is not None
+                else None
+            ),
+            "rating_distribution": rating_counts,
+            "top_rated_products": [
+                {
+                    "name": item["name"],
+                    "average_rating": round(float(item["average_rating"]), 2),
+                    "review_count": item["review_count"],
+                }
+                for item in top_rated
+            ],
+            "best_selling_products": best_selling,
+        }
+        result = generate_admin_ai_reply(
+            message.strip(),
+            performance_context,
+            history,
+        )
+        if result.get("status") != "active":
+            return JsonResponse(
+                {"error": result.get("error", "AI chưa thể trả lời lúc này.")},
+                status=503,
+            )
+        return JsonResponse({"reply": result["reply"]})
+
+    def refresh_product_ai(self, request):
+        rating_counts = {
+            item["rating"]: item["count"]
+            for item in Review.objects.values("rating").annotate(count=Count("id"))
+        }
+        if request.headers.get("Accept", "").startswith("text/event-stream"):
+            return self.stream_product_ai_refresh(rating_counts)
+
+        result = get_product_performance_recommendations(rating_counts, force_refresh=True)
+        if request.headers.get("Accept", "").startswith("application/json"):
+            result.setdefault("items", [])
+            result.setdefault("sources", [])
+            return JsonResponse(result)
+
+        if result["source"] == "google":
+            messages.success(
+                request,
+                "AI đã tra cứu Google và cập nhật đề xuất. Nguồn tham khảo được hiển thị trong khung AI.",
+            )
+        else:
+            messages.warning(request, result["message"])
+
+        requested_query = QueryDict(request.POST.get("return_query", ""))
+        allowed_parameters = ("mode", "stats_date", "time_unit", "stats_scope", "from_date", "to_date")
+        query_parameters = {
+            key: requested_query.get(key)
+            for key in allowed_parameters
+            if requested_query.get(key)
+        }
+        redirect_url = reverse("admin:index")
+        if query_parameters:
+            redirect_url += "?" + urlencode(query_parameters)
+        return redirect(redirect_url)
+
+    def stream_product_ai_refresh(self, rating_counts):
+        events = queue.Queue()
+
+        def report_progress(percent, title, detail):
+            events.put({
+                "type": "progress",
+                "percent": percent,
+                "title": title,
+                "detail": detail,
+            })
+
+        def run_refresh():
+            try:
+                result = get_product_performance_recommendations(
+                    rating_counts,
+                    force_refresh=True,
+                    progress_callback=report_progress,
+                )
+            except Exception:
+                logger.exception("Streaming product AI refresh failed unexpectedly.")
+                result = {
+                    "status": "error",
+                    "status_label": "Cập nhật chưa thành công",
+                    "message": "Không thể hoàn tất yêu cầu AI. Vui lòng kiểm tra log máy chủ.",
+                    "source": "local",
+                    "analysis": "",
+                    "items": [],
+                    "sources": [],
+                }
+            events.put({"type": "result", "data": result})
+            events.put(None)
+
+        worker = threading.Thread(target=run_refresh, daemon=True)
+        worker.start()
+
+        def stream_events():
+            while True:
+                try:
+                    event = events.get(timeout=15)
+                except queue.Empty:
+                    yield ": keep-alive\n\n"
+                    continue
+                if event is None:
+                    break
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        response = StreamingHttpResponse(
+            stream_events(),
+            content_type="text/event-stream; charset=utf-8",
+        )
+        response["Cache-Control"] = "no-cache, no-transform"
+        response["X-Accel-Buffering"] = "no"
+        return response
 
     def export_report_page(self, request):
         query = urlencode({
@@ -187,6 +396,9 @@ class HuyPhatAdminSite(AdminSite):
         }
         orders = list(Order.objects.order_by("created_at", "id"))
         order_items = list(OrderItem.objects.select_related("order", "product").order_by("order_id", "id"))
+        payment_transactions = list(
+            PaymentTransaction.objects.select_related("order").order_by("created_at", "id")
+        )
         contacts = list(ContactMessage.objects.order_by("created_at", "id"))
         brands = list(Brand.objects.order_by("name", "id"))
         users = list(User.objects.order_by("id"))
@@ -351,6 +563,7 @@ class HuyPhatAdminSite(AdminSite):
             ("Đơn hàng", len(orders)),
             ("Ảnh sản phẩm", total_product_images),
             ("Chi tiết đơn hàng", len(order_items)),
+            ("Giao dịch thanh toán", len(payment_transactions)),
         ]
         module_end = write_table(
             summary,
@@ -473,7 +686,6 @@ class HuyPhatAdminSite(AdminSite):
                 order.customer_address,
                 order.total_amount,
                 "Đã xác nhận" if order.customer_confirmed else "Chưa xác nhận",
-                order.transaction_id or "",
             )
             for order in orders
         ]
@@ -483,15 +695,48 @@ class HuyPhatAdminSite(AdminSite):
             [
                 "Mã đơn", "Ngày tạo", "Cập nhật", "Trạng thái đơn", "Thanh toán",
                 "Phương thức", "Khách hàng", "Email", "Điện thoại", "Địa chỉ giao hàng",
-                "Tổng tiền", "Khách xác nhận", "Mã giao dịch",
+                "Tổng tiền", "Khách xác nhận",
             ],
             order_rows,
             {
                 "A": 14, "B": 20, "C": 20, "D": 30, "E": 18, "F": 28, "G": 26,
-                "H": 32, "I": 18, "J": 50, "K": 20, "L": 20, "M": 24,
+                "H": 32, "I": 18, "J": 50, "K": 20, "L": 20,
             },
             currency_columns=(11,),
         )
+
+        payment_rows = [
+            (
+                payment.id,
+                payment.order_id,
+                payment.order_reference,
+                payment.get_status_display(),
+                payment.amount,
+                timezone.localtime(payment.created_at).strftime("%d/%m/%Y %H:%M"),
+                timezone.localtime(payment.reported_at).strftime("%d/%m/%Y %H:%M")
+                if payment.reported_at else "",
+                payment.transaction_id,
+                payment.proof_image.name if payment.proof_image else "",
+            )
+            for payment in payment_transactions
+        ]
+        payment_sheet = add_detail_sheet(
+            "Giao dịch",
+            "Toàn bộ lần thanh toán; cột ảnh chứng từ chứa đường dẫn lưu trữ của ảnh khách tải lên.",
+            [
+                "Mã giao dịch", "Mã đơn", "Mã đơn tại cổng", "Trạng thái",
+                "Số tiền", "Ngày tạo", "Ngày khách báo", "Mã giao dịch tại cổng", "Ảnh chứng từ",
+            ],
+            payment_rows,
+            {"A": 16, "B": 14, "C": 28, "D": 30, "E": 28, "F": 20, "G": 20, "H": 20, "I": 52},
+            currency_columns=(6,),
+        )
+        for row_index, payment in enumerate(payment_transactions, start=5):
+            if payment.proof_image:
+                proof_url = payment.proof_image.url
+                if not proof_url.startswith(("http://", "https://", "//")):
+                    proof_url = "/" + proof_url.lstrip("/")
+                payment_sheet.cell(row=row_index, column=9).hyperlink = request.build_absolute_uri(proof_url)
 
         order_item_rows = [
             (
@@ -861,6 +1106,7 @@ class HuyPhatAdminSite(AdminSite):
             }
             for rating in range(5, 0, -1)
         ]
+        product_performance_ai = get_product_performance_recommendations(rating_counts)
         best_selling_products = list(
             Product.objects.filter(orderitem__order__status="completed")
             .annotate(units_sold=Sum("orderitem__quantity"))
@@ -1029,12 +1275,27 @@ class HuyPhatAdminSite(AdminSite):
             "top_rated_products": top_rated_products,
             "rating_distribution": rating_distribution,
             "total_review_count": total_review_count,
+            "product_performance_ai": product_performance_ai,
             "best_selling_products": best_selling_products,
         })
         return super().index(request, extra_context=extra_context)
 
 
 admin_site = HuyPhatAdminSite(name="admin")
+
+
+@admin.register(UserAddress, site=admin_site)
+class UserAddressAdmin(admin.ModelAdmin):
+    list_display = ("user", "label", "address_preview", "is_default", "created_at")
+    list_filter = ("is_default", "created_at")
+    search_fields = ("user__name", "user__email", "label", "address")
+    list_select_related = ("user",)
+    readonly_fields = ("created_at",)
+    list_per_page = 25
+
+    @admin.display(description="Địa chỉ")
+    def address_preview(self, obj):
+        return obj.address if len(obj.address) <= 80 else f"{obj.address[:77]}..."
 
 
 class UserAdminForm(forms.ModelForm):
@@ -1558,16 +1819,19 @@ class PaymentTransactionInline(admin.TabularInline):
         "request_id",
         "order_reference",
         "transaction_id",
-        "customer_reference",
+        "proof_image_preview",
         "amount",
         "status",
         "result_code",
         "failure_reason",
         "created_at",
         "reported_at",
-        "customer_transaction_at",
         "completed_at",
     )
+
+    @admin.display(description="Ảnh chứng từ")
+    def proof_image_preview(self, obj):
+        return payment_proof_preview(obj)
 
 
 class LatestPaymentDateFieldListFilter(DateFieldListFilter):
@@ -1584,10 +1848,9 @@ class PaymentTransactionAdmin(admin.ModelAdmin):
         "order",
         "customer_details",
         "amount_display",
-        "customer_reference",
+        "proof_image_preview",
         "created_at",
         "reported_at",
-        "customer_transaction_at",
         "status",
         "completed_at",
     )
@@ -1600,7 +1863,6 @@ class PaymentTransactionAdmin(admin.ModelAdmin):
         "order__customer_name",
         "order__customer_email",
         "order__customer_phone",
-        "customer_reference",
         "order_reference",
     )
     readonly_fields = (
@@ -1609,7 +1871,7 @@ class PaymentTransactionAdmin(admin.ModelAdmin):
         "request_id",
         "order_reference",
         "transaction_id",
-        "customer_reference",
+        "proof_image_preview",
         "amount",
         "checkout_url",
         "status",
@@ -1617,7 +1879,6 @@ class PaymentTransactionAdmin(admin.ModelAdmin):
         "failure_reason",
         "created_at",
         "reported_at",
-        "customer_transaction_at",
         "completed_at",
     )
     fields = readonly_fields
@@ -1647,6 +1908,10 @@ class PaymentTransactionAdmin(admin.ModelAdmin):
     @admin.display(description="Số tiền")
     def amount_display(self, obj):
         return f"{obj.amount:,.0f} đ"
+
+    @admin.display(description="Ảnh chứng từ")
+    def proof_image_preview(self, obj):
+        return payment_proof_preview(obj)
 
     @admin.display(description="Thông tin khách hàng")
     def customer_details(self, obj):
@@ -1678,6 +1943,21 @@ class PaymentTransactionAdmin(admin.ModelAdmin):
             completed_at=now,
         )
         self.message_user(request, f"Đã đánh dấu {failed} giao dịch là thất bại.")
+
+
+def payment_proof_preview(obj):
+    if not obj.proof_image:
+        return "Chưa có ảnh"
+    proof_url = obj.proof_image.url
+    if not proof_url.startswith(("http://", "https://", "//")):
+        proof_url = "/" + proof_url.lstrip("/")
+    return format_html(
+        '<a href="{}" target="_blank" rel="noopener noreferrer">'
+        '<img src="{}" alt="Ảnh chứng từ giao dịch" style="max-width:160px;max-height:120px;object-fit:contain;">'
+        "</a>",
+        proof_url,
+        proof_url,
+    )
 
 
 @admin.register(Order, site=admin_site)

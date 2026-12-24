@@ -5,7 +5,7 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261103-hero-action-1">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261104-ai-progress-1">
 {% endblock %}
 
 {% block content %}
@@ -197,33 +197,105 @@
             <span class="product-rankings-caption">Đánh giá và đơn hàng hoàn thành</span>
         </div>
 
-        <article class="product-rating-chart" aria-labelledby="product-rating-chart-title">
-            <div class="product-rating-chart-heading">
-                <div>
-                    <p class="eyebrow">Chất lượng sản phẩm</p>
-                    <h3 id="product-rating-chart-title">Phân bố đánh giá</h3>
-                </div>
-                <div class="product-rating-total">
-                    <strong>{{ total_review_count }}</strong>
-                    <span>lượt đánh giá</span>
-                </div>
-            </div>
-            {% if total_review_count %}
-            <div class="product-rating-bars" role="list" aria-label="Biểu đồ phân bố đánh giá theo số sao">
-                {% for item in rating_distribution %}
-                <div class="product-rating-row" role="listitem">
-                    <span class="product-rating-stars" aria-label="{{ item.rating }} sao">{{ item.rating }} <span aria-hidden="true">★</span></span>
-                    <div class="product-rating-track" role="progressbar" aria-label="{{ item.rating }} sao" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ item.percent }}">
-                        <span class="product-rating-fill rating-{{ item.rating }}" style="width: {{ item.percent }}%;"></span>
+        <div class="product-insights-grid">
+            <article class="product-rating-chart" aria-labelledby="product-rating-chart-title">
+                <div class="product-rating-chart-heading">
+                    <div>
+                        <p class="eyebrow">Chất lượng sản phẩm</p>
+                        <h3 id="product-rating-chart-title">Phân bố đánh giá</h3>
                     </div>
-                    <span class="product-rating-count">{{ item.count }}</span>
                 </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="product-rating-empty">Chưa có lượt đánh giá để hiển thị.</p>
-            {% endif %}
-        </article>
+                <div class="product-rating-data">
+                    {% if total_review_count %}
+                    <div class="product-rating-bars" role="list" aria-label="Biểu đồ phân bố đánh giá theo số sao">
+                        {% for item in rating_distribution %}
+                        <div class="product-rating-row" role="listitem">
+                            <span class="product-rating-stars" aria-label="{{ item.rating }} sao">{{ item.rating }} <span aria-hidden="true">★</span></span>
+                            <div class="product-rating-track" role="progressbar" aria-label="{{ item.rating }} sao" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ item.percent }}">
+                                <span class="product-rating-fill rating-{{ item.rating }}" style="width: {{ item.percent }}%;"></span>
+                            </div>
+                            <span class="product-rating-count">{{ item.count }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="product-rating-empty">Chưa có lượt đánh giá. Hãy khuyến khích khách hàng đã mua chia sẻ trải nghiệm để bắt đầu theo dõi chất lượng.</p>
+                    {% endif %}
+                </div>
+            </article>
+
+            <aside class="product-ai-recommendations" aria-labelledby="product-ai-recommendations-title">
+                <div class="product-ai-analysis-panel" data-ai-analysis-panel>
+                    <div class="product-ai-progress" data-ai-progress role="status" aria-live="polite" hidden>
+                        <div class="product-ai-progress-ring" data-progress-ring style="--progress: 0" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Tiến trình tra cứu AI">
+                            <span data-progress-percent>0%</span>
+                        </div>
+                        <div class="product-ai-progress-copy">
+                            <strong data-progress-title>Đang chuẩn bị</strong>
+                            <span data-progress-detail>Tiến trình cập nhật theo các bước thực tế từ Gemini và Google Search.</span>
+                            <span data-progress-elapsed>Đã chạy 0 giây</span>
+                        </div>
+                    </div>
+                    <div class="product-ai-heading">
+                        <div>
+                            <p class="eyebrow">Trợ lý phân tích</p>
+                            <h3 id="product-ai-recommendations-title">Đề xuất cải thiện &amp; duy trì</h3>
+                        </div>
+                        <div class="product-ai-controls">
+                            <span class="product-ai-status product-ai-status--{{ product_performance_ai.status }}" title="{{ product_performance_ai.message }}">
+                                <span aria-hidden="true"></span>{{ product_performance_ai.status_label }}
+                            </span>
+                            <form method="post" action="{% url 'admin:refresh_product_ai' %}" class="product-ai-refresh-form" data-ai-refresh-form>
+                                {% csrf_token %}
+                                <input type="hidden" name="return_query" value="{{ request.GET.urlencode }}">
+                                <button type="submit" class="product-ai-refresh-button" title="Tạo đề xuất mới với Gemini và Google Search; mỗi lần làm mới có thể phát sinh phí API.">
+                                    <span aria-hidden="true">↻</span> Làm mới &amp; tra cứu Google
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    <p class="product-ai-analysis">{{ product_performance_ai.analysis }}</p>
+                    <ul class="product-ai-list">
+                        {% for item in product_performance_ai.items %}
+                        <li>{{ item }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% if product_performance_ai.sources %}
+                    <div class="product-ai-sources" data-ai-sources>
+                        <strong>Nguồn Google tham khảo</strong>
+                        <ul>
+                            {% for source in product_performance_ai.sources %}
+                            <li><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.title }}</a></li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% else %}
+                    <div class="product-ai-sources" data-ai-sources hidden></div>
+                    {% endif %}
+                    <p class="product-ai-note" data-ai-message>{{ product_performance_ai.message }}</p>
+                </div>
+
+                <section class="product-ai-chat" data-chat-url="{% url 'admin:admin_ai_chat' %}" aria-labelledby="product-ai-chat-title">
+                    <div class="product-ai-chat-heading">
+                        <div>
+                            <h4 id="product-ai-chat-title">Trao đổi cùng AI</h4>
+                            <p>Hỏi về đánh giá, sản phẩm và phương án cải thiện.</p>
+                        </div>
+                        <span class="product-ai-chat-speed">Phản hồi nhanh</span>
+                    </div>
+                    <div class="product-ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+                        <p class="product-ai-chat-message product-ai-chat-message--assistant">Xin chào! Tôi có thể cùng bạn phân tích số liệu và đề xuất việc nên làm tiếp theo.</p>
+                    </div>
+                    <form class="product-ai-chat-form">
+                        {% csrf_token %}
+                        <label class="visually-hidden" for="product-ai-chat-input">Tin nhắn cho trợ lý AI</label>
+                        <input id="product-ai-chat-input" name="message" type="text" maxlength="1200" autocomplete="off" placeholder="Nhập câu hỏi hoặc phương án bạn muốn trao đổi…" required>
+                        <button type="submit">Gửi</button>
+                    </form>
+                    <p class="product-ai-chat-status" aria-live="polite"></p>
+                </section>
+            </aside>
+        </div>
 
         <div class="product-rankings-grid">
             <article class="product-ranking-panel">
@@ -419,6 +491,8 @@
 </div>
 
 <script src="{% static 'admin/js/dashboard_revenue.js' %}?v=4"></script>
+<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261104-2"></script>
+<script src="{% static 'admin/js/product_ai_refresh.js' %}?v=20261104-ai-progress-1"></script>
 <script>
 // Debug: Check if external script loads
 document.addEventListener('DOMContentLoaded', function() {

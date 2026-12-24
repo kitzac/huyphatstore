@@ -11,6 +11,7 @@
             <div>
                 <div class="orders-page__eyebrow"><i class="fa-solid fa-box"></i> Theo dõi đơn hàng</div>
                 <h1>Lịch sử đơn hàng</h1>
+                <p class="orders-page__intro">Theo dõi trạng thái, thanh toán và tiến trình giao hàng của các đơn bạn đã đặt.</p>
             </div>
             <div class="orders-page__summary-grid">
                 <div class="orders-summary-card">
@@ -38,7 +39,7 @@
                 <span>Bộ lọc trạng thái</span>
             </div>
             <form method="get" class="orders-filter-form">
-                <select name="status">
+                <select name="status" aria-label="Lọc đơn hàng theo trạng thái">
                     <option value="">Tất cả trạng thái</option>
                     {% for key,label in status_choices %}
                         <option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ label }}</option>
@@ -51,13 +52,14 @@
 
         <div class="orders-stack">
             {% if filtered_orders is not None %}
-                <section class="orders-section">
-                    <div class="orders-section__header">
+                <details class="orders-section orders-section--collapsible" open>
+                    <summary class="orders-section__header">
                         <div>
                             <h2>Đơn hàng: {{ status_choices_dict|dict_get:status_filter }}</h2>
                             <p>Danh sách đơn hàng theo trạng thái bạn chọn</p>
                         </div>
-                    </div>
+                        <span class="orders-section__count">{{ orders|length }} đơn</span>
+                    </summary>
                     {% if orders %}
                         <div class="orders-section__list">
                             {% for order in orders %}
@@ -109,15 +111,16 @@
                     {% else %}
                         <div class="orders-empty">Không tìm thấy đơn hàng theo bộ lọc trạng thái này.</div>
                     {% endif %}
-                </section>
+                </details>
             {% else %}
-                <section class="orders-section">
-                    <div class="orders-section__header">
+                <details class="orders-section orders-section--collapsible" open>
+                    <summary class="orders-section__header">
                         <div>
                             <h2>Đơn hàng vừa đặt</h2>
                             <p>Những đơn hàng mới nhất cần theo dõi</p>
                         </div>
-                    </div>
+                        <span class="orders-section__count">{{ pending_orders|length }} đơn</span>
+                    </summary>
                     {% if pending_orders %}
                         <div class="orders-section__list">
                             {% for order in pending_orders %}
@@ -169,15 +172,16 @@
                     {% else %}
                         <div class="orders-empty">Chưa có đơn hàng nào vừa đặt.</div>
                     {% endif %}
-                </section>
+                </details>
 
-                <section class="orders-section">
-                    <div class="orders-section__header">
+                <details class="orders-section orders-section--collapsible">
+                    <summary class="orders-section__header">
                         <div>
                             <h2>Đơn hàng đã thanh toán / đang giao</h2>
                             <p>Các đơn hàng đang trong quá trình thanh toán hoặc vận chuyển</p>
                         </div>
-                    </div>
+                        <span class="orders-section__count">{{ paid_shipping_orders|length }} đơn</span>
+                    </summary>
                     {% if paid_shipping_orders %}
                         <div class="orders-section__list">
                             {% for order in paid_shipping_orders %}
@@ -218,15 +222,16 @@
                     {% else %}
                         <div class="orders-empty">Chưa có đơn hàng đã thanh toán hoặc đang giao.</div>
                     {% endif %}
-                </section>
+                </details>
 
-                <section class="orders-section">
-                    <div class="orders-section__header">
+                <details class="orders-section orders-section--collapsible">
+                    <summary class="orders-section__header">
                         <div>
                             <h2>Đơn hàng đã giao thành công</h2>
                             <p>Danh sách đơn hàng đã hoàn tất và được xác nhận</p>
                         </div>
-                    </div>
+                        <span class="orders-section__count">{{ completed_orders|length }} đơn</span>
+                    </summary>
                     {% if completed_orders %}
                         <div class="orders-section__list">
                             {% for order in completed_orders %}
@@ -267,15 +272,16 @@
                     {% else %}
                         <div class="orders-empty">Chưa có đơn hàng đã giao thành công.</div>
                     {% endif %}
-                </section>
+                </details>
 
-                <section class="orders-section">
-                    <div class="orders-section__header">
+                <details class="orders-section orders-section--collapsible">
+                    <summary class="orders-section__header">
                         <div>
                             <h2>Đơn hàng bị hủy</h2>
                             <p>Danh sách đơn hàng đã bị hủy</p>
                         </div>
-                    </div>
+                        <span class="orders-section__count">{{ cancelled_orders|length }} đơn</span>
+                    </summary>
                     {% if cancelled_orders %}
                         <div class="orders-section__list">
                             {% for order in cancelled_orders %}
@@ -319,7 +325,7 @@
                     {% else %}
                         <div class="orders-empty">Chưa có đơn hàng bị hủy.</div>
                     {% endif %}
-                </section>
+                </details>
             {% endif %}
         </div>
     </div>

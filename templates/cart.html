@@ -1,111 +1,124 @@
 {% extends 'base.html' %}
-{% load static %}
 {% load money_filters %}
 
-{% block title %}Giỏ Hàng - HUY PHÁT STORE{% endblock %}
+{% block title %}Giỏ hàng - HUY PHÁT STORE{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/product_list.css' %}">
+<main class="cart-page">
+    <div class="container cart-container">
+        <nav class="cart-breadcrumb" aria-label="Điều hướng">
+            <a href="{% url 'product_list' %}">Tiếp tục mua sắm</a>
+            <span aria-hidden="true">/</span>
+            <span>Giỏ hàng</span>
+        </nav>
 
-<div style="background-color: #f5f5f5; padding: 40px 0;">
-    <div class="container" style="max-width: 1200px; margin: 0 auto;">
-        <h1 style="color: #333; margin-bottom: 30px; font-size: 28px;">Giỏ Hàng Của Bạn</h1>
+        <header class="cart-heading">
+            <div class="cart-heading__icon" aria-hidden="true"><i class="fa-solid fa-basket-shopping"></i></div>
+            <div>
+                <p class="cart-heading__eyebrow">HUY PHÁT STORE</p>
+                <h1>Giỏ hàng của bạn</h1>
+                <p>Kiểm tra sản phẩm trước khi hoàn tất đơn hàng.</p>
+            </div>
+        </header>
 
         {% if cart_items %}
-            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
-                <!-- Cart Items -->
-                <div style="background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
-                    <h2 style="font-size: 18px; margin-bottom: 20px; border-bottom: 2px solid #ff6600; padding-bottom: 10px;">
-                        Sản Phẩm ({{ cart_items|length }})
-                    </h2>
-                    
+        <div class="cart-layout">
+            <section class="cart-panel cart-products">
+                <div class="cart-panel__heading">
+                    <div>
+                        <p class="cart-panel__eyebrow">SẢN PHẨM ĐÃ CHỌN</p>
+                        <h2>Sản phẩm <span>({{ cart_items|length }})</span></h2>
+                    </div>
+                    <span class="cart-secure-note"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Mua sắm an toàn</span>
+                </div>
+
+                <div class="cart-product-list">
                     {% for item in cart_items %}
-                    <div style="display: flex; gap: 15px; padding: 15px; border-bottom: 1px solid #eee; align-items: center;">
-                        <!-- Product Image -->
-                        <div style="flex: 0 0 100px;">
+                    <article class="cart-product">
+                        <a class="cart-product__image" href="{% url 'product_detail' item.product_id %}" aria-label="Xem {{ item.name }}">
                             {% if item.image %}
-                                <img src="{{ item.image }}" alt="{{ item.name }}" style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px;">
+                            <img src="{{ item.image }}" alt="{{ item.name }}" loading="lazy">
                             {% else %}
-                                <div style="width: 100px; height: 100px; background: #f0f0f0; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #999;">Chưa có ảnh</div>
+                            <span class="cart-product__no-image"><i class="fa-regular fa-image" aria-hidden="true"></i> Chưa có ảnh</span>
                             {% endif %}
+                        </a>
+
+                        <div class="cart-product__info">
+                            <h3>{{ item.name }}</h3>
+                            <p class="cart-product__price">{{ item.price|money }} <span>/ sản phẩm</span></p>
+                            <p class="cart-product__subtotal">Thành tiền: <strong>{{ item.subtotal|money }}</strong></p>
                         </div>
 
-                        <!-- Product Info -->
-                        <div style="flex: 1;">
-                            <h3 style="font-size: 16px; margin: 0 0 8px 0; color: #333;">{{ item.name }}</h3>
-                            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
-                                <span style="color: #ff6600; font-weight: bold; font-size: 16px;">{{ item.price|money }}</span>
-                                <span style="color: #999;">x {{ item.quantity }}</span>
+                        <div class="cart-product__controls">
+                            <div class="cart-quantity" aria-label="Số lượng sản phẩm">
+                                <button type="button" aria-label="Giảm số lượng {{ item.name }}" onclick="decreaseQty('{{ item.product_id }}')">−</button>
+                                <input type="number" id="qty-{{ item.product_id }}" value="{{ item.quantity }}" min="1" inputmode="numeric" aria-label="Số lượng {{ item.name }}" onchange="updateQty('{{ item.product_id }}')">
+                                <button type="button" aria-label="Tăng số lượng {{ item.name }}" onclick="increaseQty('{{ item.product_id }}')">+</button>
                             </div>
-                            <span style="color: #0d6efd; font-weight: bold;">Thành tiền: {{ item.subtotal|money }}</span>
+                            <a class="cart-remove" href="{% url 'remove_from_cart' item.product_id %}">
+                                <i class="fa-regular fa-trash-can" aria-hidden="true"></i> Xóa sản phẩm
+                            </a>
                         </div>
-
-                        <!-- Quantity Control -->
-                        <div style="flex: 0 0 100px; text-align: center;">
-                            <div style="display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 10px;">
-                                <button onclick="decreaseQty('{{ item.product_id }}')" style="width: 30px; height: 30px; border: 1px solid #ddd; background: #fff; cursor: pointer; border-radius: 4px;">−</button>
-                                <input type="number" id="qty-{{ item.product_id }}" value="{{ item.quantity }}" min="1" style="width: 40px; height: 30px; text-align: center; border: 1px solid #ddd; border-radius: 4px;" onchange="updateQty('{{ item.product_id }}')">
-                                <button onclick="increaseQty('{{ item.product_id }}')" style="width: 30px; height: 30px; border: 1px solid #ddd; background: #fff; cursor: pointer; border-radius: 4px;">+</button>
-                            </div>
-                            <a href="{% url 'remove_from_cart' item.product_id %}" style="color: #ff3333; text-decoration: none; font-size: 14px; font-weight: bold;">Xóa</a>
-                        </div>
-                    </div>
+                    </article>
                     {% endfor %}
-
-                    <div style="text-align: center; margin-top: 20px;">
-                        <a href="{% url 'product_list' %}" style="display: inline-block; background: #0d6efd; color: white; padding: 12px 30px; border-radius: 8px; text-decoration: none; font-weight: bold;">← Tiếp Tục Mua Sắm</a>
-                    </div>
                 </div>
 
-                <!-- Order Summary -->
-                <div style="background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); height: fit-content;">
-                    <h2 style="font-size: 18px; margin-bottom: 20px; border-bottom: 2px solid #ff6600; padding-bottom: 10px;">
-                        Tóm Tắt Đơn Hàng
-                    </h2>
+                <a class="cart-continue-link" href="{% url 'product_list' %}">
+                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Tiếp tục mua sắm
+                </a>
+            </section>
 
-                    <div style="margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #eee;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                            <span>Tổng sản phẩm:</span>
-                            <span>{{ cart_items|length }}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                            <span>Tạm tính:</span>
-                            <span>{{ total_price|money }}</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                            <span>Phí vận chuyển:</span>
-                            <span style="color: #0d6efd;">Miễn phí</span>
-                        </div>
+            <aside class="cart-panel cart-summary">
+                <div class="cart-panel__heading">
+                    <div>
+                        <p class="cart-panel__eyebrow">HOÀN TẤT ĐƠN HÀNG</p>
+                        <h2>Tóm tắt đơn hàng</h2>
                     </div>
-
-                    <div style="margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #eee;">
-                        <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: bold;">
-                            <span>Tổng cộng:</span>
-                            <span style="color: #ff6600;">{{ total_price|money }}</span>
-                        </div>
-                    </div>
-
-                    <a href="{% url 'checkout_cart' %}" style="display: inline-block; width: 100%; text-align: center; background: #ff6600; color: white; padding: 15px; border-radius: 8px; font-weight: bold; font-size: 16px; text-decoration: none; margin-bottom: 10px;">Thanh Toán</a>
-
-                    <a href="{% url 'clear_cart' %}" style="display: block; text-align: center; color: #ff3333; text-decoration: none; font-weight: bold; margin-top: 10px;">Xóa Giỏ Hàng</a>
+                    <span class="cart-summary__icon" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
                 </div>
-            </div>
 
+                <div class="cart-summary__rows">
+                    <div><span>Tổng sản phẩm</span><strong>{{ cart_items|length }}</strong></div>
+                    <div><span>Tạm tính</span><strong>{{ total_price|money }}</strong></div>
+                    <div><span>Phí vận chuyển</span><strong class="cart-shipping-free"><i class="fa-solid fa-check" aria-hidden="true"></i> Miễn phí</strong></div>
+                </div>
+
+                <div class="cart-summary__total">
+                    <span>Tổng cộng</span>
+                    <strong>{{ total_price|money }}</strong>
+                </div>
+
+                <a class="cart-checkout-link" href="{% url 'checkout_cart' %}">
+                    Tiến hành thanh toán <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </a>
+                <a class="cart-clear-link" href="{% url 'clear_cart' %}">
+                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i> Xóa toàn bộ giỏ hàng
+                </a>
+
+                <div class="cart-summary__trust">
+                    <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                    <span>Thông tin của bạn được bảo mật trong quá trình thanh toán.</span>
+                </div>
+            </aside>
+        </div>
         {% else %}
-            <div style="background: white; border-radius: 10px; padding: 60px 20px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
-                <div style="font-size: 60px; margin-bottom: 20px;">🛒</div>
-                <h2 style="color: #999; margin-bottom: 10px;">Giỏ hàng của bạn đang trống</h2>
-                <p style="color: #999; margin-bottom: 30px;">Hãy tiếp tục mua sắm để thêm sản phẩm vào giỏ</p>
-                <a href="{% url 'product_list' %}" style="display: inline-block; background: #ff6600; color: white; padding: 12px 30px; border-radius: 8px; text-decoration: none; font-weight: bold;">→ Tiếp Tục Mua Sắm</a>
-            </div>
+        <section class="cart-empty">
+            <div class="cart-empty__icon" aria-hidden="true"><i class="fa-solid fa-basket-shopping"></i></div>
+            <p class="cart-panel__eyebrow">CHƯA CÓ SẢN PHẨM</p>
+            <h2>Giỏ hàng đang trống</h2>
+            <p>Khám phá sản phẩm và thêm món bạn yêu thích vào giỏ hàng nhé.</p>
+            <a class="cart-checkout-link" href="{% url 'product_list' %}">
+                <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> Bắt đầu mua sắm
+            </a>
+        </section>
         {% endif %}
     </div>
-</div>
+</main>
 
 <script>
     function decreaseQty(productId) {
         const input = document.getElementById('qty-' + productId);
-        const current = parseInt(input.value);
+        const current = parseInt(input.value, 10);
         if (current > 1) {
             input.value = current - 1;
             updateQty(productId);
@@ -114,13 +127,14 @@
 
     function increaseQty(productId) {
         const input = document.getElementById('qty-' + productId);
-        input.value = parseInt(input.value) + 1;
+        input.value = parseInt(input.value, 10) + 1;
         updateQty(productId);
     }
 
     function updateQty(productId) {
-        const quantity = parseInt(document.getElementById('qty-' + productId).value);
-        
+        const input = document.getElementById('qty-' + productId);
+        const quantity = parseInt(input.value, 10);
+
         if (quantity <= 0) {
             window.location.href = '/remove-from-cart/' + productId + '/';
             return;
@@ -145,7 +159,6 @@
         });
     }
 </script>
-
 {% endblock %}
 
 {% block footer %}

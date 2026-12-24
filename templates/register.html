@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/register.css' %}">
+    <link rel="stylesheet" href="{% static 'css/storefront_refresh.css' %}?v=20261104-golden-radiant-1">
     <style>
         .notification {
             position: fixed;
@@ -37,7 +38,7 @@
         }
     </style>
 </head>
-<body>
+<body class="auth-page">
 
 <div id="notification"></div>
 
@@ -65,6 +66,7 @@
             <input type="text" name="name" placeholder="Họ và tên" required>
             <input type="email" name="email" placeholder="Email" required>
             <input type="text" name="phone" placeholder="Số điện thoại" required>
+            <input type="text" name="address" placeholder="Địa chỉ" autocomplete="street-address" required>
             <input type="password" name="password" placeholder="Mật khẩu" required>
             <input type="password" name="confirm_password" placeholder="Nhập lại mật khẩu" required>
 

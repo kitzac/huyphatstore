@@ -188,11 +188,9 @@ def confirm_reported_payment(payment_transaction_id, now=None):
 
         order.payment_status = "paid"
         order.paid_at = now
-        order.transaction_id = payment.customer_reference
         order.save(update_fields=[
             "payment_status",
             "paid_at",
-            "transaction_id",
             "updated_at",
         ])
         return True

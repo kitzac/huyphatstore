@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="payment-review-header" aria-labelledby="payment-review-title">
+    <div class="payment-review-copy">
+        <span class="payment-review-eyebrow">QUẢN LÝ THANH TOÁN</span>
+        <h1 id="payment-review-title">Chờ xác nhận thanh toán</h1>
+        <p>Kiểm tra chứng từ khách gửi và xác nhận các khoản chuyển khoản đã nhận.</p>
+    </div>
+    <div class="payment-review-count" aria-live="polite">
+        <span class="payment-review-count-value">{{ cl.result_count }}</span>
+        <span>giao dịch đang chờ</span>
+    </div>
+</section>
+{% endblock %}

@@ -20,8 +20,7 @@
         <div class="products-grid">
             {% if products %}
                 {% for product in products %}
-                <a href="{% url 'product_detail' product.id %}" style="text-decoration: none; color: inherit;">
-                    <div class="product-card" style="cursor: pointer; transition: transform 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" onmouseover="this.style.transform='translateY(-5px)'; this.style.boxShadow='0 8px 16px rgba(0,0,0,0.15)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 2px 8px rgba(0,0,0,0.1)';">
+                    <div class="product-card homepage-product-card">
                         <!-- Discount Badge -->
                         {% if product.discount_percent > 0 %}
                         <div class="discount-badge">-{{ product.discount_percent }}%</div>
@@ -29,6 +28,7 @@
 
                         <!-- Product Image -->
                         <div class="product-image">
+                            <a href="{% url 'product_detail' product.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ product.name }}">
                             {% if product.image %}
                                 <img src="{{ product.image.url }}" alt="{{ product.name }}" style="width: 100%; height: 100%; object-fit: cover;">
                             {% else %}
@@ -36,11 +36,12 @@
                                     <span>Chưa có ảnh</span>
                                 </div>
                             {% endif %}
+                            </a>
                         </div>
 
                         <!-- Product Info -->
                         <div class="product-info">
-                            <h3 class="product-name">{{ product.name }}</h3>
+                            <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
                             
                             <div class="product-price">
                                 <span class="price-current">{{ product.price|money }}</span>
@@ -49,15 +50,17 @@
                                 {% endif %}
                             </div>
 
-                            <div class="product-actions">
-                                <button class="btn-add-cart" onclick="event.preventDefault(); addToCart({{ product.id }})">
-                                    <i class="fas fa-shopping-cart"></i> Thêm vào giỏ
+                            <div class="product-actions homepage-product-actions">
+                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}">
+                                    <i class="fas fa-shopping-cart" aria-hidden="true"></i> Thêm vào giỏ hàng
                                 </button>
-                                {% include 'compare_button.html' with compared_product=product %}
+                                <div class="homepage-product-secondary-actions">
+                                    {% include 'compare_button.html' with compared_product=product %}
+                                    <a class="homepage-detail-button" href="{% url 'product_detail' product.id %}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Chi tiết</a>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </a>
                 {% endfor %}
             {% else %}
                 <div class="no-products">

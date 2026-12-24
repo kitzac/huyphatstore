@@ -5,28 +5,68 @@
 
 {% block content %}
 <section class="contact-page">
-    <div class="container">
+    <div class="container contact-container">
+        <nav class="contact-breadcrumb" aria-label="Điều hướng">
+            <a href="{% url 'index' %}">Trang chủ</a>
+            <span aria-hidden="true">/</span>
+            <span>Liên hệ</span>
+        </nav>
+
+        <header class="contact-page-heading">
+            <span class="contact-page-heading__icon" aria-hidden="true"><i class="fa-solid fa-headset"></i></span>
+            <div>
+                <p class="contact-page-heading__eyebrow">HUY PHÁT STORE</p>
+                <h1>Chúng tôi luôn sẵn sàng hỗ trợ</h1>
+                <p>Liên hệ với đội ngũ Huy Phát Store qua các kênh bên dưới hoặc gửi yêu cầu cho chúng tôi.</p>
+            </div>
+        </header>
+
         <div class="contact-card contact-card--grid">
             <div class="contact-info">
-                <h2>Liên hệ Huy Phát Store</h2>
+                <div class="contact-card-heading">
+                    <span class="contact-card-heading__icon" aria-hidden="true"><i class="fa-solid fa-address-card"></i></span>
+                    <div>
+                        <p class="contact-card__eyebrow">THÔNG TIN CỬA HÀNG</p>
+                        <h2>Liên hệ Huy Phát Store</h2>
+                    </div>
+                </div>
                 <p>Vui lòng liên hệ với chúng tôi qua các kênh dưới đây để được hỗ trợ nhanh nhất.</p>
                 <div class="contact-details">
                     <div>
-                        <h3>Số điện thoại</h3>
-                        <p><a href="tel:0374557553">0374557553</a></p>
+                        <span class="contact-detail-icon" aria-hidden="true"><i class="fa-solid fa-phone"></i></span>
+                        <div>
+                            <h3>Số điện thoại</h3>
+                            <p><a href="tel:0374557553">0374557553</a></p>
+                        </div>
                     </div>
                     <div>
-                        <h3>Email</h3>
-                        <p><a href="mailto:kitzachuy@gmail.com">huyphatstore@gmail.com</a></p>
+                        <span class="contact-detail-icon" aria-hidden="true"><i class="fa-solid fa-envelope"></i></span>
+                        <div>
+                            <h3>Email</h3>
+                            <p><a href="mailto:kitzachuy@gmail.com">huyphatstore@gmail.com</a></p>
+                        </div>
                     </div>
                     <div>
-                        <h3>Địa chỉ</h3>
-                        <p><a href="https://www.google.com/maps/search/?api=1&query=48+B%C3%B9i+Th%E1%BB%8B+Xu%C3%A2n" target="_blank" rel="noopener">48 Bùi Thị Xuân</a></p>
+                        <span class="contact-detail-icon" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></span>
+                        <div>
+                            <h3>Địa chỉ</h3>
+                            <p><a href="https://www.google.com/maps/search/?api=1&query=48+B%C3%B9i+Th%E1%BB%8B+Xu%C3%A2n" target="_blank" rel="noopener">48 Bùi Thị Xuân</a></p>
+                        </div>
                     </div>
+                </div>
+                <div class="contact-support-note">
+                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
+                    <span><strong>Cần hỗ trợ nhanh?</strong><br>Gọi cho chúng tôi qua số điện thoại để được tư vấn trực tiếp.</span>
                 </div>
             </div>
             <div class="contact-form-wrapper">
-                <h3>Gửi yêu cầu liên hệ</h3>
+                <div class="contact-card-heading">
+                    <span class="contact-card-heading__icon contact-card-heading__icon--gold" aria-hidden="true"><i class="fa-solid fa-paper-plane"></i></span>
+                    <div>
+                        <p class="contact-card__eyebrow">CHÚNG TÔI SẼ PHẢN HỒI SỚM</p>
+                        <h2>Gửi yêu cầu liên hệ</h2>
+                    </div>
+                </div>
                 {% if messages %}
                 <div class="message-list">
                     {% for message in messages %}
