@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="product-list-header" aria-labelledby="product-list-title">
+    <div class="product-list-copy">
+        <span class="product-list-eyebrow">KHO SẢN PHẨM</span>
+        <h1 id="product-list-title">Quản lý sản phẩm</h1>
+        <p>Tra cứu giá bán, danh mục và tình hình đánh giá của sản phẩm.</p>
+    </div>
+    <div class="product-list-count" aria-live="polite">
+        <span class="product-list-count-value">{{ cl.result_count }}</span>
+        <span>sản phẩm</span>
+    </div>
+</section>
+{% endblock %}

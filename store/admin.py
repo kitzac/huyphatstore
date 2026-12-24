@@ -19,7 +19,7 @@ from django.http import HttpResponse, JsonResponse, QueryDict, StreamingHttpResp
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils import timezone
-from django.utils.html import escape, format_html
+from django.utils.html import escape, format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 from urllib.parse import urlencode
@@ -1286,16 +1286,31 @@ admin_site = HuyPhatAdminSite(name="admin")
 
 @admin.register(UserAddress, site=admin_site)
 class UserAddressAdmin(admin.ModelAdmin):
-    list_display = ("user", "label", "address_preview", "is_default", "created_at")
+    list_display = ("user", "label_display", "address_preview", "default_status_display", "created_at")
     list_filter = ("is_default", "created_at")
     search_fields = ("user__name", "user__email", "label", "address")
     list_select_related = ("user",)
     readonly_fields = ("created_at",)
     list_per_page = 25
 
+    @admin.display(description="Tên địa chỉ", ordering="label")
+    def label_display(self, obj):
+        return obj.label or "Địa chỉ"
+
     @admin.display(description="Địa chỉ")
     def address_preview(self, obj):
-        return obj.address if len(obj.address) <= 80 else f"{obj.address[:77]}..."
+        address = obj.address if len(obj.address) <= 120 else f"{obj.address[:117]}..."
+        return format_html('<span class="saved-address-preview">{}</span>', address)
+
+    @admin.display(description="Địa chỉ mặc định", ordering="is_default")
+    def default_status_display(self, obj):
+        status_class = "default" if obj.is_default else "other"
+        label = "Mặc định" if obj.is_default else "Địa chỉ phụ"
+        return format_html(
+            '<span class="saved-address-status saved-address-status--{}">{}</span>',
+            status_class,
+            label,
+        )
 
 
 class UserAdminForm(forms.ModelForm):
@@ -1320,7 +1335,7 @@ class UserAdminForm(forms.ModelForm):
 @admin.register(User, site=admin_site)
 class UserAdmin(admin.ModelAdmin):
     form = UserAdminForm
-    list_display = ("id", "name", "email", "phone", "role", "created_at_formatted")
+    list_display = ("id", "name", "email", "phone", "role_display", "created_at_formatted")
     list_display_links = ("id", "name")
     search_fields = ("email", "name", "phone")
     list_filter = ("role", "created_at")
@@ -1348,6 +1363,16 @@ class UserAdmin(admin.ModelAdmin):
     def created_at_formatted(self, obj):
         return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else "-"
     created_at_formatted.short_description = "Ng\u00e0y t\u1ea1o"
+
+    @admin.display(description="Vai trò", ordering="role")
+    def role_display(self, obj):
+        role_class = "admin" if obj.role.lower() in {"admin", "staff"} else "customer"
+        role_label = "Quản trị viên" if role_class == "admin" else obj.role or "Khách hàng"
+        return format_html(
+            '<span class="user-role-badge user-role-badge--{}">{}</span>',
+            role_class,
+            role_label,
+        )
 
     def formatted_created_at(self, obj):
         return obj.created_at.strftime("%d/%m/%Y %H:%M:%S") if obj.created_at else "-"
@@ -1400,15 +1425,50 @@ class BrandAdmin(admin.ModelAdmin):
     form = BrandAdminForm
     save_on_top = False
     save_as = False
-    list_display = ("name", "get_categories_display")
+    list_display = ("name", "categories_display", "product_count_display")
     search_fields = ("name",)
     ordering = ("name",)
+    list_per_page = 25
     fieldsets = (
         ("Thông tin hãng", {
             "fields": ("name", "categories"),
             "description": "Quản lý tên hãng và danh mục tương ứng.",
         }),
     )
+
+    @admin.display(description="Danh mục", ordering="categories")
+    def categories_display(self, obj):
+        labels = dict(CATEGORY_CHOICES)
+        categories = obj.get_category_list()
+        if not categories:
+            return format_html('<span class="brand-category-empty">Chưa phân loại</span>')
+        return format_html_join(
+            "",
+            '<span class="brand-category-chip">{}</span>',
+            ((labels.get(category, category),) for category in categories),
+        )
+
+    @admin.display(description="Sản phẩm", ordering="product_count")
+    def product_count_display(self, obj):
+        count = obj.product_count or 0
+        return format_html(
+            '<span class="brand-product-count">'
+            '<strong>{}</strong><span>{}</span></span>',
+            count,
+            "sản phẩm" if count else "chưa có sản phẩm",
+        )
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context=extra_context)
+        if hasattr(response, "context_data"):
+            product_counts = dict(
+                Product.objects.values("brand")
+                .annotate(total=Count("pk"))
+                .values_list("brand", "total")
+            )
+            for brand in response.context_data["cl"].result_list:
+                brand.product_count = product_counts.get(brand.name, 0)
+        return response
 
     def get_categories_display(self, obj):
         return obj.get_categories_display()
@@ -1479,7 +1539,7 @@ class ProductAdmin(admin.ModelAdmin):
         "id",
         "name",
         "brand",
-        "category",
+        "category_display",
         "price_display",
         "original_price_display",
         "discount_display",
@@ -1523,16 +1583,32 @@ class ProductAdmin(admin.ModelAdmin):
     )
 
     def price_display(self, obj):
-        return f"{obj.price:,.0f} \u0111" if obj.price else "-"
-    price_display.short_description = "Gi\u00e1 b\u00e1n"
+        value = f"{obj.price:,.0f} đ" if obj.price else "-"
+        return format_html('<span class="product-price">{}</span>', value)
+    price_display.short_description = "Giá bán"
 
     def original_price_display(self, obj):
-        return f"{obj.original_price:,.0f} \u0111" if obj.original_price else "-"
-    original_price_display.short_description = "Gi\u00e1 g\u1ed1c"
+        value = f"{obj.original_price:,.0f} đ" if obj.original_price else "-"
+        return format_html('<span class="product-original-price">{}</span>', value)
+    original_price_display.short_description = "Giá gốc"
 
     def discount_display(self, obj):
-        return f"{obj.discount_percent}%" if obj.discount_percent else "0%"
-    discount_display.short_description = "Chi\u1ebft kh\u1ea5u"
+        discount = obj.discount_percent or 0
+        badge_class = "active" if discount > 0 else "none"
+        return format_html(
+            '<span class="product-discount product-discount--{}">{}%</span>',
+            badge_class,
+            discount,
+        )
+    discount_display.short_description = "Chiết khấu"
+
+    @admin.display(description="Danh mục", ordering="category")
+    def category_display(self, obj):
+        labels = dict(CATEGORY_CHOICES)
+        return format_html(
+            '<span class="product-category-chip">{}</span>',
+            labels.get(obj.category, obj.category),
+        )
 
     def created_at_formatted(self, obj):
         return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else "-"
@@ -1559,13 +1635,19 @@ class ProductAdmin(admin.ModelAdmin):
         )
 
     def review_count(self, obj):
-        return obj.review_count or 0
+        return format_html(
+            '<span class="product-review-count">{}</span>',
+            obj.review_count or 0,
+        )
     review_count.short_description = "Số đánh giá"
 
     def average_rating(self, obj):
         if obj.average_rating is not None:
-            return f"{obj.average_rating:.2f}"
-        return "-"
+            return format_html(
+                '<span class="product-rating">★ {}</span>',
+                f"{obj.average_rating:.2f}",
+            )
+        return format_html('<span class="product-rating-empty">{}</span>', "Chưa có")
     average_rating.short_description = "Điểm trung bình"
 
     def rating_distribution(self, obj):
@@ -1660,20 +1742,21 @@ class ContactMessageAdmin(admin.ModelAdmin):
     sequence_number.admin_order_field = "id"
 
     def status_display(self, obj):
-        """Display status with icons and colors"""
+        """Display contact status as a compact, accessible badge."""
         if obj.is_read and obj.is_responded:
-            color = "green"
+            status_class = "responded"
             status_text = "Đã xem, Đã phản hồi"
         elif obj.is_read and not obj.is_responded:
-            color = "orange"
+            status_class = "read"
             status_text = "Đã xem, Chưa phản hồi"
         else:
-            color = "red"
+            status_class = "unread"
             status_text = "Chưa xem, Chưa phản hồi"
-        
+
         return format_html(
-            '<span style="color: {}; font-weight: bold;">{}</span>',
-            color,
+            '<span class="contact-status contact-status--{}">'
+            '<span class="contact-status__dot" aria-hidden="true"></span>{}</span>',
+            status_class,
             status_text
         )
     status_display.short_description = "Trạng thái"
@@ -1736,8 +1819,14 @@ class ProductImageAdmin(admin.ModelAdmin):
         return super().render_change_form(request, context, add, change, form_url, obj)
 
     def image_status(self, obj):
-        return "C\u00f3 \u1ea3nh" if obj.image else "Ch\u01b0a c\u00f3"
-    image_status.short_description = "\u1ea2nh"
+        status_class = "available" if obj.image else "missing"
+        label = "Có ảnh" if obj.image else "Chưa có ảnh"
+        return format_html(
+            '<span class="product-image-status product-image-status--{}">{}</span>',
+            status_class,
+            label,
+        )
+    image_status.short_description = "Trạng thái ảnh"
 
     def image_preview(self, obj):
         if obj.image:
@@ -1759,7 +1848,14 @@ class ProductImageAdmin(admin.ModelAdmin):
 
 @admin.register(Review, site=admin_site)
 class ReviewAdmin(admin.ModelAdmin):
-    list_display = ("id", "product", "user", "rating", "short_comment", "created_at_formatted")
+    list_display = (
+        "id",
+        "product",
+        "user",
+        "rating_display",
+        "short_comment",
+        "created_at_formatted",
+    )
     list_display_links = ("id", "product")
     search_fields = ("product__name", "user__name", "comment")
     list_filter = ("rating", "created_at")
@@ -1795,8 +1891,16 @@ class ReviewAdmin(admin.ModelAdmin):
     )
 
     def short_comment(self, obj):
-        return obj.comment[:80] + ("..." if len(obj.comment) > 80 else "")
+        comment = obj.comment[:120] + ("..." if len(obj.comment) > 120 else "")
+        return format_html('<span class="review-comment">{}</span>', comment)
     short_comment.short_description = "B\u00ecnh luận"
+
+    @admin.display(description="Số sao", ordering="rating")
+    def rating_display(self, obj):
+        return format_html(
+            '<span class="review-rating-badge">★ {}</span>',
+            obj.rating,
+        )
 
     def created_at_formatted(self, obj):
         return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else ""
@@ -1969,7 +2073,7 @@ class OrderAdmin(admin.ModelAdmin):
         "total_amount_display",
         "payment_method_display",
         "payment_status_display",
-        "status",
+        "order_status_display",
         "created_at_formatted",
     )
     list_display_links = ("id", "customer_name")
@@ -2007,39 +2111,54 @@ class OrderAdmin(admin.ModelAdmin):
     )
 
     def total_amount_display(self, obj):
-        return f"{obj.total_amount:,.0f} đ" if obj.total_amount else "-"
+        value = f"{obj.total_amount:,.0f} đ" if obj.total_amount else "-"
+        return format_html('<span class="order-total-amount">{}</span>', value)
     total_amount_display.short_description = "Tổng tiền"
 
     def payment_method_display(self, obj):
-        colors = {
-            "COD": "#FF9800",      # Cam - COD
-            "vietqr": "#005baa",
-            "momo": "#999999",
-            "vnpay": "#999999",
-            "transfer": "#2196F3",  # Xanh dương - Transfer
+        method_classes = {
+            "COD": "cod",
+            "vietqr": "vietqr",
+            "momo": "legacy",
+            "vnpay": "legacy",
+            "transfer": "transfer",
         }
-        color = colors.get(obj.payment_method, "#999999")
+        method_class = method_classes.get(obj.payment_method, "legacy")
         label = obj.get_payment_method_display_name()
         return format_html(
-            '<span style="background-color: {}; color: white; padding: 5px 10px; border-radius: 3px; font-weight: bold;">{}</span>',
-            color,
+            '<span class="order-payment-method order-payment-method--{}">{}</span>',
+            method_class,
             label
         )
     payment_method_display.short_description = "Phương thức thanh toán"
 
     def payment_status_display(self, obj):
-        colors = {
-            "unpaid": "#FFA500",  # Cam - Chưa thanh toán
-            "paid": "#28A745",    # Xanh - Đã thanh toán
-        }
-        color = colors.get(obj.payment_status, "#999999")
+        status_class = "paid" if obj.payment_status == "paid" else "unpaid"
         label = dict(obj.PAYMENT_STATUS_CHOICES).get(obj.payment_status, obj.payment_status)
         return format_html(
-            '<span style="background-color: {}; color: white; padding: 5px 10px; border-radius: 3px; font-weight: bold;">{}</span>',
-            color,
+            '<span class="order-payment-status order-payment-status--{}">{}</span>',
+            status_class,
             label
         )
     payment_status_display.short_description = "Trạng thái thanh toán"
+
+    @admin.display(description="Trạng thái đơn hàng", ordering="status")
+    def order_status_display(self, obj):
+        status_classes = {
+            "processing": "processing",
+            "received_order": "received",
+            "delivering": "delivering",
+            "delivered_received_payment": "delivered",
+            "completed": "completed",
+            "cancelled": "cancelled",
+        }
+        status_class = status_classes.get(obj.status, "processing")
+        label = dict(Order.STATUS_CHOICES).get(obj.status, obj.status)
+        return format_html(
+            '<span class="order-status-badge order-status-badge--{}">{}</span>',
+            status_class,
+            label,
+        )
 
     def customer_confirmation_status(self, obj):
         label = "Đã xác nhận" if obj.customer_confirmed else "Chưa nhận xác nhận"

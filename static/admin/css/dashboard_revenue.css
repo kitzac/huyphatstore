@@ -1641,6 +1641,18 @@
     line-height: 1.65;
 }
 
+@media (min-width: 1400px) {
+    #content-main.dashboard .dashboard-hero > div:first-child {
+        flex: 1;
+        min-width: 0;
+    }
+
+    #content-main.dashboard .dashboard-hero p:not(.eyebrow) {
+        max-width: none;
+        white-space: nowrap;
+    }
+}
+
 #content-main.dashboard .hero-action {
     border: 1px solid rgba(103, 232, 249, 0.8);
     border-radius: 12px;
@@ -2648,5 +2660,93 @@
 
     .best-selling-chart {
         padding: 16px;
+    }
+}
+
+.revenue-date-picker {
+    box-sizing: border-box;
+    width: min(100%, 760px);
+    margin-inline: auto;
+    overflow: hidden;
+    border-color: #bfdbfe;
+    background:
+        radial-gradient(circle at 100% 0, rgba(129, 140, 248, 0.14), transparent 38%),
+        linear-gradient(135deg, #eff6ff, #f8faff 55%, #f5f3ff);
+    box-shadow: 0 12px 28px rgba(59, 130, 246, 0.1);
+}
+
+.revenue-date-picker-content {
+    gap: 16px;
+}
+
+.revenue-date-picker-content label {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px;
+    border: 1px solid #dbeafe;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 4px 12px rgba(30, 64, 175, 0.06);
+    color: #1e3a8a !important;
+    font-size: 15px;
+    font-weight: 750;
+}
+
+.revenue-date-picker-content label::before {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border-radius: 8px;
+    background: #e0e7ff;
+    color: #4f46e5;
+    content: "▦";
+    font-size: 15px;
+}
+
+.revenue-date-picker-controls {
+    box-sizing: border-box;
+    width: min(100%, 450px);
+    padding: 12px;
+    border: 1px solid rgba(191, 219, 254, 0.9);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.86);
+    box-shadow: 0 8px 20px rgba(30, 64, 175, 0.07);
+}
+
+.revenue-date-picker-controls .day-first-date-control {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.revenue-date-picker-controls .day-first-date-display {
+    min-width: 0;
+}
+
+.revenue-search-btn {
+    min-height: 44px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #4f46e5, #2563eb);
+    box-shadow: 0 6px 14px rgba(79, 70, 229, 0.2);
+}
+
+.revenue-search-btn:hover {
+    background: linear-gradient(135deg, #4338ca, #1d4ed8);
+}
+
+@media (max-width: 520px) {
+    .revenue-date-picker {
+        padding: 16px;
+    }
+
+    .revenue-date-picker-controls {
+        justify-content: stretch;
+    }
+
+    .revenue-date-picker-controls .day-first-date-control,
+    .revenue-date-picker-controls .revenue-search-btn {
+        flex-basis: 100%;
+        width: 100%;
     }
 }

@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="user-list-header" aria-labelledby="user-list-title">
+    <div class="user-list-copy">
+        <span class="user-list-eyebrow">QUẢN LÝ TÀI KHOẢN</span>
+        <h1 id="user-list-title">Danh sách người dùng</h1>
+        <p>Tra cứu thông tin, vai trò và thời điểm tạo tài khoản khách hàng.</p>
+    </div>
+    <div class="user-list-count" aria-live="polite">
+        <span class="user-list-count-value">{{ cl.result_count }}</span>
+        <span>tài khoản</span>
+    </div>
+</section>
+{% endblock %}

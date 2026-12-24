@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="address-list-header" aria-labelledby="address-list-title">
+    <div class="address-list-copy">
+        <span class="address-list-eyebrow">SỔ ĐỊA CHỈ KHÁCH HÀNG</span>
+        <h1 id="address-list-title">Địa chỉ giao hàng của khách</h1>
+        <p>Tra cứu địa chỉ của khách hàng và kiểm tra địa chỉ mặc định.</p>
+    </div>
+    <div class="address-list-count" aria-live="polite">
+        <span class="address-list-count-value">{{ cl.result_count }}</span>
+        <span>địa chỉ</span>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="review-list-header" aria-labelledby="review-list-title">
+    <div class="review-list-copy">
+        <span class="review-list-eyebrow">PHẢN HỒI KHÁCH HÀNG</span>
+        <h1 id="review-list-title">Quản lý đánh giá</h1>
+        <p>Theo dõi nhận xét và mức độ hài lòng của khách hàng về sản phẩm.</p>
+    </div>
+    <div class="review-list-count" aria-live="polite">
+        <span class="review-list-count-value">{{ cl.result_count }}</span>
+        <span>đánh giá</span>
+    </div>
+</section>
+{% endblock %}

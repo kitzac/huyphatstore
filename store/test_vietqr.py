@@ -432,8 +432,12 @@ class VietQRPaymentTests(TestCase):
         response = self.client.get(reverse("admin:store_useraddress_changelist"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SỔ ĐỊA CHỈ KHÁCH HÀNG")
+        self.assertContains(response, "Địa chỉ giao hàng của khách")
         self.assertContains(response, "Nhà riêng")
         self.assertContains(response, "123 Nguyễn Trãi, Quận 1")
+        self.assertContains(response, "saved-address-status--default")
+        self.assertContains(response, "Mặc định")
         self.assertContains(response, self.user.email)
         self.assertContains(
             response,

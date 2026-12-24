@@ -70,8 +70,8 @@ class UserAddress(models.Model):
         return self.label or self.address
 
     class Meta:
-        verbose_name = "Địa chỉ giao hàng đã lưu"
-        verbose_name_plural = "Địa chỉ giao hàng đã lưu"
+        verbose_name = "Địa chỉ giao hàng của khách"
+        verbose_name_plural = "Địa chỉ giao hàng của khách"
         ordering = ["-is_default", "created_at", "id"]
 
 

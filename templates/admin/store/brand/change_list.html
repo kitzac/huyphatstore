@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="brand-list-header" aria-labelledby="brand-list-title">
+    <div class="brand-list-copy">
+        <span class="brand-list-eyebrow">DANH MỤC SẢN PHẨM</span>
+        <h1 id="brand-list-title">Quản lý thương hiệu</h1>
+        <p>Sắp xếp thương hiệu và các nhóm sản phẩm đang kinh doanh.</p>
+    </div>
+    <div class="brand-list-count" aria-live="polite">
+        <span class="brand-list-count-value">{{ cl.result_count }}</span>
+        <span>thương hiệu</span>
+    </div>
+</section>
+{% endblock %}

@@ -360,6 +360,208 @@ class RegistrationAddressTests(TestCase):
         self.assertEqual(user.address, "Home Street")
 
 
+class BrandAdminPresentationTests(TestCase):
+    def test_brand_changelist_shows_brand_header_and_category_chips(self):
+        admin_user = get_user_model().objects.create_user(
+            username="brand_admin_presentation",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        brand = Brand.objects.create(name="Presentation Brand", categories="smartphone,laptop")
+        Product.objects.create(name="Presentation Phone", brand=brand.name, price=500000)
+        Product.objects.create(name="Presentation Laptop", brand=brand.name, price=1000000)
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_brand_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "DANH MỤC SẢN PHẨM")
+        self.assertContains(response, "Quản lý thương hiệu")
+        self.assertContains(response, "brand-category-chip")
+        self.assertContains(response, "Điện thoại")
+        self.assertContains(response, "Laptop")
+        self.assertContains(response, "product_count_display")
+        self.assertContains(response, "2")
+        self.assertContains(response, "1")
+
+
+class UserAdminPresentationTests(TestCase):
+    def test_user_changelist_shows_account_header_and_role_badges(self):
+        admin_user = get_user_model().objects.create_user(
+            username="user_list_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        User.objects.create(
+            name="Presentation Customer",
+            email="customer-presentation@example.com",
+            password="unused",
+            phone="0123456789",
+            role="user",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_user_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "QUẢN LÝ TÀI KHOẢN")
+        self.assertContains(response, "Danh sách người dùng")
+        self.assertContains(response, "user-role-badge--customer")
+        self.assertContains(response, "customer-presentation@example.com")
+
+
+class ProductAdminPresentationTests(TestCase):
+    def test_product_changelist_shows_header_and_product_badges(self):
+        admin_user = get_user_model().objects.create_user(
+            username="product_list_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        Product.objects.create(
+            name="Presentation Product",
+            brand="Apple",
+            category="smartphone",
+            price=500000,
+            original_price=600000,
+            discount_percent=17,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_product_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "KHO SẢN PHẨM")
+        self.assertContains(response, "Quản lý sản phẩm")
+        self.assertContains(response, "product-category-chip")
+        self.assertContains(response, "Điện thoại")
+        self.assertContains(response, "product-discount--active")
+        self.assertContains(response, "product-list-count-value")
+
+
+class ReviewAdminPresentationTests(TestCase):
+    def test_review_changelist_shows_header_and_star_badges(self):
+        admin_user = get_user_model().objects.create_user(
+            username="review_list_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        product = Product.objects.create(name="Reviewed Product", price=500000)
+        customer = User.objects.create(
+            name="Review Customer",
+            email="review-customer@example.com",
+            password="unused",
+            phone="0123456789",
+        )
+        Review.objects.create(
+            product=product,
+            user=customer,
+            rating=5,
+            comment="Great product",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_review_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PHẢN HỒI KHÁCH HÀNG")
+        self.assertContains(response, "Quản lý đánh giá")
+        self.assertContains(response, "review-rating-badge")
+        self.assertContains(response, "★ 5")
+        self.assertContains(response, "Great product")
+
+
+class ProductImageAdminPresentationTests(TestCase):
+    def test_product_image_changelist_shows_header_and_image_status(self):
+        admin_user = get_user_model().objects.create_user(
+            username="product_image_list_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        product = Product.objects.create(name="Image List Product", price=500000)
+        ProductImage.objects.create(product=product, image="products/admin-list-image.jpg")
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_productimage_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "THƯ VIỆN SẢN PHẨM")
+        self.assertContains(response, "Quản lý ảnh sản phẩm")
+        self.assertContains(response, "Image List Product")
+        self.assertContains(response, "product-image-status--available")
+        self.assertContains(response, "Có ảnh")
+
+
+class OrderAdminPresentationTests(TestCase):
+    def test_order_changelist_shows_header_and_status_badges(self):
+        admin_user = get_user_model().objects.create_user(
+            username="order_list_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        customer = User.objects.create(
+            name="Order Customer",
+            email="order-customer@example.com",
+            password="unused",
+            phone="0123456789",
+        )
+        Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Test address",
+            total_amount=500000,
+            payment_method="COD",
+            payment_status="unpaid",
+            status="processing",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_order_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "QUẢN LÝ BÁN HÀNG")
+        self.assertContains(response, "Theo dõi đơn hàng")
+        self.assertContains(response, "order-payment-method--cod")
+        self.assertContains(response, "order-payment-status--unpaid")
+        self.assertContains(response, "order-status-badge--processing")
+        self.assertContains(response, "order-customer@example.com")
+
+
+class ContactMessageAdminPresentationTests(TestCase):
+    def test_contact_changelist_shows_inbox_header_and_status_badges(self):
+        admin_user = get_user_model().objects.create_user(
+            username="contact_inbox_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        ContactMessage.objects.create(
+            name="Inbox Customer",
+            email="inbox@example.com",
+            phone="0123456789",
+            message="Please contact me",
+            is_read=True,
+            is_responded=False,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_contactmessage_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "CHĂM SÓC KHÁCH HÀNG")
+        self.assertContains(response, "Hộp thư liên hệ")
+        self.assertContains(response, "1")
+        self.assertContains(response, "contact-status--read")
+        self.assertContains(response, "Đã xem, Chưa phản hồi")
+
+
 class AdminExportReportTests(TestCase):
     def test_admin_can_export_dashboard_report_to_excel(self):
         staff_user = get_user_model().objects.create_user(

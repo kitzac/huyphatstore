@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="contact-inbox-header" aria-labelledby="contact-inbox-title">
+    <div class="contact-inbox-copy">
+        <span class="contact-inbox-eyebrow">CHĂM SÓC KHÁCH HÀNG</span>
+        <h1 id="contact-inbox-title">Hộp thư liên hệ</h1>
+        <p>Quản lý thông tin khách hàng gửi đến và theo dõi trạng thái phản hồi.</p>
+    </div>
+    <div class="contact-inbox-count" aria-live="polite">
+        <span class="contact-inbox-count-value">{{ cl.result_count }}</span>
+        <span>liên hệ đang hiển thị</span>
+    </div>
+</section>
+{% endblock %}

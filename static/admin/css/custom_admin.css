@@ -399,6 +399,7 @@ form .aligned {
 #nav-sidebar tbody th a[href*="product/"],
 #nav-sidebar tbody th a[href*="review"],
 #nav-sidebar tbody th a[href*="order"],
+#nav-sidebar tbody th a[href*="useraddress"],
 #nav-sidebar tbody th a[href*="productimage"] {
     gap: 9px;
 }
@@ -410,6 +411,7 @@ form .aligned {
 #nav-sidebar tbody th a[href*="product/"]::before,
 #nav-sidebar tbody th a[href*="review"]::before,
 #nav-sidebar tbody th a[href*="order"]::before,
+#nav-sidebar tbody th a[href*="useraddress"]::before,
 #nav-sidebar tbody th a[href*="productimage"]::before {
     align-items: center;
     background: #eaf3ff;
@@ -431,14 +433,16 @@ form .aligned {
 #nav-sidebar tbody th a[href*="product/"]::before { content: "▣"; }
 #nav-sidebar tbody th a[href*="review"]::before { content: "★"; }
 #nav-sidebar tbody th a[href*="order"]::before { content: "▤"; }
+#nav-sidebar tbody th a[href*="useraddress"]::before { content: "⌂"; }
 #nav-sidebar tbody th a[href*="productimage"]::before { content: "▧"; }
 
 #nav-sidebar tbody th a[href*="paymenttransaction"] {
-    font-size: 11px;
-    gap: 5px;
-    padding-left: 6px;
-    padding-right: 4px;
-    white-space: nowrap;
+    font-size: 15px;
+    gap: 9px;
+    line-height: 1.35;
+    padding: 8px 12px;
+    text-wrap: balance;
+    white-space: normal;
 }
 
 #nav-sidebar tbody tr.current-model th a,
@@ -448,18 +452,7 @@ form .aligned {
 }
 
 #nav-sidebar a.addlink {
-    align-items: center;
-    background: transparent !important;
-    display: inline-flex;
-    gap: 2px;
-    justify-content: flex-end;
-    line-height: 1;
-    min-height: 48px;
-    padding: 0 3px;
-    color: #0369a1 !important;
-    font-size: 10px;
-    font-weight: 750;
-    white-space: nowrap;
+    display: none !important;
 }
 
 #nav-sidebar a.addlink::before {
@@ -1999,6 +1992,2115 @@ ul.messagelist li.error,
     .messagelist li.success::after {
         left: 21px;
         top: 18px;
+    }
+}
+
+body.model-contactmessage.change-list .contact-inbox-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 20px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-contactmessage.change-list .contact-inbox-copy {
+    min-width: 0;
+}
+
+body.model-contactmessage.change-list .contact-inbox-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-contactmessage.change-list .contact-inbox-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-contactmessage.change-list .contact-inbox-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-contactmessage.change-list .contact-inbox-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-contactmessage.change-list .contact-inbox-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-contactmessage.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-contactmessage.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-contactmessage.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-contactmessage.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-contactmessage.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-contactmessage.change-list #toolbar form {
+    display: block;
+}
+
+body.model-contactmessage.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-contactmessage.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-contactmessage.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-contactmessage.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-contactmessage.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-contactmessage.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-contactmessage.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    white-space: nowrap;
+}
+
+body.model-contactmessage.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-contactmessage.change-list #changelist table tbody th a,
+body.model-contactmessage.change-list #changelist table tbody td a {
+    font-weight: 650;
+}
+
+body.model-contactmessage.change-list #changelist table tbody td:last-child {
+    color: #64748b;
+    white-space: nowrap;
+}
+
+body.model-contactmessage.change-list .contact-status {
+    align-items: center;
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 12px !important;
+    font-weight: 700;
+    gap: 7px;
+    line-height: 1.35;
+    padding: 6px 10px;
+    white-space: nowrap;
+}
+
+body.model-contactmessage.change-list .contact-status__dot {
+    border-radius: 50%;
+    height: 7px;
+    width: 7px;
+}
+
+body.model-contactmessage.change-list .contact-status--responded {
+    background: #ecfdf3;
+    color: #16794b;
+}
+
+body.model-contactmessage.change-list .contact-status--responded .contact-status__dot {
+    background: #16a34a;
+}
+
+body.model-contactmessage.change-list .contact-status--read {
+    background: #fff7e6;
+    color: #a15c07;
+}
+
+body.model-contactmessage.change-list .contact-status--read .contact-status__dot {
+    background: #d97706;
+}
+
+body.model-contactmessage.change-list .contact-status--unread {
+    background: #fff0ef;
+    color: #b42318;
+}
+
+body.model-contactmessage.change-list .contact-status--unread .contact-status__dot {
+    background: #dc2626;
+}
+
+@media (max-width: 640px) {
+    body.model-contactmessage.change-list .contact-inbox-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-contactmessage.change-list .contact-inbox-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-contactmessage.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-contactmessage.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+
+    body.model-contactmessage.change-list #changelist table {
+        min-width: 760px;
+    }
+}
+
+body.model-brand.change-list .brand-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-brand.change-list .brand-list-copy {
+    min-width: 0;
+}
+
+body.model-brand.change-list .brand-list-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-brand.change-list .brand-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-brand.change-list .brand-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-brand.change-list .brand-list-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-brand.change-list .brand-list-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-brand.change-list .object-tools {
+    margin: 0 0 12px;
+}
+
+body.model-brand.change-list .object-tools a.addlink {
+    background: #0f766e;
+    border-radius: 9px;
+    box-shadow: 0 5px 12px rgba(15, 118, 110, 0.2);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 750;
+    padding: 10px 16px;
+    text-transform: none;
+}
+
+body.model-brand.change-list .object-tools a.addlink:hover {
+    background: #115e59;
+    transform: translateY(-1px);
+}
+
+body.model-brand.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-brand.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-brand.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-brand.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-brand.change-list #toolbar form {
+    display: block;
+}
+
+body.model-brand.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-brand.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-brand.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-brand.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-brand.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-brand.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-brand.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    white-space: nowrap;
+}
+
+body.model-brand.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-brand.change-list #changelist table tbody th a {
+    font-size: 18px !important;
+    font-weight: 750;
+}
+
+body.model-brand.change-list #changelist table tbody th,
+body.model-brand.change-list #changelist table tbody td {
+    padding-bottom: 15px;
+    padding-top: 15px;
+}
+
+body.model-brand.change-list #changelist table th.column-name {
+    width: 30%;
+}
+
+body.model-brand.change-list #changelist table th.column-categories_display {
+    width: 48%;
+}
+
+body.model-brand.change-list .brand-category-chip {
+    background: #eaf5ff;
+    border: 1px solid #d5e9fb;
+    border-radius: 999px;
+    color: #245c86;
+    display: inline-flex;
+    font-size: 15px !important;
+    font-weight: 700;
+    line-height: 1.4;
+    margin: 3px 7px 3px 0;
+    padding: 7px 13px;
+    white-space: nowrap;
+}
+
+body.model-brand.change-list .brand-category-empty {
+    color: #94a3b8;
+    font-size: 13px !important;
+    font-style: italic;
+}
+
+body.model-brand.change-list #changelist table thead th.column-product_count_display {
+    text-align: center;
+    width: 22%;
+}
+
+body.model-brand.change-list #changelist table tbody td.field-product_count_display {
+    text-align: center;
+}
+
+body.model-brand.change-list .brand-product-count {
+    align-items: center;
+    background: linear-gradient(135deg, #f0fdfa, #ecfdf5);
+    border: 1px solid #cceee4;
+    border-radius: 10px;
+    color: #0f766e;
+    display: inline-flex;
+    gap: 9px;
+    justify-content: center;
+    min-width: 140px;
+    padding: 7px 13px;
+}
+
+body.model-brand.change-list .brand-product-count strong {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 7px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    justify-content: center;
+    min-height: 32px;
+    min-width: 35px;
+    padding: 0 9px;
+}
+
+body.model-brand.change-list .brand-product-count span {
+    color: #47656a;
+    font-size: 14px !important;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    body.model-brand.change-list .brand-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-brand.change-list .brand-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-brand.change-list #changelist table {
+        min-width: 0;
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    body.model-brand.change-list #changelist table thead th,
+    body.model-brand.change-list #changelist table tbody th,
+    body.model-brand.change-list #changelist table tbody td {
+        padding: 8px 5px;
+    }
+
+    body.model-brand.change-list #changelist table th.column-name {
+        width: 22%;
+    }
+
+    body.model-brand.change-list #changelist table th.column-categories_display {
+        width: 42%;
+    }
+
+    body.model-brand.change-list #changelist table th.column-product_count_display {
+        width: 28%;
+    }
+
+    body.model-brand.change-list .brand-category-chip {
+        font-size: 11px !important;
+        margin: 2px 2px 2px 0;
+        padding: 4px 7px;
+    }
+
+    body.model-brand.change-list .brand-product-count {
+        gap: 4px;
+        min-width: 0;
+        padding: 4px;
+    }
+
+    body.model-brand.change-list .brand-product-count span {
+        font-size: 11px !important;
+    }
+
+    body.model-brand.change-list .brand-product-count strong {
+        font-size: 13px;
+        min-height: 26px;
+        min-width: 28px;
+    }
+
+    body.model-brand.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-brand.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+}
+
+body.model-user.change-list .user-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 20px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-user.change-list .user-list-copy {
+    min-width: 0;
+}
+
+body.model-user.change-list .user-list-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-user.change-list .user-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-user.change-list .user-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-user.change-list .user-list-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-user.change-list .user-list-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-user.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-user.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-user.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-user.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-user.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-user.change-list #toolbar form {
+    display: block;
+}
+
+body.model-user.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-user.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-user.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-user.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-user.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-user.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-user.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    font-size: 16px !important;
+    font-weight: 800;
+    padding-bottom: 13px;
+    padding-top: 13px;
+    white-space: nowrap;
+}
+
+body.model-user.change-list #changelist table tbody th,
+body.model-user.change-list #changelist table tbody td {
+    font-size: 18px !important;
+    line-height: 1.45;
+    padding-bottom: 15px;
+    padding-top: 15px;
+}
+
+body.model-user.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-user.change-list #changelist table tbody th a {
+    font-size: 18px !important;
+    font-weight: 700;
+}
+
+body.model-user.change-list .user-role-badge {
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 15px !important;
+    font-weight: 750;
+    line-height: 1.4;
+    padding: 7px 12px;
+    white-space: nowrap;
+}
+
+body.model-user.change-list .user-role-badge--customer {
+    background: #eaf5ff;
+    border: 1px solid #d5e9fb;
+    color: #245c86;
+}
+
+body.model-user.change-list .user-role-badge--admin {
+    background: #fff7e6;
+    border: 1px solid #fde3a7;
+    color: #9a5b05;
+}
+
+@media (max-width: 640px) {
+    body.model-user.change-list .user-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-user.change-list .user-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-user.change-list #changelist table {
+        min-width: 780px;
+    }
+
+    body.model-user.change-list #changelist table tbody th,
+    body.model-user.change-list #changelist table tbody td {
+        font-size: 17px !important;
+    }
+
+    body.model-user.change-list .user-role-badge {
+        font-size: 14px !important;
+    }
+
+    body.model-user.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-user.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+}
+
+body.model-product.change-list .product-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-product.change-list .product-list-copy {
+    min-width: 0;
+}
+
+body.model-product.change-list .product-list-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-product.change-list .product-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-product.change-list .product-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-product.change-list .product-list-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-product.change-list .product-list-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-product.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-product.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-product.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-product.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-product.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-product.change-list #toolbar form {
+    display: block;
+}
+
+body.model-product.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-product.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-product.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-product.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-product.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-product.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-product.change-list #changelist table {
+    table-layout: auto;
+}
+
+body.model-product.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    font-size: 14px !important;
+    font-weight: 800;
+    padding-bottom: 13px;
+    padding-top: 13px;
+    white-space: nowrap;
+}
+
+body.model-product.change-list #changelist table tbody th,
+body.model-product.change-list #changelist table tbody td {
+    font-size: 16px !important;
+    line-height: 1.4;
+    padding: 13px 10px;
+    vertical-align: middle;
+}
+
+body.model-product.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-product.change-list #changelist table tbody th a {
+    font-size: 17px !important;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+body.model-product.change-list .field-name {
+    min-width: 180px;
+    max-width: 280px;
+}
+
+body.model-product.change-list .product-category-chip,
+body.model-product.change-list .product-discount,
+body.model-product.change-list .product-rating {
+    align-items: center;
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 14px !important;
+    font-weight: 700;
+    justify-content: center;
+    line-height: 1.4;
+    padding: 6px 10px;
+    white-space: nowrap;
+}
+
+body.model-product.change-list .product-category-chip {
+    background: #eaf5ff;
+    border: 1px solid #d5e9fb;
+    color: #245c86;
+}
+
+body.model-product.change-list .product-price {
+    color: #0f766e;
+    font-size: 16px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+body.model-product.change-list .product-original-price {
+    color: #64748b;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+body.model-product.change-list .product-discount--active {
+    background: #fff1ed;
+    border: 1px solid #fed7c8;
+    color: #c2410c;
+}
+
+body.model-product.change-list .product-discount--none {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #64748b;
+}
+
+body.model-product.change-list .product-review-count {
+    align-items: center;
+    background: #f1f5f9;
+    border-radius: 8px;
+    color: #334155;
+    display: inline-flex;
+    font-size: 15px;
+    font-weight: 750;
+    justify-content: center;
+    min-height: 30px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-product.change-list .product-rating {
+    background: #fff8e6;
+    border: 1px solid #fde7a8;
+    color: #9a6700;
+}
+
+body.model-product.change-list .product-rating-empty {
+    color: #94a3b8;
+    font-size: 14px !important;
+}
+
+@media (max-width: 640px) {
+    body.model-product.change-list .product-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-product.change-list .product-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-product.change-list #changelist table {
+        min-width: 1120px;
+    }
+
+    body.model-product.change-list #changelist table tbody th,
+    body.model-product.change-list #changelist table tbody td {
+        font-size: 16px !important;
+    }
+
+    body.model-product.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-product.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+}
+
+body.model-review.change-list .review-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(251, 191, 36, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #fffaf0 100%);
+    border: 1px solid #f1e4c5;
+    border-left: 5px solid #d97706;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-review.change-list .review-list-copy {
+    min-width: 0;
+}
+
+body.model-review.change-list .review-list-eyebrow {
+    color: #a16207;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-review.change-list .review-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-review.change-list .review-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-review.change-list .review-list-count {
+    align-items: center;
+    background: #fff7e6;
+    border: 1px solid #fde3a7;
+    border-radius: 12px;
+    color: #9a5b05;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-review.change-list .review-list-count-value {
+    align-items: center;
+    background: #d97706;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-review.change-list #changelist {
+    border-color: #e8dfcd;
+    border-radius: 14px;
+}
+
+body.model-review.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #b45309, #92400e);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-review.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-review.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-review.change-list #toolbar {
+    border-color: #e8dfcd;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-review.change-list #toolbar form {
+    display: block;
+}
+
+body.model-review.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-review.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-review.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-review.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-review.change-list #toolbar form input[type="submit"] {
+    background: #b45309;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-review.change-list #toolbar form input[type="submit"]:hover {
+    background: #92400e;
+}
+
+body.model-review.change-list #changelist table thead th {
+    background: #fff8e9;
+    color: #475569;
+    font-size: 15px !important;
+    font-weight: 800;
+    padding-bottom: 13px;
+    padding-top: 13px;
+    white-space: nowrap;
+}
+
+body.model-review.change-list #changelist table tbody th,
+body.model-review.change-list #changelist table tbody td {
+    font-size: 17px !important;
+    line-height: 1.45;
+    padding: 14px 12px;
+    vertical-align: middle;
+}
+
+body.model-review.change-list #changelist table tbody tr:hover {
+    background: #fffaf0;
+}
+
+body.model-review.change-list #changelist table tbody th a {
+    font-size: 17px !important;
+    font-weight: 700;
+}
+
+body.model-review.change-list .review-rating-badge {
+    align-items: center;
+    background: #fff7e6;
+    border: 1px solid #fde3a7;
+    border-radius: 999px;
+    color: #9a5b05;
+    display: inline-flex;
+    font-size: 16px !important;
+    font-weight: 800;
+    gap: 5px;
+    justify-content: center;
+    min-width: 58px;
+    padding: 6px 10px;
+    white-space: nowrap;
+}
+
+body.model-review.change-list .review-comment {
+    color: #334155;
+    display: inline-block;
+    max-width: 420px;
+    overflow-wrap: anywhere;
+}
+
+body.model-review.change-list #changelist table tbody td:last-child {
+    color: #64748b;
+    min-width: 135px;
+}
+
+@media (max-width: 640px) {
+    body.model-review.change-list .review-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-review.change-list .review-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-review.change-list #changelist table {
+        min-width: 980px;
+    }
+
+    body.model-review.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-review.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+}
+
+body.model-order.change-list .order-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-order.change-list .order-list-copy {
+    min-width: 0;
+}
+
+body.model-order.change-list .order-list-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-order.change-list .order-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-order.change-list .order-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-order.change-list .order-list-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-order.change-list .order-list-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-order.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-order.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-order.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-order.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-order.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-order.change-list #toolbar form {
+    display: block;
+}
+
+body.model-order.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-order.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-order.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-order.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-order.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-order.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-order.change-list #changelist table {
+    table-layout: auto;
+}
+
+body.model-order.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    font-size: 14px !important;
+    font-weight: 800;
+    padding: 13px 10px;
+    white-space: nowrap;
+}
+
+body.model-order.change-list #changelist table tbody th,
+body.model-order.change-list #changelist table tbody td {
+    font-size: 16px !important;
+    line-height: 1.4;
+    padding: 13px 10px;
+    vertical-align: middle;
+}
+
+body.model-order.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-order.change-list #changelist table tbody th a {
+    font-size: 17px !important;
+    font-weight: 700;
+}
+
+body.model-order.change-list .field-customer_name {
+    min-width: 120px;
+}
+
+body.model-order.change-list .field-customer_email {
+    min-width: 190px;
+}
+
+body.model-order.change-list .order-total-amount {
+    color: #0f766e;
+    font-size: 16px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+body.model-order.change-list .order-payment-method,
+body.model-order.change-list .order-payment-status,
+body.model-order.change-list .order-status-badge {
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 15px !important;
+    font-weight: 750;
+    justify-content: center;
+    line-height: 1.4;
+    padding: 8px 12px;
+    text-align: center;
+}
+
+body.model-order.change-list .order-payment-method--cod {
+    background: #fff1df;
+    border: 1px solid #fed7aa;
+    color: #9a4d00;
+}
+
+body.model-order.change-list .order-payment-method--vietqr {
+    background: #eaf2ff;
+    border: 1px solid #c9dcff;
+    color: #1d4ed8;
+}
+
+body.model-order.change-list .order-payment-method--transfer {
+    background: #eaf5ff;
+    border: 1px solid #d5e9fb;
+    color: #245c86;
+}
+
+body.model-order.change-list .order-payment-method--legacy {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+}
+
+body.model-order.change-list .order-payment-status--paid,
+body.model-order.change-list .order-status-badge--completed,
+body.model-order.change-list .order-status-badge--delivered {
+    background: #ecfdf3;
+    border: 1px solid #bbf7d0;
+    color: #16794b;
+}
+
+body.model-order.change-list .order-payment-status--unpaid,
+body.model-order.change-list .order-status-badge--processing,
+body.model-order.change-list .order-status-badge--received {
+    background: #fff7e6;
+    border: 1px solid #fde3a7;
+    color: #9a5b05;
+}
+
+body.model-order.change-list .order-status-badge--delivering {
+    background: #eaf5ff;
+    border: 1px solid #d5e9fb;
+    color: #245c86;
+}
+
+body.model-order.change-list .order-status-badge--cancelled {
+    background: #fff0ef;
+    border: 1px solid #fecaca;
+    color: #b42318;
+}
+
+@media (max-width: 640px) {
+    body.model-order.change-list .order-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-order.change-list .order-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-order.change-list #changelist table {
+        min-width: 1250px;
+    }
+
+    body.model-order.change-list .order-payment-method,
+    body.model-order.change-list .order-payment-status,
+    body.model-order.change-list .order-status-badge {
+        font-size: 14px !important;
+    }
+
+    body.model-order.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-order.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+}
+
+body.model-useraddress.change-list .address-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-useraddress.change-list .address-list-copy {
+    min-width: 0;
+}
+
+body.model-useraddress.change-list .address-list-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-useraddress.change-list .address-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-useraddress.change-list .address-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-useraddress.change-list .address-list-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-useraddress.change-list .address-list-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-useraddress.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-useraddress.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-useraddress.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-useraddress.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-useraddress.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-useraddress.change-list #toolbar form {
+    display: block;
+}
+
+body.model-useraddress.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-useraddress.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-useraddress.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-useraddress.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-useraddress.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-useraddress.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-useraddress.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    font-size: 15px !important;
+    font-weight: 800;
+    padding: 13px 12px;
+    white-space: nowrap;
+}
+
+body.model-useraddress.change-list #changelist table tbody th,
+body.model-useraddress.change-list #changelist table tbody td {
+    font-size: 17px !important;
+    line-height: 1.45;
+    padding: 14px 12px;
+    vertical-align: middle;
+}
+
+body.model-useraddress.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-useraddress.change-list #changelist table tbody th a {
+    font-size: 17px !important;
+    font-weight: 700;
+}
+
+body.model-useraddress.change-list .field-user {
+    min-width: 190px;
+}
+
+body.model-useraddress.change-list .field-address_preview {
+    min-width: 280px;
+    max-width: 540px;
+}
+
+body.model-useraddress.change-list .saved-address-preview {
+    color: #334155;
+    display: inline-block;
+    overflow-wrap: anywhere;
+}
+
+body.model-useraddress.change-list .saved-address-status {
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 14px !important;
+    font-weight: 750;
+    line-height: 1.4;
+    padding: 7px 12px;
+    white-space: nowrap;
+}
+
+body.model-useraddress.change-list .saved-address-status--default {
+    background: #ecfdf3;
+    border: 1px solid #bbf7d0;
+    color: #16794b;
+}
+
+body.model-useraddress.change-list .saved-address-status--other {
+    background: #eaf5ff;
+    border: 1px solid #d5e9fb;
+    color: #245c86;
+}
+
+@media (max-width: 640px) {
+    body.model-useraddress.change-list .address-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-useraddress.change-list .address-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-useraddress.change-list #changelist table {
+        min-width: 980px;
+    }
+
+    body.model-useraddress.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-useraddress.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
+    }
+}
+
+#nav-sidebar tbody tr.model-useraddress td {
+    width: 72px;
+}
+
+#nav-sidebar tbody tr.model-useraddress th a {
+    align-items: center;
+    font-size: 14px !important;
+    gap: 8px;
+    justify-content: flex-start;
+    line-height: 1.25;
+    min-height: 58px;
+    overflow-wrap: normal;
+    padding: 7px 8px;
+    text-wrap: balance;
+}
+
+body.model-productimage.change-list .product-image-list-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(45, 212, 191, 0.18), transparent 30%),
+        linear-gradient(120deg, #ffffff 0%, #f2fbfa 100%);
+    border: 1px solid #cfe7e4;
+    border-left: 5px solid #0f766e;
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-productimage.change-list .product-image-list-copy {
+    min-width: 0;
+}
+
+body.model-productimage.change-list .product-image-list-eyebrow {
+    color: #0f766e;
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-productimage.change-list .product-image-list-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-productimage.change-list .product-image-list-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-productimage.change-list .product-image-list-count {
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    color: #166534;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-productimage.change-list .product-image-list-count-value {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-productimage.change-list .object-tools a.addlink {
+    background: #0f766e;
+    border-radius: 9px;
+    box-shadow: 0 5px 12px rgba(15, 118, 110, 0.2);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 750;
+    padding: 10px 16px;
+    text-transform: none;
+}
+
+body.model-productimage.change-list .object-tools a.addlink:hover {
+    background: #115e59;
+    transform: translateY(-1px);
+}
+
+body.model-productimage.change-list #changelist {
+    border-color: #d7e5ea;
+    border-radius: 14px;
+}
+
+body.model-productimage.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-productimage.change-list #changelist-filter h3 {
+    color: #334155;
+    margin-top: 16px;
+}
+
+body.model-productimage.change-list #changelist-filter li a {
+    margin: 3px 9px;
+    padding: 9px 10px;
+}
+
+body.model-productimage.change-list #toolbar {
+    border-color: #dbe5ef;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+}
+
+body.model-productimage.change-list #toolbar form {
+    display: block;
+}
+
+body.model-productimage.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-productimage.change-list #toolbar form label {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 20px;
+    justify-content: center;
+    margin: 0;
+}
+
+body.model-productimage.change-list #toolbar form label img {
+    display: block;
+    height: 16px;
+    width: 16px;
+}
+
+body.model-productimage.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-productimage.change-list #toolbar form input[type="submit"] {
+    background: #0f766e;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-productimage.change-list #toolbar form input[type="submit"]:hover {
+    background: #115e59;
+}
+
+body.model-productimage.change-list #changelist table thead th {
+    background: #f0f7f8;
+    color: #475569;
+    font-size: 15px !important;
+    font-weight: 800;
+    padding: 13px 12px;
+    white-space: nowrap;
+}
+
+body.model-productimage.change-list #changelist table tbody th,
+body.model-productimage.change-list #changelist table tbody td {
+    font-size: 17px !important;
+    line-height: 1.45;
+    padding: 14px 12px;
+    vertical-align: middle;
+}
+
+body.model-productimage.change-list #changelist table tbody tr:hover {
+    background: #f2fbfa;
+}
+
+body.model-productimage.change-list #changelist table tbody th a {
+    font-size: 17px !important;
+    font-weight: 700;
+}
+
+body.model-productimage.change-list .field-product {
+    min-width: 280px;
+}
+
+body.model-productimage.change-list .product-image-status {
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 14px !important;
+    font-weight: 750;
+    line-height: 1.4;
+    padding: 7px 12px;
+    white-space: nowrap;
+}
+
+body.model-productimage.change-list .product-image-status--available {
+    background: #ecfdf3;
+    border: 1px solid #bbf7d0;
+    color: #16794b;
+}
+
+body.model-productimage.change-list .product-image-status--missing {
+    background: #fff0ef;
+    border: 1px solid #fecaca;
+    color: #b42318;
+}
+
+@media (max-width: 640px) {
+    body.model-productimage.change-list .product-image-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-productimage.change-list .product-image-list-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-productimage.change-list #changelist table {
+        min-width: 800px;
+    }
+
+    body.model-productimage.change-list #toolbar form > div {
+        gap: 7px;
+    }
+
+    body.model-productimage.change-list #toolbar form input[type="submit"] {
+        padding: 0 12px;
     }
 }
 
