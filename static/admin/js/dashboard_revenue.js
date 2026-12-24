@@ -390,7 +390,35 @@ class DashboardDonutChart {
         validPoints.forEach((point, index) => {
             const x = left + slotWidth * (index + 0.5);
             const y = bottom - (point.value / maximum) * plotHeight;
+            const attachDailyRevenueEvents = (target, keyboardAccessible = false) => {
+                if (keyboardAccessible) target.setAttribute('tabindex', '0');
+                target.setAttribute(
+                    'aria-label',
+                    `${point.label}: ${new Intl.NumberFormat('vi-VN').format(point.value)} ${unit}, ${point.orders || 0} đơn hoàn thành`
+                );
+                target.addEventListener('mouseenter', (event) => this.showDailyRevenueTooltip(event, point));
+                target.addEventListener('focus', (event) => this.showDailyRevenueTooltip(event, point));
+                target.addEventListener('click', (event) => this.showDailyRevenueTooltip(event, point));
+                target.addEventListener('mouseleave', () => this.hideTooltip());
+                target.addEventListener('blur', () => this.hideTooltip());
+            };
+
             if (chartType === 'bar') {
+                let hoverTarget = null;
+                if (options.dailyRevenueDetails) {
+                    hoverTarget = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    hoverTarget.setAttribute('x', left + slotWidth * index);
+                    hoverTarget.setAttribute('y', top);
+                    hoverTarget.setAttribute('width', slotWidth);
+                    hoverTarget.setAttribute('height', plotHeight);
+                    hoverTarget.setAttribute('fill', 'transparent');
+                    hoverTarget.setAttribute('class', 'daily-revenue-hover-target');
+                    hoverTarget.style.pointerEvents = 'all';
+                    hoverTarget.style.cursor = 'pointer';
+                    attachDailyRevenueEvents(hoverTarget, true);
+                    this.svg.appendChild(hoverTarget);
+                }
+
                 const bar = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
                 const barHeight = Math.max(0, bottom - y);
                 const visibleBarHeight = Math.max(2, barHeight);
@@ -402,10 +430,18 @@ class DashboardDonutChart {
                 bar.setAttribute('rx', '5');
                 bar.setAttribute('fill', options.barGradient ? 'url(#daily-revenue-gradient)' : color);
                 bar.setAttribute('class', `series-bar${options.barClass ? ` ${options.barClass}` : ''}`);
-                const tooltip = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-                tooltip.textContent = `${point.label}: ${new Intl.NumberFormat('vi-VN').format(point.value)} ${unit}`;
-                bar.appendChild(tooltip);
+                if (options.dailyRevenueDetails) {
+                    attachDailyRevenueEvents(bar);
+                } else {
+                    const tooltip = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+                    tooltip.textContent = `${point.label}: ${new Intl.NumberFormat('vi-VN').format(point.value)} ${unit}`;
+                    bar.appendChild(tooltip);
+                }
                 this.svg.appendChild(bar);
+                if (hoverTarget) {
+                    hoverTarget.addEventListener('focus', () => bar.classList.add('daily-revenue-target-focused'));
+                    hoverTarget.addEventListener('blur', () => bar.classList.remove('daily-revenue-target-focused'));
+                }
                 if (validPoints.length <= 12 || options.showValueLabels) {
                     const valueLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
                     valueLabel.setAttribute('x', x);
@@ -615,6 +651,7 @@ class DashboardDonutChart {
                     xLabelClass: 'daily-revenue-x-label',
                     barClass: 'daily-revenue-bar',
                     barGradient: true,
+                    dailyRevenueDetails: true,
                 }
             );
             return;
@@ -771,6 +808,79 @@ class DashboardDonutChart {
             item.appendChild(text);
             legend.appendChild(item);
         });
+    }
+
+    showDailyRevenueTooltip(event, point) {
+        let tooltip = this.container.querySelector('.daily-revenue-tooltip');
+        if (!tooltip) {
+            tooltip = document.createElement('div');
+            tooltip.className = 'chart-tooltip daily-revenue-tooltip';
+            tooltip.setAttribute('role', 'tooltip');
+            tooltip.setAttribute('aria-live', 'polite');
+            this.container.appendChild(tooltip);
+        }
+
+        const format = (value) => new Intl.NumberFormat('vi-VN').format(Number(value) || 0);
+        const appendRow = (parent, label, value, className = '') => {
+            const row = document.createElement('div');
+            row.className = `daily-revenue-tooltip-row${className ? ` ${className}` : ''}`;
+            const rowLabel = document.createElement('span');
+            rowLabel.textContent = label;
+            const rowValue = document.createElement('strong');
+            rowValue.textContent = value;
+            row.append(rowLabel, rowValue);
+            parent.appendChild(row);
+        };
+
+        tooltip.replaceChildren();
+        const heading = document.createElement('div');
+        heading.className = 'chart-tooltip-header';
+        heading.textContent = `Ngày ${point.label}`;
+        tooltip.appendChild(heading);
+        appendRow(tooltip, 'Doanh thu', `${format(point.revenue)} đ`, 'daily-revenue-tooltip-total');
+        appendRow(tooltip, 'Đơn hoàn thành', format(point.orders));
+
+        const categories = Array.isArray(point.categories) ? point.categories : [];
+        if (categories.length) {
+            const categoryHeading = document.createElement('div');
+            categoryHeading.className = 'daily-revenue-tooltip-section';
+            categoryHeading.textContent = 'Sản phẩm theo danh mục';
+            tooltip.appendChild(categoryHeading);
+            categories.forEach((category) => {
+                appendRow(tooltip, category.label, `${format(category.quantity)} sản phẩm`);
+            });
+        } else {
+            const empty = document.createElement('div');
+            empty.className = 'daily-revenue-tooltip-empty';
+            empty.textContent = 'Không có sản phẩm trong đơn hoàn thành ngày này.';
+            tooltip.appendChild(empty);
+        }
+
+        tooltip.classList.add('active');
+        const targetRect = event.currentTarget.getBoundingClientRect();
+        const halfTooltipWidth = tooltip.offsetWidth / 2;
+        const hasPointerCoordinates = event.type !== 'focus'
+            && Number.isFinite(event.clientX)
+            && Number.isFinite(event.clientY);
+        const targetCenter = hasPointerCoordinates
+            ? event.clientX
+            : targetRect.left + targetRect.width / 2;
+        const targetY = hasPointerCoordinates
+            ? event.clientY
+            : targetRect.top + targetRect.height / 2;
+        const viewportWidth = document.documentElement.clientWidth;
+        const left = Math.max(
+            halfTooltipWidth + 8,
+            Math.min(targetCenter, viewportWidth - halfTooltipWidth - 8),
+        );
+        const topAbove = targetY - tooltip.offsetHeight - 10;
+        const preferredTop = topAbove >= 8
+            ? topAbove
+            : targetY + 10;
+        const maxTop = Math.max(8, document.documentElement.clientHeight - tooltip.offsetHeight - 8);
+        const top = Math.max(8, Math.min(preferredTop, maxTop));
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
     }
 
     showTooltip(event, segment) {

@@ -1,5 +1,4 @@
 {% extends 'base.html' %}
-{% load static %}
 {% load money_filters %}
 
 {% block title %}Thanh toán giỏ hàng - HUY PHÁT STORE{% endblock %}
@@ -98,12 +97,17 @@
                         <strong id="checkout-rank-discount-amount">-{{ checkout_benefits.rank_discount_amount|money }}</strong>
                     </div>
                     <div style="display:flex; justify-content:space-between; gap:16px; margin-bottom:8px;">
-                        <span id="checkout-extra-discount-label">Ưu đãi điểm / mã giảm giá</span>
-                        <strong id="checkout-extra-discount-amount" aria-live="polite">0đ</strong>
+                        <span>Voucher</span>
+                        <strong id="checkout-coupon-discount-amount" aria-live="polite">0đ</strong>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; gap:16px; margin-bottom:8px;">
+                        <span>Điểm thành viên</span>
+                        <strong id="checkout-points-discount-amount" aria-live="polite">0đ</strong>
                     </div>
                     <small id="checkout-coupon-preview-message" role="status" style="display:block; min-height:1.2em; color:#b91c1c;"></small>
+                    <div id="checkout-applied-coupons" class="checkout-applied-coupons" aria-live="polite"></div>
                     <div style="display:flex; justify-content:space-between; gap:16px; margin-top:12px; padding-top:12px; border-top:1px solid #e5e7eb;">
-                        <span id="checkout-final-total-label">Tạm tính sau ưu đãi hạng</span>
+                        <span>Tạm tính sau ưu đãi</span>
                         <strong id="checkout-final-total">{{ checkout_benefits.amount_after_rank_discount|money }}</strong>
                     </div>
                 </div>
@@ -188,41 +192,24 @@
                     </div>
                     <fieldset class="checkout-benefits">
                         <legend class="checkout-benefits__legend">Ưu đãi thành viên</legend>
-                        <p class="checkout-benefits__intro">
-                            Hạng {{ checkout_benefits.current_rank.name }} được giảm {{ checkout_benefits.current_rank.discount_percent }}% tự động.
-                            Bạn có {{ checkout_benefits.points_balance }} điểm.
+                        <p class="checkout-benefits__intro checkout-benefits__summary">
+                            <span class="checkout-benefits__rank">
+                                {{ checkout_benefits.current_rank.name }} · Giảm {{ checkout_benefits.current_rank.discount_percent }}% tự động
+                            </span>
+                            <span class="checkout-benefits__points">{{ checkout_benefits.points_balance }} điểm tích lũy</span>
                         </p>
-                        <label class="checkout-benefits__choice">
-                            <input type="radio" name="benefit_mode" value="none" checked>
-                            Không dùng thêm ưu đãi
-                        </label>
-                        <label class="checkout-benefits__choice">
-                            <input type="radio" name="benefit_mode" value="points">
-                            Dùng điểm
-                        </label>
+                        {% include "partials/checkout_voucher_picker.html" %}
                         <div class="checkout-benefits__details">
-                            <label class="checkout-benefits__field-label" for="points_to_redeem">Số điểm muốn dùng</label>
-                            <input id="points_to_redeem" name="points_to_redeem" type="number" min="0" max="{{ checkout_benefits.max_redeemable_points }}" step="1" value="0" disabled>
-                            <small>Tối đa {{ checkout_benefits.max_redeemable_points }} điểm. 1 điểm = 100đ; dùng tối đa {{ checkout_benefits.point_redemption_cap_percent }}% tiền hàng và không quá {{ checkout_benefits.point_redemption_max_amount|money }} mỗi đơn. Không cộng cùng voucher.</small>
+                            <label class="checkout-benefits__field-label" for="points_to_redeem">Dùng điểm tích lũy</label>
+                            <input id="points_to_redeem" name="points_to_redeem" type="number" min="0" max="{{ checkout_benefits.max_redeemable_points }}" step="1" value="0">
+                            <small>Tối đa <span id="checkout-max-points">{{ checkout_benefits.max_redeemable_points }}</span> điểm · 1 điểm = 100đ; điểm cuối chỉ trừ phần còn thiếu.</small>
                         </div>
-                        <label class="checkout-benefits__choice">
-                            <input type="radio" name="benefit_mode" value="coupon">
-                            Dùng mã giảm giá
-                        </label>
                         <div class="checkout-benefits__details checkout-benefits__details--coupon">
-                            <span class="checkout-benefits__field-label">Voucher đã đổi</span>
-                            <button class="checkout-voucher-picker__trigger" id="checkout-voucher-picker-trigger" type="button" disabled>
-                                <i class="fa-solid fa-ticket" aria-hidden="true"></i>
-                                <span id="checkout-voucher-picker-label">Chọn voucher của tôi</span>
-                                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                            </button>
-                            <small id="checkout-voucher-selection-status" class="checkout-voucher-picker__selection-status" aria-live="polite"></small>
-                            <label class="checkout-benefits__field-label" for="coupon_code">Hoặc nhập mã giảm giá thông thường</label>
-                            <input id="coupon_code" name="coupon_code" type="text" maxlength="40" placeholder="Nhập mã giảm giá" disabled>
-                            <small>Chọn voucher đã đổi hoặc nhập mã thường. Không cộng cùng điểm trực tiếp.</small>
+                            <label class="checkout-benefits__field-label" for="coupon_code">Mã giảm giá thêm <span>(không bắt buộc)</span></label>
+                            <input id="coupon_code" name="coupon_code" type="text" maxlength="40" placeholder="Nhập mã giảm giá">
+                            <small>Dùng cùng voucher và điểm nếu đủ điều kiện.</small>
                         </div>
                     </fieldset>
-                    {% include "partials/checkout_voucher_picker.html" %}
 
                     <button class="checkout-submit-button" type="submit"{% if not can_checkout %} disabled{% endif %}>
                         <span>Xác nhận đặt hàng</span>
@@ -238,27 +225,93 @@
     </div>
 </section>
 
-<script src="{% static 'js/checkout_voucher_picker.js' %}?v=20261113-picker-1" defer></script>
 <script>
 (() => {
-    const choices = document.querySelectorAll('input[name="benefit_mode"]');
     const pointsInput = document.getElementById('points_to_redeem');
     const couponInput = document.getElementById('coupon_code');
     const summary = document.getElementById('checkout-price-summary');
-    const extraDiscountLabel = document.getElementById('checkout-extra-discount-label');
-    const extraDiscountAmount = document.getElementById('checkout-extra-discount-amount');
-    const finalTotalLabel = document.getElementById('checkout-final-total-label');
+    const couponDiscountAmount = document.getElementById('checkout-coupon-discount-amount');
+    const pointsDiscountAmount = document.getElementById('checkout-points-discount-amount');
     const finalTotal = document.getElementById('checkout-final-total');
     const previewMessage = document.getElementById('checkout-coupon-preview-message');
-    if (!choices.length || !pointsInput || !couponInput || !summary) return;
+    const appliedCoupons = document.getElementById('checkout-applied-coupons');
+    const maxPointsLabel = document.getElementById('checkout-max-points');
+    const voucherDialog = document.getElementById('checkout-voucher-dialog');
+    const voucherOpen = document.getElementById('checkout-voucher-open');
+    const voucherApply = document.getElementById('checkout-voucher-apply');
+    const voucherBack = document.getElementById('checkout-voucher-back');
+    const voucherClose = document.getElementById('checkout-voucher-close');
+    const selectedCouponIds = document.getElementById('selected-customer-coupon-ids');
+    const selectedCouponCount = document.getElementById('checkout-voucher-selected-count');
+    const selectedCouponSummary = document.getElementById('checkout-voucher-selected-summary');
+    if (!pointsInput || !couponInput || !summary) return;
 
     const subtotalAmount = Number(summary.dataset.subtotalAmount);
-    const afterRankAmount = Number(summary.dataset.afterRankAmount);
-    let couponDiscountAmount = 0;
     let previewRequestId = 0;
     let previewTimer;
     const formatMoney = amount => `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
-    const selectedMode = () => document.querySelector('input[name="benefit_mode"]:checked').value;
+    const voucherCheckboxes = voucherDialog
+        ? Array.from(voucherDialog.querySelectorAll('[data-customer-coupon-id]'))
+        : [];
+    const readSelectedCouponIds = () => (
+        selectedCouponIds && selectedCouponIds.value
+            ? selectedCouponIds.value.split(',').filter(Boolean)
+            : []
+    );
+    const syncVoucherDialog = () => {
+        const selected = new Set(readSelectedCouponIds());
+        voucherCheckboxes.forEach(checkbox => {
+            checkbox.checked = selected.has(checkbox.dataset.customerCouponId);
+        });
+    };
+    const renderSelectedVouchers = selectedIds => {
+        if (selectedCouponCount) selectedCouponCount.textContent = String(selectedIds.length);
+        if (!selectedCouponSummary) return;
+        selectedCouponSummary.replaceChildren();
+        const selected = new Set(selectedIds);
+        voucherCheckboxes.forEach(checkbox => {
+            if (!selected.has(checkbox.dataset.customerCouponId)) return;
+            const chip = document.createElement('span');
+            chip.className = 'checkout-voucher-selection__chip';
+            chip.textContent = checkbox.dataset.voucherTitle || checkbox.dataset.voucherCode;
+            selectedCouponSummary.appendChild(chip);
+        });
+        if (!selectedIds.length) {
+            const empty = document.createElement('span');
+            empty.className = 'checkout-voucher-selection__empty';
+            empty.textContent = 'Chưa chọn voucher.';
+            selectedCouponSummary.appendChild(empty);
+        }
+    };
+    const closeVoucherDialog = () => {
+        syncVoucherDialog();
+        if (voucherDialog && voucherDialog.open) voucherDialog.close();
+    };
+    if (voucherOpen && voucherDialog) {
+        voucherOpen.addEventListener('click', () => {
+            syncVoucherDialog();
+            if (typeof voucherDialog.showModal === 'function') voucherDialog.showModal();
+        });
+    }
+    if (voucherBack) voucherBack.addEventListener('click', closeVoucherDialog);
+    if (voucherClose) voucherClose.addEventListener('click', closeVoucherDialog);
+    if (voucherDialog) {
+        voucherDialog.addEventListener('cancel', syncVoucherDialog);
+        voucherDialog.addEventListener('click', event => {
+            if (event.target === voucherDialog) closeVoucherDialog();
+        });
+    }
+    if (voucherApply) {
+        voucherApply.addEventListener('click', () => {
+            const selectedIds = voucherCheckboxes
+                .filter(checkbox => checkbox.checked && !checkbox.disabled)
+                .map(checkbox => checkbox.dataset.customerCouponId);
+            if (selectedCouponIds) selectedCouponIds.value = selectedIds.join(',');
+            renderSelectedVouchers(selectedIds);
+            if (voucherDialog && voucherDialog.open) voucherDialog.close();
+            previewBenefits();
+        });
+    }
 
     const clampPoints = () => {
         if (pointsInput.value === '') return;
@@ -271,42 +324,11 @@
         }
     };
 
-    const renderSummary = () => {
-        const mode = selectedMode();
-        let discountAmount = 0;
-        if (mode === 'points') {
-            const points = Math.max(0, Number(pointsInput.value) || 0);
-            discountAmount = Math.min(points * 100, afterRankAmount);
-            extraDiscountLabel.textContent = 'Ưu đãi dùng điểm';
-        } else if (mode === 'coupon') {
-            discountAmount = couponDiscountAmount;
-            const code = couponInput.value.trim().toUpperCase();
-            extraDiscountLabel.textContent = code ? `Mã ưu đãi ${code}` : 'Ưu đãi mã giảm giá';
-        } else {
-            extraDiscountLabel.textContent = 'Ưu đãi điểm / mã giảm giá';
-        }
-
-        extraDiscountAmount.textContent = discountAmount
-            ? `-${formatMoney(discountAmount)}`
-            : '0đ';
-        finalTotalLabel.textContent = mode === 'none'
-            ? 'Tạm tính sau ưu đãi hạng:'
-            : 'Tạm tính sau ưu đãi hạng và điểm/mã:';
-        finalTotal.textContent = formatMoney(Math.max(0, afterRankAmount - discountAmount));
-    };
-
-    const previewCoupon = async () => {
-        const code = couponInput.value.trim();
+    const previewBenefits = async () => {
         const requestId = ++previewRequestId;
-        couponDiscountAmount = 0;
-        if (!code || selectedMode() !== 'coupon') {
-            previewMessage.textContent = '';
-            renderSummary();
-            return;
-        }
-
-        previewMessage.textContent = 'Đang kiểm tra mã ưu đãi...';
-        renderSummary();
+        const code = couponInput.value.trim();
+        const points = pointsInput.value || '0';
+        previewMessage.textContent = 'Đang kiểm tra voucher và điểm...';
         const csrfInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
         try {
             const response = await fetch(summary.dataset.couponPreviewUrl, {
@@ -317,68 +339,85 @@
                 },
                 body: new URLSearchParams({
                     coupon_code: code,
+                    points_to_redeem: points,
+                    selected_customer_coupon_ids: selectedCouponIds
+                        ? selectedCouponIds.value
+                        : '',
                     subtotal_amount: String(subtotalAmount),
                     items: summary.dataset.checkoutItems,
                 }),
             });
             const result = await response.json();
-            if (requestId !== previewRequestId || selectedMode() !== 'coupon' || code !== couponInput.value.trim()) return;
+            if (requestId !== previewRequestId) return;
             if (!response.ok) {
-                previewMessage.textContent = result.error || 'Không thể áp dụng mã ưu đãi này.';
+                if (Number.isFinite(Number(result.max_redeemable_points))) {
+                    const maximumPoints = Math.max(0, Number(result.max_redeemable_points));
+                    pointsInput.max = String(maximumPoints);
+                    if (maxPointsLabel) maxPointsLabel.textContent = String(maximumPoints);
+                    if (Number(pointsInput.value) > maximumPoints) {
+                        pointsInput.value = String(maximumPoints);
+                        previewBenefits();
+                        return;
+                    }
+                }
+                previewMessage.textContent = result.error || 'Không thể áp dụng ưu đãi này.';
             } else {
-                couponDiscountAmount = Math.max(0, Number(result.discount_amount) || 0);
-                previewMessage.textContent = couponDiscountAmount
-                    ? 'Mã ưu đãi đã được áp dụng vào tạm tính.'
-                    : 'Mã hợp lệ nhưng không làm thay đổi số tiền thanh toán.';
+                const couponDiscount = Math.max(0, Number(result.coupon_discount_amount) || 0);
+                const pointsDiscount = Math.max(0, Number(result.points_discount_amount) || 0);
+                const maximumPoints = Math.max(0, Number(result.max_redeemable_points) || 0);
+                pointsInput.max = String(maximumPoints);
+                if (maxPointsLabel) maxPointsLabel.textContent = String(maximumPoints);
+                if (Number(pointsInput.value) > maximumPoints) {
+                    pointsInput.value = String(maximumPoints);
+                    previewBenefits();
+                    return;
+                }
+                couponDiscountAmount.textContent = couponDiscount
+                    ? `-${formatMoney(couponDiscount)}`
+                    : '0đ';
+                pointsDiscountAmount.textContent = pointsDiscount
+                    ? `-${formatMoney(pointsDiscount)}`
+                    : '0đ';
+                finalTotal.textContent = formatMoney(Math.max(0, Number(result.total_amount) || 0));
+                if (appliedCoupons) {
+                    appliedCoupons.replaceChildren();
+                    (result.applied_coupons || []).forEach(coupon => {
+                        const badge = document.createElement('span');
+                        badge.className = 'checkout-applied-coupons__badge';
+                        badge.textContent = `${coupon.code} · -${formatMoney(Number(coupon.discount_amount) || 0)}`;
+                        appliedCoupons.appendChild(badge);
+                    });
+                }
+                const appliedCodes = (result.applied_coupons || []).map(coupon => coupon.code);
+                previewMessage.textContent = appliedCodes.length
+                    ? `Đã áp dụng voucher: ${appliedCodes.join(', ')}.`
+                    : pointsDiscount
+                        ? 'Điểm thành viên đã được áp dụng.'
+                        : 'Không có voucher phù hợp trong đơn hàng.';
             }
-            renderSummary();
         } catch (error) {
             if (requestId !== previewRequestId) return;
             previewMessage.textContent = 'Không thể kiểm tra mã lúc này. Vui lòng thử lại.';
-            renderSummary();
         }
     };
 
+    const schedulePreview = () => {
+        clearTimeout(previewTimer);
+        previewRequestId += 1;
+        previewTimer = setTimeout(previewBenefits, 250);
+    };
     pointsInput.addEventListener('input', () => {
         clampPoints();
-        renderSummary();
+        schedulePreview();
     });
     pointsInput.addEventListener('change', () => {
         clampPoints();
-        renderSummary();
+        schedulePreview();
     });
-    couponInput.addEventListener('input', () => {
-        clearTimeout(previewTimer);
-        previewRequestId += 1;
-        couponDiscountAmount = 0;
-        previewMessage.textContent = '';
-        renderSummary();
-        if (selectedMode() === 'coupon') {
-            previewTimer = setTimeout(previewCoupon, 350);
-        }
-    });
-    couponInput.addEventListener('change', () => {
-        clearTimeout(previewTimer);
-        previewCoupon();
-    });
-
-    const updateBenefitInputs = () => {
-        const selected = selectedMode();
-        pointsInput.disabled = selected !== 'points';
-        couponInput.disabled = selected !== 'coupon';
-        if (selected !== 'points') pointsInput.value = '0';
-        if (selected !== 'coupon') {
-            couponInput.value = '';
-            couponDiscountAmount = 0;
-            previewMessage.textContent = '';
-            previewRequestId += 1;
-        }
-        if (selected === 'points') clampPoints();
-        renderSummary();
-        if (selected === 'coupon' && couponInput.value.trim()) previewCoupon();
-    };
-    choices.forEach(choice => choice.addEventListener('change', updateBenefitInputs));
-    updateBenefitInputs();
+    couponInput.addEventListener('input', schedulePreview);
+    couponInput.addEventListener('change', previewBenefits);
+    renderSelectedVouchers(readSelectedCouponIds());
+    previewBenefits();
 })();
 </script>
 <script>

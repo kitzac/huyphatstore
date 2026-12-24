@@ -1,0 +1,28 @@
+{% if brands %}
+<section class="home-category-brands" aria-labelledby="{{ heading_id }}">
+    <div class="container">
+        <div class="home-category-brands__panel">
+            <div class="home-category-brands__heading">
+                <h2 id="{{ heading_id }}">{{ heading }}</h2>
+            </div>
+            <div class="home-category-brands__grid" id="{{ list_id }}" data-category-brand-list>
+                {% for brand in brands %}
+                <a
+                    class="home-category-brands__item"
+                    data-category-brand
+                    href="{% url 'product_list' %}?category={{ category }}&amp;brand={{ brand|urlencode }}"
+                    title="{{ brand }}"
+                >{{ brand }}</a>
+                {% endfor %}
+                <a
+                    class="home-category-brands__more"
+                    id="{{ more_id }}"
+                    data-category-brand-more
+                    href="{% url 'product_list' %}?category={{ category }}"
+                    hidden
+                >Xem thêm</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endif %}

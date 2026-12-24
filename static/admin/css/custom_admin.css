@@ -341,6 +341,7 @@ form .aligned {
     border: 1px solid #c4d5f3;
     border-radius: 8px;
     color: #172b4d;
+    display: none;
     margin: 10px 12px;
     min-height: 36px;
     padding: 8px 10px;
@@ -1278,6 +1279,10 @@ circle.chart-point[data-chart="orders"], rect.chart-point-last[data-chart="order
     display: grid;
     gap: 14px;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+#content-main > .dashboard-section:has(> .app-list-module) {
+    display: none !important;
 }
 
 .app-block {

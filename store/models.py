@@ -157,6 +157,41 @@ class ProductFavorite(models.Model):
         ]
 
 
+class ProductView(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="product_views",
+        verbose_name="Người dùng",
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="user_views",
+        verbose_name="Sản phẩm",
+    )
+    view_count = models.PositiveIntegerField(default=1, verbose_name="Số lượt xem")
+    recommendation_view_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Lượt xem dùng để xếp gợi ý",
+    )
+    last_viewed_at = models.DateTimeField(default=timezone.now, verbose_name="Xem lần cuối")
+
+    def __str__(self):
+        return f"{self.user} - {self.product} ({self.view_count} lượt)"
+
+    class Meta:
+        verbose_name = "Lượt xem sản phẩm"
+        verbose_name_plural = "Lượt xem sản phẩm"
+        ordering = ["-last_viewed_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "product"),
+                name="unique_user_product_view",
+            )
+        ]
+
+
 class ProductImage(models.Model):
     product = models.ForeignKey(
         Product,
@@ -270,6 +305,18 @@ class Coupon(models.Model):
     code = models.CharField(max_length=40, unique=True, verbose_name="Mã giảm giá")
     title = models.CharField(max_length=100, blank=True, verbose_name="Tên ưu đãi")
     description = models.TextField(blank=True, verbose_name="Mô tả ưu đãi")
+    is_recommendation_voucher = models.BooleanField(
+        default=False,
+        verbose_name="Voucher gợi ý sản phẩm",
+    )
+    recommendation_product = models.OneToOneField(
+        Product,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recommendation_voucher",
+        verbose_name="Sản phẩm gợi ý áp dụng",
+    )
     discount_type = models.CharField(
         max_length=10,
         choices=DISCOUNT_TYPES,
@@ -333,6 +380,10 @@ class Coupon(models.Model):
     def clean(self):
         super().clean()
         self.code = self.code.strip().upper()
+        if self.is_recommendation_voucher and not self.recommendation_product_id:
+            raise ValidationError(
+                {"recommendation_product": "Voucher gợi ý phải gắn với một sản phẩm."}
+            )
         if self.discount_value < 1:
             raise ValidationError({"discount_value": "Mức giảm phải lớn hơn 0."})
         if self.discount_type == "percent" and self.discount_value > 100:
@@ -380,11 +431,24 @@ class CustomerCoupon(models.Model):
         related_name="customer_coupons",
         verbose_name="Ưu đãi",
     )
+    recommendation_product = models.ForeignKey(
+        Product,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recommendation_coupon_claims",
+        verbose_name="Sản phẩm gợi ý",
+    )
     status = models.CharField(
         max_length=12,
         choices=STATUS_CHOICES,
         default="available",
         verbose_name="Trạng thái",
+    )
+    expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Hết hạn lúc",
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày đổi")
 
@@ -395,6 +459,12 @@ class CustomerCoupon(models.Model):
         verbose_name = "Ưu đãi của khách hàng"
         verbose_name_plural = "Ưu đãi của khách hàng"
         ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "recommendation_product"),
+                name="unique_user_recommendation_claim",
+            )
+        ]
 
 
 class Order(models.Model):
@@ -546,6 +616,45 @@ class Order(models.Model):
         verbose_name = "Đơn hàng"
         verbose_name_plural = "Đơn hàng"
         ordering = ["-created_at"]
+
+
+class OrderCoupon(models.Model):
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="applied_coupons",
+        verbose_name="Đơn hàng",
+    )
+    coupon = models.ForeignKey(
+        Coupon,
+        on_delete=models.PROTECT,
+        related_name="order_applications",
+        verbose_name="Mã giảm giá",
+    )
+    customer_coupon = models.ForeignKey(
+        CustomerCoupon,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_applications",
+        verbose_name="Voucher của khách hàng",
+    )
+    discount_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=0,
+        default=0,
+        verbose_name="Số tiền được giảm",
+    )
+
+    class Meta:
+        verbose_name = "Voucher áp dụng cho đơn hàng"
+        verbose_name_plural = "Voucher áp dụng cho đơn hàng"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("order", "coupon"),
+                name="unique_order_applied_coupon",
+            )
+        ]
 
 
 class PaymentTransaction(models.Model):

@@ -250,6 +250,193 @@ def _period_bounds(period):
     return start, end
 
 
+def get_recent_customer_registration_reply(question, limit=5):
+    normalized = normalize_admin_question(question)
+    asks_about_user = any(
+        phrase in normalized
+        for phrase in ("nguoi dung", "tai khoan", "khach hang", "user")
+    )
+    asks_about_registration = any(
+        phrase in normalized
+        for phrase in (
+            "tao tai khoan",
+            "tao tk",
+            "tao nguoi dung",
+            "dang ky",
+            "tai khoan moi",
+            "nguoi dung moi",
+            "user moi",
+            "moi tao",
+            "vua tao",
+            "moi dang ky",
+            "vua dang ky",
+            "gan nhat",
+            "moi nhat",
+            "gan day",
+        )
+    )
+    if not asks_about_user or not asks_about_registration:
+        return None
+
+    period = resolve_admin_reporting_period(question)
+    start, end = _period_bounds(period)
+    users = (
+        User.objects.exclude(role__iexact="admin")
+        .exclude(role__iexact="staff")
+    )
+    if start is not None:
+        users = users.filter(created_at__gte=start, created_at__lt=end)
+    users = users.order_by("-created_at", "-id")
+
+    if any(phrase in normalized for phrase in ("bao nhieu", "so luong")):
+        return f"Có {users.count()} tài khoản được tạo trong {period['label']}."
+
+    wants_list = any(
+        phrase in normalized
+        for phrase in ("danh sach", "liet ke", "nhung tai khoan", "cac tai khoan")
+    )
+    result_limit = limit if wants_list else 1
+    recent_users = list(users[:result_limit])
+    if not recent_users:
+        return f"Không tìm thấy tài khoản người dùng nào được tạo trong {period['label']}."
+
+    user_summaries = [
+        f"{user.name or 'Chưa có tên'} (ID #{user.pk}), tạo lúc "
+        f"{timezone.localtime(user.created_at).strftime('%d/%m/%Y %H:%M')}"
+        for user in recent_users
+    ]
+    if wants_list:
+        return (
+            f"{len(recent_users)} tài khoản mới nhất trong {period['label']}: "
+            + "; ".join(user_summaries)
+            + "."
+        )
+    return f"Tài khoản mới nhất trong {period['label']}: {user_summaries[0]}."
+
+
+def get_recent_customer_order_reply(question, limit=5):
+    normalized = normalize_admin_question(question)
+    asks_who = any(
+        phrase in normalized
+        for phrase in (
+            "nguoi dung nao",
+            "nguoi nao",
+            "khach hang nao",
+            "khach nao",
+            "ten khach hang",
+            "nguoi dat hang",
+            "khach dat hang",
+            "ten nguoi",
+        )
+    ) or bool(re.search(r"\bai\b.*\b(dat|mua)\b", normalized))
+    asks_about_order = any(
+        phrase in normalized
+        for phrase in (
+            "dat hang",
+            "dat don",
+            "don hang",
+            "mua hang",
+            "mua don",
+            "dat san pham",
+            "mua san pham",
+        )
+    ) or (
+        bool(re.search(r"\b(dat|mua)\b", normalized))
+        and not any(phrase in normalized for phrase in ("dat lich", "dat hen"))
+    )
+    if not asks_who or not asks_about_order:
+        return None
+
+    orders = Order.objects.prefetch_related("items").order_by("-created_at", "-id")
+    period = resolve_admin_reporting_period(question)
+    start, end = _period_bounds(period)
+    if start is not None:
+        orders = orders.filter(created_at__gte=start, created_at__lt=end)
+
+    if any(
+        phrase in normalized
+        for phrase in ("don hoan thanh", "don da hoan thanh", "hoan thanh don", "hoan tat don")
+    ):
+        orders = orders.filter(status="completed")
+        heading = "Các đơn hoàn thành gần nhất"
+        order_description = "đơn hoàn thành"
+    elif any(
+        phrase in normalized
+        for phrase in ("thanh toan thanh cong", "da thanh toan", "don da thanh toan")
+    ):
+        orders = orders.filter(payment_status="paid")
+        heading = "Các đơn đã thanh toán gần nhất"
+        order_description = "đơn đã thanh toán"
+    elif "thanh cong" in normalized:
+        orders = orders.exclude(status="cancelled")
+        heading = "Các đơn đặt thành công gần nhất (không gồm đơn đã hủy)"
+        order_description = "đơn đặt thành công (không gồm đơn đã hủy)"
+    else:
+        heading = "Các đơn hàng gần nhất"
+        order_description = "đơn hàng"
+
+    asks_who_has_no_orders = any(
+        phrase in normalized
+        for phrase in (
+            "chua dat don hang",
+            "chua dat hang",
+            "chua dat don",
+            "chua tung dat",
+            "chua bao gio dat",
+            "chua co don",
+            "khong dat hang",
+            "khong dat don",
+            "khong co don",
+            "chua mua hang",
+            "chua tung mua",
+            "khong mua hang",
+        )
+    )
+    if asks_who_has_no_orders:
+        customers = (
+            User.objects.exclude(role__iexact="admin")
+            .exclude(role__iexact="staff")
+            .exclude(id__in=orders.values("user_id"))
+            .order_by("name", "id")
+        )
+        total_customers = customers.count()
+        customer_rows = list(customers.values_list("name", "id")[:10])
+        if not customer_rows:
+            return f"Không có người dùng nào chưa có {order_description} trong {period['label']}."
+
+        customer_names = ", ".join(
+            f"{name or 'Chưa có tên'} (ID #{user_id})"
+            for name, user_id in customer_rows
+        )
+        more_count = total_customers - len(customer_rows)
+        if more_count:
+            customer_names += f" và {more_count} người dùng khác"
+        return (
+            f"Có {total_customers} người dùng chưa có {order_description} "
+            f"trong {period['label']}: {customer_names}."
+        )
+
+    recent_orders = list(orders[:limit])
+    if not recent_orders:
+        return f"Không tìm thấy đơn hàng phù hợp trong {period['label']}."
+
+    summaries = []
+    for order in recent_orders:
+        customer_name = order.customer_name or (
+            order.user.name if order.user_id else "Chưa có tên khách hàng"
+        )
+        products = ", ".join(
+            f"{item.product_name} × {item.quantity}"
+            for item in order.items.all()
+        ) or "Chưa có chi tiết sản phẩm"
+        created_at = timezone.localtime(order.created_at).strftime("%d/%m/%Y %H:%M")
+        summaries.append(
+            f"{created_at}: {customer_name} — {products}; "
+            f"đơn {order.get_status_display()}, thanh toán {order.get_payment_status_display()}"
+        )
+    return f"{heading} ({period['label']}): " + "; ".join(summaries) + "."
+
+
 def build_admin_ai_performance_context(question, today=None):
     period = resolve_admin_reporting_period(question, today=today)
     start, end = _period_bounds(period)

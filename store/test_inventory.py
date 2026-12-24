@@ -35,6 +35,26 @@ class InventoryManagementTests(TestCase):
         session["user_name"] = self.customer.name
         session.save()
 
+    def test_inventory_form_lists_products_as_checkboxes_without_reason_input(self):
+        admin_user = get_user_model().objects.create_superuser(
+            username="inventory-form-admin",
+            email="inventory-form-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:inventory_adjustment"))
+
+        self.assertEqual(response.status_code, 200)
+        form = response.context["form"]
+        self.assertIn("products", form.fields)
+        self.assertNotIn("reason", form.fields)
+        self.assertContains(response, 'type="checkbox"')
+        self.assertContains(response, 'id="inventory-select-all"')
+        self.assertContains(response, 'id="inventory-deselect-all"')
+        self.assertContains(response, self.product.name)
+        self.assertContains(response, "Tìm sản phẩm...")
+
     def test_inventory_adjustment_records_actor_reason_and_resulting_balance(self):
         admin_user = get_user_model().objects.create_superuser(
             username="inventory-admin",
@@ -46,9 +66,8 @@ class InventoryManagementTests(TestCase):
         response = self.client.post(
             reverse("admin:inventory_adjustment"),
             {
-                "product": self.product.pk,
+                "products": [self.product.pk],
                 "quantity_change": "4",
-                "reason": "Nhập hàng theo phiếu PN-001",
             },
         )
 
@@ -62,8 +81,79 @@ class InventoryManagementTests(TestCase):
         self.assertEqual(self.product.stock_quantity, 9)
         self.assertEqual(movement.quantity_change, 4)
         self.assertEqual(movement.stock_after, 9)
-        self.assertEqual(movement.reason, "Nhập hàng theo phiếu PN-001")
+        self.assertEqual(movement.reason, "Nhập hàng loạt từ trang quản lý tồn kho")
         self.assertEqual(movement.created_by, admin_user)
+
+    def test_inventory_adjustment_applies_one_quantity_to_every_selected_product(self):
+        admin_user = get_user_model().objects.create_superuser(
+            username="inventory-batch-admin",
+            email="inventory-batch-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin_user)
+        second_product = Product.objects.create(
+            name="Second Inventory Phone",
+            price=500000,
+            stock_quantity=2,
+        )
+
+        response = self.client.post(
+            reverse("admin:inventory_adjustment"),
+            {
+                "products": [self.product.pk, second_product.pk],
+                "quantity_change": "10",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("admin:inventory_adjustment"),
+            fetch_redirect_response=False,
+        )
+        self.product.refresh_from_db()
+        second_product.refresh_from_db()
+        self.assertEqual(self.product.stock_quantity, 15)
+        self.assertEqual(second_product.stock_quantity, 12)
+        self.assertEqual(
+            list(
+                InventoryMovement.objects.order_by("product_id").values_list(
+                    "quantity_change", flat=True
+                )
+            ),
+            [10, 10],
+        )
+        self.assertEqual(
+            InventoryMovement.objects.filter(created_by=admin_user).count(),
+            2,
+        )
+
+    def test_inventory_batch_rolls_back_if_any_product_would_go_negative(self):
+        admin_user = get_user_model().objects.create_superuser(
+            username="inventory-batch-rollback-admin",
+            email="inventory-batch-rollback@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin_user)
+        second_product = Product.objects.create(
+            name="Second Inventory Phone",
+            price=500000,
+            stock_quantity=1,
+        )
+
+        response = self.client.post(
+            reverse("admin:inventory_adjustment"),
+            {
+                "products": [self.product.pk, second_product.pk],
+                "quantity_change": "-2",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.product.refresh_from_db()
+        second_product.refresh_from_db()
+        self.assertEqual(self.product.stock_quantity, 5)
+        self.assertEqual(second_product.stock_quantity, 1)
+        self.assertFalse(InventoryMovement.objects.exists())
 
     def test_inventory_history_changelist_renders_after_stock_adjustment(self):
         admin_user = get_user_model().objects.create_superuser(

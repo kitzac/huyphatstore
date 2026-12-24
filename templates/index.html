@@ -4,70 +4,12 @@
 
 {% block title %}HUY PHÁT STORE{% endblock %}
 
-{% block content %}
-<section class="hero-banner">
-    <div class="container">
-        <div class="hero-banner-grid">
-            <div class="hero-banner-main">
-                {% if hero_product %}
-                <a href="{% url 'product_detail' hero_product.id %}" class="hero-banner-link">
-                    <div class="hero-banner-card">
-                        <div class="hero-banner-label">GIẢM HẾT CỠ</div>
-                        {% if hero_product.image %}
-                        <div class="hero-banner-product-image">
-                            <img src="{{ hero_product.image.url }}" alt="{{ hero_product.name }}">
-                        </div>
-                        {% endif %}
-                        <h1>{{ hero_product.name }}</h1>
-                        <p>Tầm nhìn cực đại, giải trí cực đỉnh. Giảm giá trực tiếp đến 500k và thêm đến 5% ưu đãi.</p>
-                        <div class="hero-banner-price">
-                            <span class="hero-price">{{ hero_product.price|money }}</span>
-                            {% if hero_product.discount_percent > 0 %}
-                                <span class="hero-discount">-{{ hero_product.discount_percent }}%</span>
-                            {% endif %}
-                        </div>
-                        <div class="hero-banner-notes">
-                            <span>Giảm thêm 500k</span>
-                            <span>Trả góp 0%</span>
-                        </div>
-                        <span class="hero-cta">Mua ngay</span>
-                    </div>
-                </a>
-                {% else %}
-                <div class="hero-banner-card">
-                    <div class="hero-banner-label">GIẢM HẾT CỠ</div>
-                    <h1>REDMI Pad 2</h1>
-                    <p>Tầm nhìn cực đại, giải trí cực đỉnh. Giảm giá trực tiếp đến 500k và thêm đến 5% ưu đãi.</p>
-                    <div class="hero-banner-price">
-                        <span class="hero-price">4.990.000</span>
-                        <span class="hero-discount">-5%</span>
-                    </div>
-                    <div class="hero-banner-notes">
-                        <span>Giảm thêm 500k</span>
-                        <span>Trả góp 0%</span>
-                    </div>
-                    <a href="#" class="hero-cta">Mua ngay</a>
-                </div>
-                {% endif %}
-            </div>
-            <div class="hero-banner-side">
-                <a href="{% url 'product_list' %}?category=sale" class="hero-mini-card">
-                    <img src="{% static 'img/img1.jpg' %}" alt="">
-                    <div>HOT SALE GIÁ SỐC</div>
-                </a>
-                <a href="{% url 'product_list' %}?category=laptop" class="hero-mini-card">
-                    <img src="{% static 'img/img2.jpg' %}" alt="">
-                    <div>LAPTOP GIÁ RẺ</div>
-                </a>
-                <a href="{% url 'product_list' %}?category=tablet" class="hero-mini-card">
-                    <img src="{% static 'img/img3.jpg' %}" alt="">
-                    <div>TABLET ƯU ĐÃI CUỐI TUẦN</div>
-                </a>
-            </div>
-        </div>
-    </div>
-</section>
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/recommendations.css' %}?v=20261207-personalized-vouchers-10">
+{% endblock %}
 
+{% block content %}
 <!-------------------------------slie--------------------------------->
 <section class="slider">
     <div class="container">
@@ -100,6 +42,107 @@
         </div>
     </div>
 </section>
+{% if recommendation_products %}
+<section class="recommendations-section" aria-labelledby="recommendations-title">
+    <div class="container">
+        <div class="recommendations-panel">
+            <header class="recommendations-header">
+                <div>
+                    <span class="recommendations-eyebrow">Dành riêng cho bạn</span>
+                    <h2 id="recommendations-title">Gợi ý sản phẩm phù hợp</h2>
+                </div>
+            </header>
+            <div class="recommendations-grid">
+                {% for recommendation in recommendation_products %}
+                {% with product=recommendation.product voucher=recommendation.voucher %}
+                <article class="recommendation-card{% if recommendation.highlighted %} recommendation-card--highlighted{% endif %}">
+                    <a class="recommendation-product-image" href="{% url 'product_detail' product.id %}" aria-label="Xem {{ product.name }}">
+                        {% if product.image %}
+                        <img src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy">
+                        {% else %}
+                        <img src="{% static 'img/default.svg' %}" alt="{{ product.name }}" loading="lazy">
+                        {% endif %}
+                        {% if recommendation.highlighted %}
+                        <span class="recommendation-badge">Đang được bạn quan tâm</span>
+                        {% endif %}
+                    </a>
+                    <div class="recommendation-product-info">
+                        <span class="recommendation-category">{{ product.get_category_display }}{% if product.brand %} · {{ product.brand }}{% endif %}</span>
+                        <h3><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
+                        <div class="recommendation-price">{{ product.price|money }}</div>
+                        <div class="recommendation-actions">
+                            {% if recommendation.highlighted and voucher %}
+                                {% if recommendation.voucher_saved %}
+                                <div class="recommendation-voucher-saved" role="status">
+                                    <span class="recommendation-voucher-saved__icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+                                    <span>
+                                        <strong>Voucher đã sẵn sàng</strong>
+                                        <span>Hãy sử dụng voucher của bạn</span>
+                                    </span>
+                                </div>
+                                {% else %}
+                                <button
+                                    class="recommendation-voucher-trigger"
+                                    data-recommendation-voucher
+                                    type="button"
+                                    data-product-name="{{ product.name }}"
+                                    data-discount-value="{{ voucher.discount_value }}"
+                                    data-discount-type="{{ voucher.discount_type }}"
+                                    data-discount-cap="{{ voucher.maximum_discount_amount|default_if_none:'' }}"
+                                    data-minimum-order="{{ voucher.minimum_order_amount }}"
+                                    data-claim-url="{% url 'claim_product_recommendation_voucher' product.id %}">
+                                    <span>Ưu đãi riêng cho bạn</span>
+                                    <strong>
+                                        Nhận voucher
+                                        {% if voucher.discount_type == "percent" %}
+                                            {{ voucher.discount_value }}%
+                                        {% else %}
+                                            {{ voucher.discount_value|money }}
+                                        {% endif %}
+                                    </strong>
+                                </button>
+                                {% endif %}
+                            {% endif %}
+                            <a class="recommendation-view-link" href="{% url 'product_detail' product.id %}">Xem sản phẩm</a>
+                        </div>
+                    </div>
+                </article>
+                {% endwith %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="recommendation-modal" data-recommendation-modal hidden>
+    <div class="recommendation-modal-backdrop" data-recommendation-close></div>
+    <section
+        class="recommendation-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recommendation-modal-title"
+        aria-describedby="recommendation-modal-description">
+        <button class="recommendation-modal-close" type="button" aria-label="Đóng" data-recommendation-close>×</button>
+        <span class="recommendation-modal-icon" aria-hidden="true">%</span>
+        <span class="recommendations-eyebrow">Ưu đãi sản phẩm bạn quan tâm</span>
+        <h2 id="recommendation-modal-title">Voucher riêng dành cho bạn</h2>
+        <p id="recommendation-modal-description" data-recommendation-product></p>
+        <div class="recommendation-modal-offer" data-recommendation-offer></div>
+        <p class="recommendation-modal-expiry">Có hiệu lực 24 giờ kể từ khi nhận và chỉ áp dụng cho sản phẩm này.</p>
+        <form data-recommendation-claim-form>
+            {% csrf_token %}
+            <button type="submit" class="recommendation-claim-button">Nhận voucher</button>
+        </form>
+        <p class="recommendation-claim-result" data-recommendation-result role="status" aria-live="polite"></p>
+    </section>
+</div>
+<div class="recommendation-success-toast" data-recommendation-toast role="status" aria-live="polite" hidden>
+    <span class="recommendation-success-toast__icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+    <span data-recommendation-toast-message></span>
+</div>
+<script src="{% static 'js/recommendations.js' %}?v=20261207-personalized-vouchers-4" defer></script>
+{% endif %}
+
 <section class="banner-one">
     <div class="container">
         <a href="http://127.0.0.1:8000/products/?category=accessory">
@@ -171,6 +214,8 @@
     </div>
 </section>
 
+{% include 'home_brand_navigation.html' with brands=phone_brands category="smartphone" heading="Hãng điện thoại" heading_id="home-phone-brands-title" list_id="home-phone-brand-list" more_id="home-phone-brands-toggle" %}
+
 <!-- ----------------------------product dt----------------------------------- -->
 <section class="product-gallerry-one smartphone-featured">
     <div class="container">
@@ -234,6 +279,7 @@
 </section>
 
 <!------------------------------product gallery two-------------------------  -->
+{% include 'home_brand_navigation.html' with brands=laptop_brands category="laptop" heading="Hãng laptop" heading_id="home-laptop-brands-title" list_id="home-laptop-brand-list" more_id="home-laptop-brands-more" %}
 <section class="product-gallery-two">
     <div class="container">
         <div class="product-gallery-two-content">
@@ -297,6 +343,34 @@
         </div>
     </div>
 </section>
+
+{% include 'home_brand_navigation.html' with brands=tablet_brands category="tablet" heading="Hãng máy tính bảng" heading_id="home-tablet-brands-title" list_id="home-tablet-brand-list" more_id="home-tablet-brands-more" %}
+<script>
+(() => {
+    const lists = Array.from(document.querySelectorAll("[data-category-brand-list]"));
+    if (!lists.length) return;
+
+    const updateBrandRows = () => {
+        lists.forEach((list) => {
+            const brands = Array.from(list.querySelectorAll("[data-category-brand]"));
+            const moreLink = list.querySelector("[data-category-brand-more]");
+            const columns = Math.max(
+                1,
+                getComputedStyle(list).gridTemplateColumns.trim().split(/\s+/).length,
+            );
+            const visibleLimit = columns * 2 - 1;
+
+            brands.forEach((brand, index) => {
+                brand.hidden = index >= visibleLimit;
+            });
+            moreLink.hidden = brands.length <= visibleLimit;
+        });
+    };
+
+    window.addEventListener("resize", updateBrandRows);
+    updateBrandRows();
+})();
+</script>
 
 <section class="product-gallerry-one">
     <div class="container">

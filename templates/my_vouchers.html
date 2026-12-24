@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% load static money_filters %}
+
+{% block title %}Voucher của tôi - HuyPhat Store{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/my_vouchers.css' %}?v=20261207-voucher-wallet-3">
+{% endblock %}
+
+{% block content %}
+<main class="account-page voucher-wallet-page">
+    <div class="container account-container">
+        <nav class="account-breadcrumb" aria-label="Điều hướng">
+            <a href="{% url 'index' %}">Trang chủ</a>
+            <span aria-hidden="true">/</span>
+            <a href="{% url 'info' %}">Tài khoản</a>
+            <span aria-hidden="true">/</span>
+            <span>Voucher của tôi</span>
+        </nav>
+
+        <header class="account-page-heading">
+            <span class="account-page-heading__icon voucher-wallet-heading-icon" aria-hidden="true">
+                <i class="fa-solid fa-ticket"></i>
+            </span>
+            <div>
+                <p class="account-page-heading__eyebrow">ƯU ĐÃI DÀNH RIÊNG CHO BẠN</p>
+                <h1>Voucher của tôi</h1>
+                <p>Tất cả voucher đã nhận được lưu tại đây theo đúng tài khoản của bạn.</p>
+            </div>
+        </header>
+
+        <div class="account-layout">
+            <aside class="account-sidebar">
+                <div class="account-sidebar__identity">
+                    <span class="account-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+                    <div>
+                        <span class="account-sidebar__eyebrow">Xin chào</span>
+                        <strong>{{ user.name }}</strong>
+                    </div>
+                </div>
+                <nav aria-label="Tài khoản của tôi">
+                    <a class="account-nav-link" href="{% url 'info' %}">
+                        <i class="fa-regular fa-id-card" aria-hidden="true"></i> Thông tin tài khoản
+                    </a>
+                    <a class="account-nav-link account-nav-link--active" href="{% url 'my_vouchers' %}" aria-current="page">
+                        <i class="fa-solid fa-ticket" aria-hidden="true"></i> Voucher của tôi
+                    </a>
+                    <a class="account-nav-link" href="{% url 'order_list' %}">
+                        <i class="fa-solid fa-box" aria-hidden="true"></i> Lịch sử đơn hàng
+                    </a>
+                    <a class="account-nav-link account-nav-link--logout" href="{% url 'logout' %}">
+                        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Đăng xuất
+                    </a>
+                </nav>
+                <div class="account-sidebar__note">
+                    <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                    <span>Voucher chỉ hiển thị với đúng tài khoản đã nhận.</span>
+                </div>
+            </aside>
+
+            <div class="voucher-wallet-content">
+                <section class="voucher-wallet-hero" aria-labelledby="voucher-wallet-title">
+                    <div class="voucher-wallet-hero__copy">
+                        <span class="voucher-wallet-hero__eyebrow">KHO ƯU ĐÃI CÁ NHÂN</span>
+                        <h2 id="voucher-wallet-title">Ưu đãi của bạn, luôn trong tầm tay</h2>
+                        <p>Voucher mới nhận sẽ tự động xuất hiện ở đây. Voucher gợi ý sản phẩm có hiệu lực 24 giờ kể từ lúc nhận.</p>
+                    </div>
+                    <span class="voucher-wallet-hero__icon" aria-hidden="true"><i class="fa-solid fa-ticket"></i></span>
+                </section>
+
+                <section class="voucher-wallet-stats" aria-label="Tổng quan voucher">
+                    <a
+                        class="voucher-wallet-stat voucher-wallet-stat--available{% if voucher_filter == 'available' %} voucher-wallet-stat--active{% endif %}"
+                        href="?status=available"
+                        aria-label="Hiển thị voucher còn hiệu lực: {{ voucher_counts.available }}"
+                        {% if voucher_filter == "available" %}aria-current="true"{% endif %}>
+                        <span class="voucher-wallet-stat__icon" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+                        <span><small>Còn hiệu lực</small><strong>{{ voucher_counts.available }}</strong></span>
+                    </a>
+                    <a
+                        class="voucher-wallet-stat voucher-wallet-stat--redeemed{% if voucher_filter == 'redeemed' %} voucher-wallet-stat--active{% endif %}"
+                        href="?status=redeemed"
+                        aria-label="Hiển thị voucher đã sử dụng: {{ voucher_counts.redeemed }}"
+                        {% if voucher_filter == "redeemed" %}aria-current="true"{% endif %}>
+                        <span class="voucher-wallet-stat__icon" aria-hidden="true"><i class="fa-solid fa-bag-shopping"></i></span>
+                        <span><small>Đã sử dụng</small><strong>{{ voucher_counts.redeemed }}</strong></span>
+                    </a>
+                    <a
+                        class="voucher-wallet-stat voucher-wallet-stat--expired{% if voucher_filter == 'expired' %} voucher-wallet-stat--active{% endif %}"
+                        href="?status=expired"
+                        aria-label="Hiển thị voucher hết hạn: {{ voucher_counts.expired }}"
+                        {% if voucher_filter == "expired" %}aria-current="true"{% endif %}>
+                        <span class="voucher-wallet-stat__icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
+                        <span><small>Hết hạn</small><strong>{{ voucher_counts.expired }}</strong></span>
+                    </a>
+                </section>
+
+                <div class="voucher-wallet-results-heading" aria-live="polite">
+                    <h2>
+                        {% if voucher_filter == "available" %}Voucher còn hiệu lực
+                        {% elif voucher_filter == "redeemed" %}Voucher đã sử dụng
+                        {% else %}Voucher hết hạn{% endif %}
+                    </h2>
+                    <span>{{ voucher_filter_count }} voucher</span>
+                </div>
+
+                {% if customer_coupons %}
+                <section class="voucher-wallet-grid" aria-label="Danh sách voucher">
+                    {% for customer_coupon in customer_coupons %}
+                    <article class="wallet-voucher-card wallet-voucher-card--{{ customer_coupon.status_class }}">
+                        <div class="wallet-voucher-card__top">
+                            <span class="wallet-voucher-status wallet-voucher-status--{{ customer_coupon.status_class }}">
+                                {% if customer_coupon.status_class == "available" %}
+                                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Sẵn sàng sử dụng
+                                {% elif customer_coupon.status_class == "redeemed" %}
+                                    <i class="fa-solid fa-check" aria-hidden="true"></i> Đã sử dụng
+                                {% else %}
+                                    <i class="fa-regular fa-clock" aria-hidden="true"></i> Hết hạn
+                                {% endif %}
+                            </span>
+                            <span class="wallet-voucher-discount">
+                                {% if customer_coupon.coupon.discount_type == "percent" %}
+                                    -{{ customer_coupon.coupon.discount_value }}%
+                                {% else %}
+                                    -{{ customer_coupon.coupon.discount_value|money }}
+                                {% endif %}
+                            </span>
+                        </div>
+
+                        <h2>{{ customer_coupon.coupon.title|default:customer_coupon.coupon.code }}</h2>
+                        {% if customer_coupon.coupon.description %}
+                        <p class="wallet-voucher-description">{{ customer_coupon.coupon.description }}</p>
+                        {% endif %}
+
+                        <div class="wallet-voucher-code">
+                            <span>MÃ VOUCHER</span>
+                            <strong>{{ customer_coupon.coupon.code }}</strong>
+                        </div>
+
+                        <ul class="wallet-voucher-details">
+                            {% if customer_coupon.coupon.maximum_discount_amount %}
+                            <li><i class="fa-solid fa-tag" aria-hidden="true"></i> Giảm tối đa {{ customer_coupon.coupon.maximum_discount_amount|money }}</li>
+                            {% endif %}
+                            {% if customer_coupon.coupon.minimum_order_amount %}
+                            <li><i class="fa-solid fa-cart-shopping" aria-hidden="true"></i> Đơn tối thiểu {{ customer_coupon.coupon.minimum_order_amount|money }}</li>
+                            {% endif %}
+                            {% if customer_coupon.recommendation_product %}
+                            <li><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Chỉ áp dụng cho {{ customer_coupon.recommendation_product.name }}</li>
+                            {% endif %}
+                            <li>
+                                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                {% if customer_coupon.expires_at %}
+                                    Hạn dùng {{ customer_coupon.expires_at|date:"d/m/Y H:i" }}
+                                {% elif customer_coupon.coupon.ends_at %}
+                                    Hạn dùng {{ customer_coupon.coupon.ends_at|date:"d/m/Y H:i" }}
+                                {% else %}
+                                    Không giới hạn thời gian
+                                {% endif %}
+                            </li>
+                        </ul>
+
+                        {% if customer_coupon.is_usable %}
+                            {% if customer_coupon.recommendation_product %}
+                            <a class="wallet-voucher-action" href="{% url 'product_detail' customer_coupon.recommendation_product.pk %}">
+                                Xem sản phẩm áp dụng <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                            {% else %}
+                            <a class="wallet-voucher-action" href="{% url 'product_list' %}">
+                                Khám phá sản phẩm <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                            {% endif %}
+                        {% else %}
+                        <span class="wallet-voucher-action wallet-voucher-action--disabled">
+                            {% if customer_coupon.status_class == "redeemed" %}Voucher đã sử dụng{% else %}Voucher không còn hiệu lực{% endif %}
+                        </span>
+                        {% endif %}
+                    </article>
+                    {% endfor %}
+                </section>
+                {% else %}
+                <section class="voucher-wallet-empty">
+                    <span class="voucher-wallet-empty__icon" aria-hidden="true"><i class="fa-solid fa-ticket"></i></span>
+                    {% if voucher_filter == "available" %}
+                    <h2>Chưa có voucher còn hiệu lực</h2>
+                    <p>Voucher bạn nhận sẽ xuất hiện tại đây cho đến khi được sử dụng hoặc hết hạn.</p>
+                    <a class="voucher-wallet-empty__action" href="{% url 'index' %}#recommendations">Khám phá ưu đãi</a>
+                    {% elif voucher_filter == "redeemed" %}
+                    <h2>Chưa có voucher đã sử dụng</h2>
+                    <p>Các voucher đã áp dụng thành công cho đơn hàng sẽ được lưu tại đây.</p>
+                    {% else %}
+                    <h2>Chưa có voucher hết hạn</h2>
+                    <p>Voucher hết hạn sẽ được chuyển vào mục này để bạn tiện theo dõi.</p>
+                    {% endif %}
+                </section>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}

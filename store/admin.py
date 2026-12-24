@@ -67,6 +67,8 @@ from .services.chatbot_ai import (
 from .services.admin_ai_analytics import (
     InvalidAdminReportingPeriod,
     build_admin_ai_performance_context,
+    get_recent_customer_order_reply,
+    get_recent_customer_registration_reply,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,18 +79,15 @@ _PRODUCT_AI_REFRESH_JOB_TTL = 1800
 
 
 class InventoryAdjustmentForm(forms.Form):
-    product = forms.ModelChoiceField(
-        queryset=Product.objects.order_by("name"),
-        label="Sản phẩm",
-    )
     quantity_change = forms.IntegerField(
         label="Số lượng thay đổi",
-        help_text="Nhập số dương để nhập thêm; số âm để ghi giảm hoặc kiểm kê.",
+        help_text="Số dương để nhập thêm; số âm để giảm tồn cho từng sản phẩm đã chọn.",
     )
-    reason = forms.CharField(
-        max_length=255,
-        label="Lý do",
-        widget=forms.TextInput(attrs={"placeholder": "Ví dụ: Nhập hàng theo phiếu PN-001"}),
+    products = forms.ModelMultipleChoiceField(
+        queryset=Product.objects.order_by("name"),
+        label="Sản phẩm áp dụng",
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Hãy chọn ít nhất một sản phẩm."},
     )
 
     def clean_quantity_change(self):
@@ -96,12 +95,6 @@ class InventoryAdjustmentForm(forms.Form):
         if quantity_change == 0:
             raise forms.ValidationError("Số lượng thay đổi phải khác 0.")
         return quantity_change
-
-    def clean_reason(self):
-        reason = self.cleaned_data["reason"].strip()
-        if not reason:
-            raise forms.ValidationError("Vui lòng nhập lý do điều chỉnh.")
-        return reason
 
 
 class AdminAIChatHistoryFilterForm(forms.Form):
@@ -148,23 +141,33 @@ class HuyPhatAdminSite(AdminSite):
     def inventory_adjustment(self, request):
         form = InventoryAdjustmentForm(request.POST or None)
         if request.method == "POST" and form.is_valid():
+            change = form.cleaned_data["quantity_change"]
+            products = form.cleaned_data["products"]
+            reason = (
+                "Nhập hàng loạt từ trang quản lý tồn kho"
+                if change > 0
+                else "Giảm tồn hàng loạt từ trang quản lý tồn kho"
+            )
             try:
-                product = adjust_product_stock(
-                    product_id=form.cleaned_data["product"].pk,
-                    quantity_change=form.cleaned_data["quantity_change"],
-                    reason=form.cleaned_data["reason"],
-                    actor=request.user,
-                )
+                with transaction.atomic():
+                    updated_products = [
+                        adjust_product_stock(
+                            product_id=product.pk,
+                            quantity_change=change,
+                            reason=reason,
+                            actor=request.user,
+                        )
+                        for product in products
+                    ]
             except InsufficientStock as error:
                 form.add_error("quantity_change", str(error))
             except Product.DoesNotExist:
-                form.add_error("product", "Sản phẩm không còn tồn tại. Vui lòng tải lại trang.")
+                form.add_error("products", "Có sản phẩm không còn tồn tại. Vui lòng tải lại trang.")
             else:
-                change = form.cleaned_data["quantity_change"]
                 messages.success(
                     request,
-                    f"Đã {'nhập' if change > 0 else 'điều chỉnh'} {abs(change)} sản phẩm "
-                    f"{product.name}. Tồn hiện tại: {product.stock_quantity}.",
+                    f"Đã {'tăng' if change > 0 else 'giảm'} tồn {abs(change)} sản phẩm "
+                    f"cho {len(updated_products)} mặt hàng.",
                 )
                 return redirect("admin:inventory_adjustment")
 
@@ -298,6 +301,24 @@ class HuyPhatAdminSite(AdminSite):
         quick_reply = get_quick_admin_reply(message)
         if quick_reply:
             return self.save_admin_ai_chat_turn(request.user, message, quick_reply)
+
+        try:
+            recent_registration_reply = get_recent_customer_registration_reply(message)
+            if recent_registration_reply:
+                return self.save_admin_ai_chat_turn(
+                    request.user,
+                    message,
+                    recent_registration_reply,
+                )
+            recent_order_reply = get_recent_customer_order_reply(message)
+        except InvalidAdminReportingPeriod as error:
+            return JsonResponse({"error": str(error)}, status=400)
+        if recent_order_reply:
+            return self.save_admin_ai_chat_turn(
+                request.user,
+                message,
+                recent_order_reply,
+            )
 
         try:
             performance_context = build_admin_ai_performance_context(message)
@@ -1458,18 +1479,46 @@ class HuyPhatAdminSite(AdminSite):
             revenue_change_percent = 100 if range_revenue > 0 else 0
 
         # Tính doanh thu từng ngày trong khoảng
+        category_labels = {key: label for key, label in CATEGORY_CHOICES}
+        daily_product_breakdown = {}
+        for created_at, quantity, category in OrderItem.objects.filter(
+            order__status="completed",
+            order__created_at__gte=range_start,
+            order__created_at__lt=range_end,
+        ).values_list(
+            "order__created_at",
+            "quantity",
+            "product__category",
+        ).iterator(chunk_size=2000):
+            created_date = timezone.localtime(created_at).date()
+            day_breakdown = daily_product_breakdown.setdefault(
+                created_date,
+                {"categories": {}},
+            )
+            category_label = category_labels.get(category, category_labels.get("other", "Khác"))
+            day_breakdown["categories"][category_label] = (
+                day_breakdown["categories"].get(category_label, 0) + quantity
+            )
+
         daily_revenue_data = {}
         current_date = from_date
         while current_date <= to_date:
             day_data = revenue_by_day.get(current_date, {})
+            product_breakdown = daily_product_breakdown.get(
+                current_date,
+                {"categories": {}},
+            )
             daily_revenue_data[current_date.isoformat()] = {
                 "date": current_date.strftime("%d/%m/%Y"),
                 "revenue": int(day_data.get("revenue") or 0),
                 "orders": day_data.get("orders", 0),
+                "categories": [
+                    {"label": label, "quantity": quantity}
+                    for label, quantity in sorted(product_breakdown["categories"].items())
+                ],
             }
             current_date += timedelta(days=1)
 
-        category_labels = {key: label for key, label in CATEGORY_CHOICES}
         category_colors = {
             "smartphone": "#EF4444",
             "laptop": "#22C55E",
@@ -1730,6 +1779,8 @@ class CouponAdmin(admin.ModelAdmin):
     list_display = (
         "code",
         "title",
+        "is_recommendation_voucher",
+        "recommendation_product",
         "discount_type",
         "discount_value",
         "applicable_category",
@@ -1743,8 +1794,14 @@ class CouponAdmin(admin.ModelAdmin):
         "is_active",
         "ends_at",
     )
-    list_filter = ("is_active", "discount_type", "starts_at", "ends_at")
-    search_fields = ("code", "title", "description")
+    list_filter = (
+        "is_active",
+        "is_recommendation_voucher",
+        "discount_type",
+        "starts_at",
+        "ends_at",
+    )
+    search_fields = ("code", "title", "description", "recommendation_product__name")
     readonly_fields = ("uses_count", "exchanged_count", "created_at")
     list_per_page = 50
 
@@ -1754,11 +1811,18 @@ class CouponAdmin(admin.ModelAdmin):
 
 @admin.register(CustomerCoupon, site=admin_site)
 class CustomerCouponAdmin(admin.ModelAdmin):
-    list_display = ("user", "coupon", "status", "created_at")
+    list_display = ("user", "coupon", "recommendation_product", "status", "expires_at", "created_at")
     list_filter = ("status", "coupon")
     search_fields = ("user__name", "user__email", "coupon__code")
     list_select_related = ("user", "coupon")
-    readonly_fields = ("user", "coupon", "status", "created_at")
+    readonly_fields = (
+        "user",
+        "coupon",
+        "recommendation_product",
+        "status",
+        "expires_at",
+        "created_at",
+    )
     list_per_page = 50
 
     def has_add_permission(self, request):

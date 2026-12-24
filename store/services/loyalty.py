@@ -4,10 +4,6 @@ from django.utils import timezone
 
 from ..models import Coupon, CustomerCoupon, LoyaltyPointTransaction, Order, User
 
-POINT_REDEMPTION_CAP_PERCENT = 10
-POINT_REDEMPTION_MAX_AMOUNT = 200_000
-POINT_REDEMPTION_MAX_POINTS = 2_000
-
 RANK_TIERS = (
     {"name": "Thành viên", "minimum_spend": 0, "key": "member", "discount_percent": 0},
     {"name": "Bạc", "minimum_spend": 5_000_000, "key": "silver", "discount_percent": 1},
@@ -38,22 +34,15 @@ def get_checkout_benefits(user, subtotal):
     points_balance = LoyaltyPointTransaction.objects.filter(
         user=user,
     ).aggregate(total=Sum("points"))["total"] or 0
-    points_cap_amount = min(
-        int(subtotal) * POINT_REDEMPTION_CAP_PERCENT // 100,
-        POINT_REDEMPTION_MAX_AMOUNT,
-        int(subtotal) - rank_discount,
-    )
+    amount_after_rank_discount = int(subtotal) - rank_discount
     return {
         "current_rank": rank,
         "rank_discount_amount": rank_discount,
-        "amount_after_rank_discount": int(subtotal) - rank_discount,
+        "amount_after_rank_discount": amount_after_rank_discount,
         "points_balance": max(0, points_balance),
-        "point_redemption_cap_percent": POINT_REDEMPTION_CAP_PERCENT,
-        "point_redemption_max_amount": POINT_REDEMPTION_MAX_AMOUNT,
         "max_redeemable_points": min(
             max(0, points_balance),
-            points_cap_amount // 100,
-            POINT_REDEMPTION_MAX_POINTS,
+            max(0, (amount_after_rank_discount + 99) // 100),
         ),
     }
 

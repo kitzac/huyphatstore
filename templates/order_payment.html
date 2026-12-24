@@ -865,13 +865,17 @@
                     <div>
                         <p class="payment-heading-kicker">PHƯƠNG THỨC THANH TOÁN</p>
                         <h2>
-                            {% if order.payment_method == 'COD' %}Thanh toán khi nhận hàng
+                            {% if order.total_amount == 0 %}Đã thanh toán bằng điểm
+                            {% elif order.payment_method == 'COD' %}Thanh toán khi nhận hàng
                             {% elif order.payment_method == 'vietqr' %}Chuyển khoản ngân hàng
                             {% else %}Phương thức thanh toán cũ{% endif %}
                         </h2>
                     </div>
                 </div>
-                {% if order.payment_method == 'COD' %}
+                {% if order.total_amount == 0 %}
+                    <p class="payment-card-intro">Điểm tích lũy đã thanh toán toàn bộ đơn hàng.</p>
+                    <div class="payment-success" role="status">Bạn không cần thanh toán thêm.</div>
+                {% elif order.payment_method == 'COD' %}
                     <p class="payment-card-intro">Đơn hàng đã được ghi nhận. Bạn thanh toán khi nhận hàng.</p>
                     <div class="payment-success">Số tiền cần thanh toán khi nhận hàng: <strong>{{ order.total_amount|money }}</strong></div>
                 {% elif order.payment_method == 'vietqr' %}
@@ -1010,12 +1014,19 @@
                         <strong>-{{ order.rank_discount_amount|money }}</strong>
                     </div>
                     {% endif %}
-                    {% if order.coupon_discount_amount %}
+                    {% for applied_coupon in order.applied_coupons.all %}
                     <div class="payment-order-item">
-                        <span>Mã {{ order.coupon.code }}</span>
-                        <strong>-{{ order.coupon_discount_amount|money }}</strong>
+                        <span>Mã {{ applied_coupon.coupon.code }}</span>
+                        <strong>-{{ applied_coupon.discount_amount|money }}</strong>
                     </div>
-                    {% endif %}
+                    {% empty %}
+                        {% if order.coupon_discount_amount %}
+                        <div class="payment-order-item">
+                            <span>Mã {{ order.coupon.code }}</span>
+                            <strong>-{{ order.coupon_discount_amount|money }}</strong>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
                     {% if order.points_discount_amount %}
                     <div class="payment-order-item">
                         <span>Dùng {{ order.points_redeemed }} điểm</span>
@@ -1043,9 +1054,9 @@
     >
         <div class="payment-success-card">
             <span class="payment-success-icon" aria-hidden="true"><i class="fas fa-check"></i></span>
-            <p class="payment-success-kicker">THANH TOÁN ĐÃ XÁC NHẬN</p>
-            <h2 class="payment-success-title">Giao dịch thành công!</h2>
-            <p class="payment-success-copy">Đơn hàng #{{ order.id }} đã được thanh toán an toàn.</p>
+            <p class="payment-success-kicker">{% if order.total_amount == 0 %}ĐƠN HÀNG ĐÃ THANH TOÁN BẰNG ĐIỂM{% else %}THANH TOÁN ĐÃ XÁC NHẬN{% endif %}</p>
+            <h2 class="payment-success-title">{% if order.total_amount == 0 %}Hoàn tất đặt hàng!{% else %}Giao dịch thành công!{% endif %}</h2>
+            <p class="payment-success-copy">{% if order.total_amount == 0 %}Đơn hàng #{{ order.id }} đã được thanh toán bằng điểm tích lũy.{% else %}Đơn hàng #{{ order.id }} đã được thanh toán an toàn.{% endif %}</p>
             <div class="payment-success-progress" aria-hidden="true"><span></span></div>
             <p class="payment-success-redirect">Đang chuyển đến trạng thái đơn hàng…</p>
         </div>

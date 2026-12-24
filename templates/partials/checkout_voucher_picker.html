@@ -1,16 +1,54 @@
 {% load money_filters %}
 
-<dialog class="checkout-voucher-picker" id="checkout-voucher-picker" aria-labelledby="checkout-voucher-picker-title">
-    <div class="checkout-voucher-picker__header">
-        <h2 id="checkout-voucher-picker-title">Voucher của tôi</h2>
-        <button class="checkout-voucher-picker__close" type="button" aria-label="Đóng danh sách voucher">
-            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+<section class="checkout-auto-vouchers" aria-label="Voucher áp dụng cho đơn hàng">
+    <input
+        id="selected-customer-coupon-ids"
+        name="selected_customer_coupon_ids"
+        type="hidden"
+        value="{{ default_checkout_voucher_ids|join:',' }}"
+    >
+    <div class="checkout-auto-vouchers__heading">
+        <div>
+            <strong>Voucher của bạn</strong>
+            <span>Voucher phù hợp đã được chọn sẵn.</span>
+        </div>
+        <button class="checkout-voucher-open" id="checkout-voucher-open" type="button">
+            Chọn voucher
+            <span id="checkout-voucher-selected-count">{{ default_checkout_voucher_ids|length }}</span>
         </button>
     </div>
-    <div class="checkout-voucher-picker__list">
+    <div class="checkout-voucher-selection__selected" id="checkout-voucher-selected-summary" aria-live="polite">
         {% for customer_coupon in available_checkout_vouchers %}
-            <article class="checkout-voucher-card">
-                <div class="checkout-voucher-card__details">
+            {% if customer_coupon.is_checkout_eligible %}
+            <span class="checkout-voucher-selection__chip" data-selected-voucher-id="{{ customer_coupon.pk }}">
+                {{ customer_coupon.coupon.title|default:customer_coupon.coupon.code }}
+            </span>
+            {% endif %}
+        {% empty %}
+            <span class="checkout-voucher-selection__empty">Chưa có voucher còn hạn trong tài khoản.</span>
+        {% endfor %}
+    </div>
+    <p class="checkout-voucher-selection__hint">Có thể chọn nhiều voucher hợp lệ. Ưu đãi không áp dụng sẽ hiển thị lý do.</p>
+
+    <dialog class="checkout-voucher-dialog" id="checkout-voucher-dialog" aria-labelledby="checkout-voucher-dialog-title">
+        <header class="checkout-voucher-dialog__header">
+            <div>
+                <h2 id="checkout-voucher-dialog-title">Chọn voucher</h2>
+                <p>Voucher phù hợp với giỏ hàng được tích sẵn. Bạn có thể bỏ chọn hoặc chọn thêm.</p>
+            </div>
+            <button class="checkout-voucher-dialog__close" id="checkout-voucher-close" type="button" aria-label="Quay lại trang thanh toán">×</button>
+        </header>
+        <div class="checkout-voucher-dialog__list">
+            {% for customer_coupon in available_checkout_vouchers %}
+            <label class="checkout-voucher-option{% if not customer_coupon.is_checkout_eligible %} is-unavailable{% endif %}">
+                <input
+                    type="checkbox"
+                    data-customer-coupon-id="{{ customer_coupon.pk }}"
+                    data-voucher-title="{{ customer_coupon.coupon.title|default:customer_coupon.coupon.code }}"
+                    data-voucher-code="{{ customer_coupon.coupon.code }}"
+                    {% if customer_coupon.is_checkout_eligible %}checked{% else %}disabled{% endif %}
+                >
+                <span class="checkout-voucher-option__copy">
                     <strong>{{ customer_coupon.coupon.title|default:customer_coupon.coupon.code }}</strong>
                     <small>
                         {% if customer_coupon.coupon.discount_type == "percent" %}
@@ -23,25 +61,32 @@
                         {% endif %}
                         · Mã {{ customer_coupon.coupon.code }}
                     </small>
-                    {% if customer_coupon.coupon.minimum_order_amount %}
-                        <small>Đơn tối thiểu {{ customer_coupon.coupon.minimum_order_amount|money }}</small>
+                    <small>
+                        {% if customer_coupon.expires_at %}
+                            Hết hạn {{ customer_coupon.expires_at|date:"d/m/Y H:i" }}
+                        {% elif customer_coupon.coupon.ends_at %}
+                            Hết hạn {{ customer_coupon.coupon.ends_at|date:"d/m/Y H:i" }}
+                        {% else %}
+                            Không giới hạn thời gian
+                        {% endif %}
+                    </small>
+                    {% if customer_coupon.recommendation_product %}
+                        <small>Chỉ áp dụng cho {{ customer_coupon.recommendation_product.name }}</small>
+                    {% elif customer_coupon.coupon.applicable_category %}
+                        <small>Áp dụng cho {{ customer_coupon.coupon.get_applicable_category_display }}</small>
                     {% endif %}
-                    {% if customer_coupon.coupon.applicable_category %}
-                        <small>Áp dụng cho: {{ customer_coupon.coupon.get_applicable_category_display }}</small>
+                    {% if not customer_coupon.is_checkout_eligible %}
+                        <small class="checkout-voucher-option__reason">{{ customer_coupon.checkout_unavailable_reason }}</small>
                     {% endif %}
-                    {% if customer_coupon.coupon.ends_at %}
-                        <small>Hạn dùng đến {{ customer_coupon.coupon.ends_at|date:"d/m/Y H:i" }}</small>
-                    {% endif %}
-                </div>
-                <button class="checkout-voucher-card__select" type="button" data-coupon-code="{{ customer_coupon.coupon.code }}">
-                    Chọn
-                </button>
-            </article>
-        {% empty %}
-            <p class="checkout-voucher-picker__empty">
-                Bạn chưa có voucher khả dụng cho đơn hàng này.
-                <a href="{% url 'info' %}">Đổi ưu đãi bằng điểm trong tài khoản</a>.
-            </p>
-        {% endfor %}
-    </div>
-</dialog>
+                </span>
+            </label>
+            {% empty %}
+                <p class="checkout-voucher-dialog__empty">Tài khoản chưa có voucher còn hạn.</p>
+            {% endfor %}
+        </div>
+        <footer class="checkout-voucher-dialog__actions">
+            <button class="checkout-voucher-dialog__back" id="checkout-voucher-back" type="button">Quay lại thanh toán</button>
+            <button class="checkout-voucher-dialog__apply" id="checkout-voucher-apply" type="button">Áp dụng voucher đã chọn</button>
+        </footer>
+    </dialog>
+</section>

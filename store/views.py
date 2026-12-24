@@ -58,7 +58,13 @@ from .services.order_payments import (
 from .services.inventory import (
     InsufficientStock,
     create_order_with_stock,
-    preview_checkout_coupon,
+    get_checkout_coupon_applications,
+    preview_checkout_benefits,
+)
+from .services.recommendations import (
+    claim_recommendation_voucher,
+    get_personalized_recommendations,
+    record_product_view,
 )
 
 MAX_REVIEW_IMAGES = 5
@@ -155,10 +161,27 @@ class ReviewSubmissionForm(forms.Form):
     videos = MultipleVideoField(required=False, label="Video")
 
 
+def _get_product_brands(category):
+    return sorted(
+        {
+            brand.strip()
+            for brand in Product.objects.filter(category=category)
+            .exclude(brand="")
+            .values_list("brand", flat=True)
+            if brand and brand.strip()
+        },
+        key=str.casefold,
+    )
+
+
 def index(request):
     user_name = request.session.get('user_name', None)
+    user = get_logged_in_user(request)
     # Lấy 10 sản phẩm điện thoại mới nhất để hiển thị "Điện Thoại Nổi Bật Nhất"
     featured_phones = Product.objects.filter(category='smartphone').order_by('-created_at')[:10]
+    phone_brands = _get_product_brands("smartphone")
+    laptop_brands = _get_product_brands("laptop")
+    tablet_brands = _get_product_brands("tablet")
     # Lấy 15 sản phẩm có giảm giá >= 49% để hiển thị "Săn SALE mỗi ngày" (match với trang sale sốc)
     sale_products_list = Product.objects.filter(discount_percent__gte=49).order_by('-created_at')[:15]
 
@@ -168,18 +191,20 @@ def index(request):
     accessory_products = Product.objects.filter(category='accessory').order_by('-created_at')[:5]
     other_products = Product.objects.filter(category='other').order_by('-created_at')[:5]
     
-    # Lấy sản phẩm REDMI Pad 2 WiFi để hiển thị ở hero banner
-    hero_product = Product.objects.filter(name__icontains='REDMI Pad 2', category='tablet').first()
-
     return render(request, 'index.html', {
         'user_name': user_name,
         'featured_phones': featured_phones,
+        'phone_brands': phone_brands,
+        'laptop_brands': laptop_brands,
+        'tablet_brands': tablet_brands,
         'sale_products': sale_products_list,
         'laptop_products': laptop_products,
         'tablet_products': tablet_products,
         'accessory_products': accessory_products,
         'other_products': other_products,
-        'hero_product': hero_product,
+        'recommendation_products': (
+            get_personalized_recommendations(user) if user else []
+        ),
     })
 
 def login(request):
@@ -983,6 +1008,32 @@ def logout(request):
     request.session.flush()  # Xóa toàn bộ session data
     return redirect('index')
 
+def _annotate_customer_coupon_status(customer_coupons, now):
+    for customer_coupon in customer_coupons:
+        coupon = customer_coupon.coupon
+        is_expired = (
+            customer_coupon.status == "expired"
+            or not coupon.is_active
+            or (coupon.ends_at and now > coupon.ends_at)
+            or (
+                customer_coupon.expires_at
+                and now >= customer_coupon.expires_at
+            )
+        )
+        if customer_coupon.status == "redeemed":
+            customer_coupon.status_text = "Đã sử dụng"
+            customer_coupon.status_class = "redeemed"
+        elif is_expired:
+            customer_coupon.status_text = "Hết hạn"
+            customer_coupon.status_class = "expired"
+        else:
+            customer_coupon.status_text = customer_coupon.get_status_display()
+            customer_coupon.status_class = "available"
+        customer_coupon.is_usable = (
+            customer_coupon.status == "available" and not is_expired
+        )
+
+
 def info(request):
     user = get_logged_in_user(request)
     if not user:
@@ -1023,18 +1074,11 @@ def info(request):
         )
     customer_coupons = CustomerCoupon.objects.filter(
         user=user,
-    ).select_related("coupon").order_by("-created_at", "-id")[:10]
-    for customer_coupon in customer_coupons:
-        coupon = customer_coupon.coupon
-        is_expired = (
-            not coupon.is_active
-            or (coupon.ends_at and now > coupon.ends_at)
-        )
-        customer_coupon.status_text = (
-            "Hết hạn"
-            if customer_coupon.status == "available" and is_expired
-            else customer_coupon.get_status_display()
-        )
+    ).select_related(
+        "coupon",
+        "recommendation_product",
+    ).order_by("-created_at", "-id")[:10]
+    _annotate_customer_coupon_status(customer_coupons, now)
 
     return render(request, 'info.html', {
         'user': user,
@@ -1044,6 +1088,54 @@ def info(request):
         'loyalty_tiers': RANK_TIERS,
         'reward_offers': reward_offers,
         'customer_coupons': customer_coupons,
+        'voucher_count': CustomerCoupon.objects.filter(user=user).count(),
+    })
+
+
+def my_vouchers(request):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, 'Vui lòng đăng nhập để xem voucher của bạn.')
+        return redirect('login')
+
+    now = timezone.now()
+    customer_coupons = list(
+        CustomerCoupon.objects.filter(user=user)
+        .select_related("coupon", "recommendation_product")
+        .order_by("-created_at", "-id")
+    )
+    _annotate_customer_coupon_status(customer_coupons, now)
+
+    voucher_counts = {
+        "available": sum(
+            customer_coupon.status_class == "available"
+            for customer_coupon in customer_coupons
+        ),
+        "redeemed": sum(
+            customer_coupon.status_class == "redeemed"
+            for customer_coupon in customer_coupons
+        ),
+        "expired": sum(
+            customer_coupon.status_class == "expired"
+            for customer_coupon in customer_coupons
+        ),
+    }
+    voucher_filter = request.GET.get("status", "available")
+    if voucher_filter not in voucher_counts:
+        voucher_filter = "available"
+    visible_customer_coupons = [
+        customer_coupon
+        for customer_coupon in customer_coupons
+        if customer_coupon.status_class == voucher_filter
+    ]
+
+    return render(request, "my_vouchers.html", {
+        "user": user,
+        "user_name": request.session.get("user_name"),
+        "customer_coupons": visible_customer_coupons,
+        "voucher_counts": voucher_counts,
+        "voucher_filter": voucher_filter,
+        "voucher_filter_count": len(visible_customer_coupons),
     })
 
 
@@ -1054,6 +1146,13 @@ def checkout_benefit_preview(request):
         return JsonResponse({"error": "Vui lòng đăng nhập để xem ưu đãi."}, status=401)
 
     coupon_code = request.POST.get("coupon_code", "").strip()
+    points_to_redeem = request.POST.get("points_to_redeem", "0").strip()
+    try:
+        selected_customer_coupon_ids = _parse_checkout_coupon_ids(
+            request.POST.get("selected_customer_coupon_ids")
+        )
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
     subtotal_raw = request.POST.get("subtotal_amount", "").strip()
     if not subtotal_raw.isdigit():
         return JsonResponse({"error": "Giá trị đơn hàng không hợp lệ."}, status=400)
@@ -1083,55 +1182,117 @@ def checkout_benefit_preview(request):
             checkout_items.append((item[0], item[1]))
 
     try:
-        discount_amount = preview_checkout_coupon(
+        benefits = preview_checkout_benefits(
             user=user,
             coupon_code=coupon_code,
+            points_to_redeem=points_to_redeem,
             subtotal_amount=int(subtotal_raw),
             items=checkout_items,
+            customer_coupon_ids=selected_customer_coupon_ids,
         )
     except ValueError as error:
-        return JsonResponse({"error": str(error)}, status=400)
+        error_response = {"error": str(error)}
+        try:
+            no_points_benefits = preview_checkout_benefits(
+                user=user,
+                coupon_code=coupon_code,
+                points_to_redeem=0,
+                subtotal_amount=int(subtotal_raw),
+                items=checkout_items,
+                customer_coupon_ids=selected_customer_coupon_ids,
+            )
+        except ValueError:
+            pass
+        else:
+            error_response["max_redeemable_points"] = (
+                no_points_benefits["max_redeemable_points"]
+            )
+        return JsonResponse(error_response, status=400)
 
-    return JsonResponse({"discount_amount": discount_amount})
+    return JsonResponse({
+        "discount_amount": (
+            benefits["coupon_discount_amount"]
+            + benefits["points_discount_amount"]
+        ),
+        "coupon_discount_amount": benefits["coupon_discount_amount"],
+        "points_discount_amount": benefits["points_discount_amount"],
+        "total_amount": benefits["total_amount"],
+        "max_redeemable_points": benefits["max_redeemable_points"],
+        "applied_coupons": benefits["applied_coupons"],
+    })
 
 
-def _available_checkout_vouchers(user, subtotal_amount, items):
-    now = timezone.now()
-    voucher_queryset = CustomerCoupon.objects.filter(
-        user=user,
-        status="available",
-        coupon__is_active=True,
-        coupon__points_cost__isnull=False,
-    ).filter(
-        Q(coupon__starts_at__isnull=True) | Q(coupon__starts_at__lte=now),
-        Q(coupon__ends_at__isnull=True) | Q(coupon__ends_at__gte=now),
-    ).filter(
-        Q(coupon__usage_limit__isnull=True)
-        | Q(coupon__uses_count__lt=F("coupon__usage_limit"))
-    ).select_related("coupon").order_by("-created_at", "-id")
+def _parse_checkout_coupon_ids(raw_value):
+    if raw_value is None:
+        return None
+    raw_value = raw_value.strip()
+    if not raw_value:
+        return []
+    values = raw_value.split(",")
+    if any(not value.isdigit() or int(value) < 1 for value in values):
+        raise ValueError("Danh sách voucher đã chọn không hợp lệ.")
+    return list(dict.fromkeys(int(value) for value in values))
+
+
+def _available_checkout_vouchers(user, items):
     requested_quantities = {}
     for product_id, quantity in items:
         requested_quantities[product_id] = (
             requested_quantities.get(product_id, 0) + quantity
         )
     products = Product.objects.in_bulk(requested_quantities)
-
-    eligible_vouchers = []
-    for customer_coupon in voucher_queryset:
-        coupon = customer_coupon.coupon
-        eligible_subtotal = subtotal_amount
-        if coupon.applicable_category:
-            eligible_subtotal = sum(
-                product.price * requested_quantities[product.pk]
-                for product in products.values()
-                if product.category == coupon.applicable_category
+    if len(products) != len(requested_quantities):
+        return []
+    now = timezone.now()
+    actual_subtotal = sum(
+        products[product_id].price * quantity
+        for product_id, quantity in requested_quantities.items()
+    )
+    applications = get_checkout_coupon_applications(
+        user=user,
+        coupon_code="",
+        subtotal_amount=actual_subtotal,
+        products=list(products.values()),
+        requested_quantities=requested_quantities,
+    )
+    default_coupon_ids = {
+        customer_coupon.pk
+        for _, customer_coupon in applications
+        if customer_coupon is not None
+    }
+    eligible_coupon_ids = {
+        coupon.pk
+        for coupon, _ in applications
+    }
+    customer_coupons = list(
+        CustomerCoupon.objects.filter(
+            user=user,
+            status="available",
+            coupon__is_active=True,
+        ).filter(
+            Q(coupon__starts_at__isnull=True) | Q(coupon__starts_at__lte=now),
+            Q(coupon__ends_at__isnull=True) | Q(coupon__ends_at__gte=now),
+            Q(expires_at__isnull=True) | Q(expires_at__gt=now),
+        ).select_related(
+            "coupon",
+            "recommendation_product",
+        ).order_by("-created_at", "-id")
+    )
+    for customer_coupon in customer_coupons:
+        customer_coupon.is_checkout_eligible = (
+            customer_coupon.pk in default_coupon_ids
+        )
+        if customer_coupon.is_checkout_eligible:
+            customer_coupon.checkout_unavailable_reason = ""
+        elif customer_coupon.coupon_id in eligible_coupon_ids:
+            customer_coupon.checkout_unavailable_reason = (
+                "Chỉ có thể áp dụng một voucher cùng mã cho mỗi đơn hàng."
             )
-        if (
-            eligible_subtotal > 0
-            and eligible_subtotal >= coupon.minimum_order_amount
-        ):
-            eligible_vouchers.append(customer_coupon)
-    return eligible_vouchers
+        else:
+            customer_coupon.checkout_unavailable_reason = (
+                "Không đủ điều kiện với giỏ hàng hiện tại."
+            )
+    return customer_coupons
 
 
 @require_POST
@@ -1335,6 +1496,8 @@ def product_detail(request, product_id):
 
     try:
         product = Product.objects.get(id=product_id)
+        if user and request.method == "GET":
+            record_product_view(user, product)
         recent_product_ids = request.session.get("recently_viewed_product_ids", [])
         if not isinstance(recent_product_ids, list):
             recent_product_ids = []
@@ -1436,6 +1599,46 @@ def product_detail(request, product_id):
     except Product.DoesNotExist:
         messages.error(request, 'Sản phẩm không tồn tại!')
         return redirect('product_list')
+
+
+@require_POST
+def claim_product_recommendation_voucher(request, product_id):
+    user = get_logged_in_user(request)
+    if not user:
+        return JsonResponse({"error": "Vui lòng đăng nhập để nhận voucher."}, status=401)
+
+    product = get_object_or_404(Product, pk=product_id)
+    try:
+        customer_coupon, created = claim_recommendation_voucher(user, product)
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+
+    if customer_coupon.status == "expired":
+        return JsonResponse(
+            {"error": "Voucher này đã hết hạn và không thể nhận lại."},
+            status=410,
+        )
+    if customer_coupon.status == "redeemed":
+        return JsonResponse(
+            {"error": "Voucher này đã được sử dụng."},
+            status=409,
+        )
+
+    coupon = customer_coupon.coupon
+    return JsonResponse({
+        "code": coupon.code,
+        "product": product.name,
+        "discount_type": coupon.discount_type,
+        "discount_value": coupon.discount_value,
+        "maximum_discount_amount": (
+            int(coupon.maximum_discount_amount)
+            if coupon.maximum_discount_amount is not None
+            else None
+        ),
+        "minimum_order_amount": int(coupon.minimum_order_amount),
+        "expires_at": customer_coupon.expires_at.isoformat(),
+        "created": created,
+    }, status=201 if created else 200)
 
 
 COMPARISON_SESSION_KEY = 'comparison_product_ids'
@@ -1746,6 +1949,9 @@ def checkout(request, product_id):
             messages.error(request, 'Phương thức thanh toán không hợp lệ.')
         else:
             try:
+                selected_customer_coupon_ids = _parse_checkout_coupon_ids(
+                    request.POST.get("selected_customer_coupon_ids")
+                )
                 with transaction.atomic():
                     order = create_order_with_stock(
                         user=user,
@@ -1757,6 +1963,7 @@ def checkout(request, product_id):
                         items=[(product.pk, quantity)],
                         coupon_code=coupon_code,
                         points_to_redeem=points_to_redeem,
+                        customer_coupon_ids=selected_customer_coupon_ids,
                     )
                     if not saved_address:
                         save_user_address(user, customer_address)
@@ -1772,6 +1979,10 @@ def checkout(request, product_id):
     total_amount = int(product.price) * quantity
     checkout_benefits = get_checkout_benefits(user, total_amount)
     can_checkout = quantity <= product.stock_quantity and product.stock_quantity > 0
+    available_checkout_vouchers = _available_checkout_vouchers(
+        user,
+        [(product.pk, quantity)],
+    )
     return render(request, 'checkout.html', {
         'product': product,
         'quantity': quantity,
@@ -1789,11 +2000,12 @@ def checkout(request, product_id):
         }],
         'user': user,
         'checkout_benefits': checkout_benefits,
-        'available_checkout_vouchers': _available_checkout_vouchers(
-            user,
-            total_amount,
-            [(product.pk, quantity)],
-        ),
+        'available_checkout_vouchers': available_checkout_vouchers,
+        'default_checkout_voucher_ids': [
+            customer_coupon.pk
+            for customer_coupon in available_checkout_vouchers
+            if customer_coupon.is_checkout_eligible
+        ],
         'checkout_items_json': json.dumps([[product.pk, quantity]]),
         'checkout_back_url': reverse('product_detail', args=[product.pk]),
         'checkout_back_label': 'Quay lại sản phẩm',
@@ -1979,6 +2191,9 @@ def checkout_cart(request):
             return redirect('view_cart')
         else:
             try:
+                selected_customer_coupon_ids = _parse_checkout_coupon_ids(
+                    request.POST.get("selected_customer_coupon_ids")
+                )
                 with transaction.atomic():
                     order = create_order_with_stock(
                         user=user,
@@ -1993,6 +2208,7 @@ def checkout_cart(request):
                         ],
                         coupon_code=coupon_code,
                         points_to_redeem=points_to_redeem,
+                        customer_coupon_ids=selected_customer_coupon_ids,
                     )
                     if not saved_address:
                         save_user_address(user, customer_address)
@@ -2007,20 +2223,25 @@ def checkout_cart(request):
             request.session.modified = True
             return redirect('order_payment', order_id=order.pk)
 
+    available_checkout_vouchers = _available_checkout_vouchers(
+        user,
+        [
+            (item['product_id'], item['quantity'])
+            for item in cart_items
+        ],
+    )
     return render(request, 'checkout_cart.html', {
         'cart_items': cart_items,
         'total_amount': total_amount,
         'can_checkout': all_available,
         'user': user,
         'checkout_benefits': get_checkout_benefits(user, total_amount),
-        'available_checkout_vouchers': _available_checkout_vouchers(
-            user,
-            total_amount,
-            [
-                (item['product_id'], item['quantity'])
-                for item in cart_items
-            ],
-        ),
+        'available_checkout_vouchers': available_checkout_vouchers,
+        'default_checkout_voucher_ids': [
+            customer_coupon.pk
+            for customer_coupon in available_checkout_vouchers
+            if customer_coupon.is_checkout_eligible
+        ],
         'checkout_items_json': json.dumps([
             [item['product_id'], item['quantity']]
             for item in cart_items

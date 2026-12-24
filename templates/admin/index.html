@@ -5,7 +5,7 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261125-ai-chat-drag-1">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261206-daily-revenue-tooltip-5">
 {% endblock %}
 
 {% block content %}
@@ -321,58 +321,7 @@
         </a>
     </section>
 
-    {% block app_list %}
-    <section class="dashboard-section">
-        <div class="section-heading">
-            <div>
-                <p class="eyebrow">Dữ liệu</p>
-                <h2>Quản lý danh mục</h2>
-            </div>
-        </div>
-
-        <div class="app-list-module">
-            {% if app_list %}
-                {% for app in app_list %}
-                <article class="app-block">
-                    <h3 class="app-name">
-                        {% if app.app_url %}
-                            <a href="{{ app.app_url }}">{{ app.name }}</a>
-                        {% else %}
-                            {{ app.name }}
-                        {% endif %}
-                    </h3>
-                    <table>
-                        <caption>Các mục trong ứng dụng {{ app.name }}</caption>
-                        <tbody>
-                        {% for model in app.models %}
-                        <tr class="model-row">
-                            <th scope="row" class="field-model-name">
-                                {% if model.admin_url %}
-                                    <a href="{{ model.admin_url }}">{{ model.name }}</a>
-                                {% else %}
-                                    <span>{{ model.name }}</span>
-                                {% endif %}
-                            </th>
-                            <td class="field-model-actions">
-                                {% if model.add_url %}
-                                    <a href="{{ model.add_url }}" class="addlink">Thêm mới</a>
-                                {% endif %}
-                                {% if model.admin_url %}
-                                    <a href="{{ model.admin_url }}" class="changelink">Quản lý</a>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                </article>
-                {% endfor %}
-            {% else %}
-                <p class="empty-state">Chưa có ứng dụng nào để hiển thị.</p>
-            {% endif %}
-        </div>
-    </section>
-    {% endblock %}
+    {% block app_list %}{% endblock %}
 
     {% block recent_actions %}
     <section class="dashboard-section">
@@ -428,6 +377,6 @@
     {% endblock %}
 </div>
 
-<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=22"></script>
+<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=20261206-daily-revenue-tooltip-4"></script>
 <script src="{% static 'admin/js/product_ai_refresh.js' %}?v=20261104-ai-status-green-1"></script>
 {% endblock %}

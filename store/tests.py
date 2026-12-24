@@ -364,6 +364,158 @@ class AdminAiAnalyticsDataTests(TestCase):
         self.assertEqual(context["total_orders"], 1)
         self.assertEqual(context["completed_revenue"], 300000.0)
 
+    def test_chat_answers_recent_customer_order_questions_from_order_records(self):
+        admin_user = get_user_model().objects.create_user(
+            username="admin_ai_recent_orders",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin_user)
+        recent_customer = User.objects.create(
+            name="Recent Order Customer",
+            email="recent-order-customer@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        order = Order.objects.create(
+            user=recent_customer,
+            customer_name=recent_customer.name,
+            customer_email=recent_customer.email,
+            customer_phone=recent_customer.phone,
+            customer_address="Test address",
+            total_amount=self.product.price,
+            status="processing",
+            payment_status="unpaid",
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            price=self.product.price,
+            quantity=1,
+            subtotal=self.product.price,
+        )
+
+        with patch(
+            "store.admin.generate_admin_ai_reply",
+            return_value={"status": "active", "reply": "Trả lời không liên quan."},
+        ) as chat_mock:
+            responses = [
+                self.client.post(
+                    reverse("admin:admin_ai_chat"),
+                    data=json.dumps({"message": question}),
+                    content_type="application/json",
+                )
+                for question in (
+                    "Người dùng nào mới đặt hàng và sản phẩm đó là gì?",
+                    "Người dùng nào mới đặt hàng thành công?",
+                )
+            ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("Recent Order Customer", response.json()["reply"])
+            self.assertIn("Analytics Phone", response.json()["reply"])
+            self.assertIn("Đang xử lý", response.json()["reply"])
+        chat_mock.assert_not_called()
+
+    def test_chat_answers_customers_without_matching_orders(self):
+        admin_user = get_user_model().objects.create_user(
+            username="admin_ai_no_orders",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin_user)
+        User.objects.create(
+            name="No Order Customer",
+            email="no-order-customer@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        User.objects.create(
+            name="Staff Account",
+            email="staff-account@example.com",
+            password="test-password",
+            phone="0123456788",
+            role="staff",
+        )
+
+        with patch(
+            "store.admin.generate_admin_ai_reply",
+            return_value={"status": "active", "reply": "Trả lời không liên quan."},
+        ) as chat_mock:
+            responses = [
+                self.client.post(
+                    reverse("admin:admin_ai_chat"),
+                    data=json.dumps({"message": question}),
+                    content_type="application/json",
+                )
+                for question in (
+                    "Người dùng nào chưa đặt đơn hàng nào?",
+                    "Khách hàng nào chưa đặt đơn hàng thành công?",
+                )
+            ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("No Order Customer", response.json()["reply"])
+            self.assertNotIn("Analytics Customer", response.json()["reply"])
+            self.assertNotIn("Staff Account", response.json()["reply"])
+        chat_mock.assert_not_called()
+
+    def test_chat_answers_latest_customer_registration_from_user_records(self):
+        admin_user = get_user_model().objects.create_user(
+            username="admin_ai_recent_signup",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin_user)
+        latest_customer = User.objects.create(
+            name="Latest Registered Customer",
+            email="latest-registered-customer@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        latest_created_at = timezone.now() + timedelta(minutes=1)
+        User.objects.filter(pk=latest_customer.pk).update(created_at=latest_created_at)
+        staff_account = User.objects.create(
+            name="Latest Staff Account",
+            email="latest-staff-account@example.com",
+            password="test-password",
+            phone="0123456788",
+            role="staff",
+        )
+        User.objects.filter(pk=staff_account.pk).update(
+            created_at=latest_created_at + timedelta(minutes=1)
+        )
+
+        with patch(
+            "store.admin.generate_admin_ai_reply",
+            return_value={"status": "active", "reply": "Trả lời không liên quan."},
+        ) as chat_mock:
+            responses = [
+                self.client.post(
+                    reverse("admin:admin_ai_chat"),
+                    data=json.dumps({"message": question}),
+                    content_type="application/json",
+                )
+                for question in (
+                    "Người dùng nào mới tạo tk gần nhất?",
+                    "Tài khoản nào mới tạo gần nhất?",
+                )
+            ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("Latest Registered Customer", response.json()["reply"])
+            self.assertNotIn("Latest Staff Account", response.json()["reply"])
+            self.assertNotIn(latest_customer.email, response.json()["reply"])
+            self.assertNotIn(latest_customer.phone, response.json()["reply"])
+        chat_mock.assert_not_called()
+
 
 class ProductPerformanceRecommendationTests(SimpleTestCase):
     @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
@@ -2519,6 +2671,16 @@ class AdminDashboardProductStatsTests(TestCase):
             [point["revenue"] for point in daily_breakdown.values()],
             [100000, 200000, 0],
         )
+        self.assertEqual(daily_breakdown[start_date.isoformat()]["orders"], 1)
+        self.assertEqual(
+            daily_breakdown[start_date.isoformat()]["categories"],
+            [{"label": "Điện thoại", "quantity": 2}],
+        )
+        self.assertEqual(
+            daily_breakdown[second_date.isoformat()]["categories"],
+            [{"label": "Laptop", "quantity": 3}],
+        )
+        self.assertEqual(daily_breakdown[end_date.isoformat()]["categories"], [])
         self.assertEqual(chart_data["period_stats"][0]["date"], start_date.isoformat())
         self.assertEqual(
             daily_response.context["kpi_data"]["today_revenue"],

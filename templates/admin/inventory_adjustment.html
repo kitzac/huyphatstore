@@ -20,11 +20,28 @@
     .inventory-panel { padding: 22px; min-width: 0; }
     .inventory-panel h2 { margin: 0 0 5px; color: #172554; font-size: 19px; }
     .inventory-panel > p { margin: 0 0 17px; color: #64748b; font-size: 13px; }
-    .inventory-form label { display: block; margin: 13px 0 5px; font-weight: 700; }
+    .inventory-form > label { display: block; margin: 13px 0 5px; font-weight: 700; }
     .inventory-form input, .inventory-form select { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px; }
     .inventory-form .helptext { display: block; margin-top: 5px; color: #64748b; }
     .inventory-form .errorlist { color: #b91c1c; }
     .inventory-submit { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 10px; background: #1d4ed8; color: white; font-weight: 800; cursor: pointer; }
+    .inventory-product-picker { margin-top: 15px; }
+    .inventory-product-picker__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+    .inventory-product-picker__heading label { font-weight: 700; }
+    .inventory-product-picker__count { color: #2563eb; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    .inventory-product-search { margin-bottom: 8px; }
+    .inventory-product-picker__actions { display: flex; justify-content: flex-end; gap: 7px; margin-bottom: 8px; }
+    .inventory-product-picker__action { padding: 6px 10px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .inventory-product-picker__action:hover { background: #dbeafe; }
+    .inventory-product-picker__action--quiet { border-color: #e2e8f0; background: #fff; color: #64748b; }
+    .inventory-product-picker__action--quiet:hover { background: #f8fafc; }
+    .inventory-product-options { display: grid; gap: 6px; max-height: 270px; overflow-y: auto; padding: 2px 5px 2px 2px; }
+    .inventory-product-option { display: flex; align-items: center; gap: 9px; margin: 0; padding: 9px 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; cursor: pointer; }
+    .inventory-product-option[hidden] { display: none; }
+    .inventory-product-option:hover { border-color: #93c5fd; background: #f8fbff; }
+    .inventory-product-option input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; padding: 0; accent-color: #1d4ed8; }
+    .inventory-product-option__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+    .inventory-product-empty { padding: 10px; color: #64748b; font-size: 13px; }
     .inventory-callout { margin-top: 15px; padding: 12px 14px; border-radius: 10px; background: #eff6ff; color: #1e3a8a; font-size: 13px; line-height: 1.5; }
     .inventory-table-wrap { overflow-x: auto; }
     .inventory-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -60,16 +77,37 @@
     <div class="inventory-layout">
         <section class="inventory-panel" aria-labelledby="inventory-adjust-title">
             <h2 id="inventory-adjust-title">Nhập hàng / điều chỉnh tồn</h2>
-            <p>Số dương để nhập thêm; số âm để ghi giảm hoặc kiểm kê. Mọi thay đổi đều được lưu vào nhật ký.</p>
+            <p>Nhập một số lượng, chọn các sản phẩm cần áp dụng rồi lưu. Thay đổi được ghi vào nhật ký tồn kho.</p>
             <form method="post" class="inventory-form" novalidate>
                 {% csrf_token %}
                 {{ form.non_field_errors }}
-                {% for field in form %}
-                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                    {{ field }}
-                    {% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}
-                    {{ field.errors }}
-                {% endfor %}
+                <label for="{{ form.quantity_change.id_for_label }}">{{ form.quantity_change.label }}</label>
+                {{ form.quantity_change }}
+                {% if form.quantity_change.help_text %}<small class="helptext">{{ form.quantity_change.help_text }}</small>{% endif %}
+                {{ form.quantity_change.errors }}
+
+                <div class="inventory-product-picker">
+                    <div class="inventory-product-picker__heading">
+                        <label for="inventory-product-search">{{ form.products.label }}</label>
+                        <span class="inventory-product-picker__count" id="inventory-selected-count" aria-live="polite">0 đã chọn</span>
+                    </div>
+                    <input class="inventory-product-search" id="inventory-product-search" type="search" placeholder="Tìm sản phẩm..." autocomplete="off">
+                    <div class="inventory-product-picker__actions">
+                        <button class="inventory-product-picker__action" id="inventory-select-all" type="button" title="Chọn tất cả sản phẩm đang hiển thị">Chọn tất cả</button>
+                        <button class="inventory-product-picker__action inventory-product-picker__action--quiet" id="inventory-deselect-all" type="button" title="Bỏ chọn tất cả sản phẩm">Bỏ chọn</button>
+                    </div>
+                    <div class="inventory-product-options" id="inventory-product-options">
+                        {% for product_checkbox in form.products %}
+                        <label class="inventory-product-option" data-product-option data-product-name="{{ product_checkbox.choice_label|lower }}">
+                            {{ product_checkbox.tag }}
+                            <span class="inventory-product-option__name">{{ product_checkbox.choice_label }}</span>
+                        </label>
+                        {% empty %}
+                        <p class="inventory-product-empty">Chưa có sản phẩm.</p>
+                        {% endfor %}
+                    </div>
+                    {{ form.products.errors }}
+                </div>
                 <button class="inventory-submit" type="submit">Lưu thay đổi tồn kho</button>
             </form>
             <div class="inventory-callout">
@@ -146,4 +184,47 @@
         </div>
     </div>
 </main>
+<script>
+(() => {
+    const search = document.getElementById("inventory-product-search");
+    const options = Array.from(document.querySelectorAll("[data-product-option]"));
+    const selectedCount = document.getElementById("inventory-selected-count");
+    const selectAllButton = document.getElementById("inventory-select-all");
+    const deselectAllButton = document.getElementById("inventory-deselect-all");
+    if (!search || !selectedCount || !selectAllButton || !deselectAllButton) return;
+
+    const updateSelectionCount = () => {
+        const selected = options.filter(option => (
+            option.querySelector('input[type="checkbox"]').checked
+        )).length;
+        selectedCount.textContent = `${selected} đã chọn`;
+    };
+    const filterProducts = () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        options.forEach(option => {
+            option.hidden = !option.dataset.productName.includes(query);
+        });
+    };
+    const selectVisibleProducts = () => {
+        options.filter(option => !option.hidden).forEach(option => {
+            option.querySelector('input[type="checkbox"]').checked = true;
+        });
+        updateSelectionCount();
+    };
+    const deselectAllProducts = () => {
+        options.forEach(option => {
+            option.querySelector('input[type="checkbox"]').checked = false;
+        });
+        updateSelectionCount();
+    };
+
+    search.addEventListener("input", filterProducts);
+    selectAllButton.addEventListener("click", selectVisibleProducts);
+    deselectAllButton.addEventListener("click", deselectAllProducts);
+    options.forEach(option => {
+        option.querySelector('input[type="checkbox"]').addEventListener("change", updateSelectionCount);
+    });
+    updateSelectionCount();
+})();
+</script>
 {% endblock %}
