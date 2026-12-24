@@ -14,9 +14,10 @@ from django.urls import reverse
 from openpyxl import load_workbook
 from PIL import Image
 
-from .models import AdminAIChatConversation, AdminAIChatTurn, Brand, ContactMessage, Coupon, CustomerCoupon, LoyaltyPointTransaction, Order, OrderItem, PaymentTransaction, Product, ProductFavorite, ProductImage, Review, ReviewMedia, User, UserAddress
+from .models import AdminAIChatConversation, AdminAIChatTurn, Brand, ContactMessage, Coupon, CustomerAIChatConversation, CustomerAIChatTurn, CustomerCoupon, LoyaltyPointTransaction, Order, OrderItem, PaymentTransaction, Product, ProductFavorite, ProductImage, Review, ReviewMedia, User, UserAddress
 from .services.chatbot_ai import (
     generate_admin_ai_reply,
+    get_quick_customer_reply,
     get_quick_admin_reply,
     get_product_performance_recommendations,
 )
@@ -1058,6 +1059,21 @@ class CouponAdminPresentationTests(TestCase):
         self.assertContains(response, 'id="id_discount_value"')
         self.assertContains(response, 'id="id_starts_at_0"')
         self.assertContains(response, 'id="id_is_active"')
+        self.assertContains(response, "coupon-section--recommendation")
+        self.assertContains(response, "coupon-section--discount")
+        self.assertContains(response, "coupon_admin_form.js")
+        self.assertContains(response, "id_is_recommendation_voucher")
+        self.assertContains(response, "id_recommendation_product")
+        for field_name in (
+            "id_discount_type",
+            "id_discount_value",
+            "id_minimum_order_amount",
+            "id_applicable_category",
+            "id_usage_limit",
+            "id_exchange_limit",
+            "id_max_exchange_per_user",
+        ):
+            self.assertContains(response, f'id="{field_name}"')
         self.assertContains(response, "Đã sử dụng")
         self.assertContains(response, "Lưu lại")
 
@@ -2819,6 +2835,169 @@ class OrderReceiptConfirmationTests(TestCase):
 
 
 class ChatbotAPITests(TestCase):
+    def setUp(self):
+        self.chat_user = User.objects.create(
+            name="Khách test",
+            email="chatbot-test@example.com",
+            password="test-password",
+            phone="0900000000",
+        )
+        session = self.client.session
+        session["user_id"] = self.chat_user.pk
+        session["user_name"] = self.chat_user.name
+        session.save()
+
+    def test_logged_in_customer_sees_chatbot_widget_on_homepage(self):
+        response = self.client.get(reverse("index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="customer-ai-chat-widget"')
+        self.assertContains(response, 'class="customer-ai-chat-toggle"')
+        self.assertContains(response, 'id="customer-ai-chat-panel"')
+        self.assertContains(response, 'customer_ai_chat.js')
+        self.assertContains(response, 'customer_ai_chat.css')
+
+    def test_anonymous_customer_sees_login_prompt_in_chatbot_widget(self):
+        session = self.client.session
+        session.clear()
+        session.save()
+
+        response = self.client.get(reverse("index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="customer-ai-chat-widget"')
+        self.assertContains(response, 'data-authenticated="false"')
+        self.assertContains(response, 'đăng nhập')
+
+    def test_chatbot_requires_logged_in_customer(self):
+        session = self.client.session
+        session.clear()
+        session.save()
+
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Xin chào"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("đăng nhập", response.json()["reply"])
+
+    def test_chatbot_accepts_valid_csrf_header_for_logged_in_customer(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        session = csrf_client.session
+        session["user_id"] = self.chat_user.pk
+        session["user_name"] = self.chat_user.name
+        session.save()
+
+        csrf_client.get(reverse("index"))
+        csrf_token = csrf_client.cookies["csrftoken"].value
+        response = csrf_client.post(
+            reverse("chatbot_response"),
+            json.dumps({"message": "Xin chào"}),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/json")
+
+    def test_chatbot_persists_daily_turn_for_customer(self):
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Xin chào"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+        conversation = CustomerAIChatConversation.objects.get(
+            user=self.chat_user,
+            conversation_date=timezone.localdate(),
+        )
+        turn = CustomerAIChatTurn.objects.get(conversation=conversation)
+        self.assertEqual(turn.question, "Xin chào")
+        self.assertIn("Xin chào", turn.answer)
+
+    def test_chatbot_compares_mentioned_products_instead_of_one_product(self):
+        first = Product.objects.create(
+            name="ASUS Vivobook Go 15 E1504FA",
+            brand="ASUS",
+            category="laptop",
+            price=7520000,
+            stock_quantity=5,
+        )
+        second = Product.objects.create(
+            name="MacBook Pro M3",
+            brand="Apple",
+            category="laptop",
+            price=39000000,
+            stock_quantity=2,
+        )
+
+        with patch(
+            "store.views.generate_chatbot_reply",
+            return_value={
+                "reply": "Hai dòng có phân khúc khác nhau. ASUS phù hợp ngân sách; MacBook Pro M3 phù hợp hiệu năng và hệ sinh thái Apple.",
+                "product_cards": [],
+            },
+        ) as ai_reply:
+            response = self.client.post(
+                reverse("chatbot_response"),
+                {"message": "So sánh 2 dòng ASUS Vivobook Go 15 E1504FA và MacBook Pro M3, còn hàng giao ngay cho khách không?"},
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        names = [card["name"] for card in response.json()["product_cards"]]
+        self.assertIn(first.name, names)
+        self.assertIn(second.name, names)
+        self.assertIn("ASUS phù hợp", response.json()["reply"])
+        ai_reply.assert_called_once()
+
+    def test_customer_quick_reply_uses_customer_facing_admin_style(self):
+        reply = get_quick_customer_reply("Xin chào")
+
+        self.assertIn("Xin chào", reply)
+        self.assertIn("tìm sản phẩm", reply)
+        self.assertNotIn("vận hành", reply)
+
+    def test_customer_greeting_does_not_return_admin_operating_reply(self):
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Xin chào"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("tìm sản phẩm", response.json()["reply"])
+        self.assertNotIn("vận hành", response.json()["reply"])
+
+    def test_chatbot_history_returns_session_turns(self):
+        session = self.client.session
+        session["chatbot_history"] = [
+            {"role": "user", "text": "Có laptop nào không?"},
+            {"role": "assistant", "text": "Cửa hàng có nhiều mẫu laptop."},
+        ]
+        session.save()
+
+        response = self.client.get(reverse("chatbot_history"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["turns"], [{
+            "question": "Có laptop nào không?",
+            "answer": "Cửa hàng có nhiều mẫu laptop.",
+        }])
+
+    def test_chatbot_rejects_message_over_twelve_hundred_characters(self):
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "A" * 1201},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("1.200 ký tự", response.json()["reply"])
+
     def test_chatbot_falls_back_to_store_reply_when_ai_is_unavailable(self):
         Product.objects.create(
             name="Galaxy A35",

@@ -206,7 +206,12 @@
                         </div>
                         <div class="checkout-benefits__details checkout-benefits__details--coupon">
                             <label class="checkout-benefits__field-label" for="coupon_code">Mã giảm giá thêm <span>(không bắt buộc)</span></label>
-                            <input id="coupon_code" name="coupon_code" type="text" maxlength="40" placeholder="Nhập mã giảm giá">
+                            <div class="checkout-coupon-entry">
+                                <input id="coupon_code" type="text" maxlength="40" placeholder="Nhập mã giảm giá" aria-describedby="checkout-coupon-message">
+                                <button class="checkout-coupon-apply" id="checkout-coupon-apply" type="button">Áp dụng</button>
+                            </div>
+                            <input id="applied_coupon_code" name="coupon_code" type="hidden" value="">
+                            <p class="checkout-coupon-message" id="checkout-coupon-message" role="status" aria-live="polite" hidden></p>
                             <small>Dùng cùng voucher và điểm nếu đủ điều kiện.</small>
                         </div>
                     </fieldset>
@@ -229,6 +234,9 @@
 (() => {
     const pointsInput = document.getElementById('points_to_redeem');
     const couponInput = document.getElementById('coupon_code');
+    const appliedCouponInput = document.getElementById('applied_coupon_code');
+    const couponApplyButton = document.getElementById('checkout-coupon-apply');
+    const couponMessage = document.getElementById('checkout-coupon-message');
     const summary = document.getElementById('checkout-price-summary');
     const couponDiscountAmount = document.getElementById('checkout-coupon-discount-amount');
     const pointsDiscountAmount = document.getElementById('checkout-points-discount-amount');
@@ -244,11 +252,12 @@
     const selectedCouponIds = document.getElementById('selected-customer-coupon-ids');
     const selectedCouponCount = document.getElementById('checkout-voucher-selected-count');
     const selectedCouponSummary = document.getElementById('checkout-voucher-selected-summary');
-    if (!pointsInput || !couponInput || !summary) return;
+    if (!pointsInput || !couponInput || !appliedCouponInput || !couponApplyButton || !couponMessage || !summary) return;
 
     const subtotalAmount = Number(summary.dataset.subtotalAmount);
     let previewRequestId = 0;
     let previewTimer;
+    let appliedCouponCode = '';
     const formatMoney = amount => `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
     const voucherCheckboxes = voucherDialog
         ? Array.from(voucherDialog.querySelectorAll('[data-customer-coupon-id]'))
@@ -324,11 +333,17 @@
         }
     };
 
-    const previewBenefits = async () => {
+    const previewBenefits = async (couponCode = appliedCouponCode, validateManualCoupon = false) => {
         const requestId = ++previewRequestId;
-        const code = couponInput.value.trim();
+        if (typeof couponCode !== 'string') couponCode = appliedCouponCode;
+        const code = couponCode.trim();
         const points = pointsInput.value || '0';
         previewMessage.textContent = 'Đang kiểm tra voucher và điểm...';
+        if (validateManualCoupon) {
+            couponMessage.hidden = false;
+            couponMessage.textContent = 'Đang kiểm tra mã giảm giá...';
+            couponInput.setAttribute('aria-invalid', 'false');
+        }
         const csrfInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
         try {
             const response = await fetch(summary.dataset.couponPreviewUrl, {
@@ -356,11 +371,18 @@
                     if (maxPointsLabel) maxPointsLabel.textContent = String(maximumPoints);
                     if (Number(pointsInput.value) > maximumPoints) {
                         pointsInput.value = String(maximumPoints);
-                        previewBenefits();
-                        return;
+                        return previewBenefits(code, validateManualCoupon);
                     }
                 }
                 previewMessage.textContent = result.error || 'Không thể áp dụng ưu đãi này.';
+                if (validateManualCoupon) {
+                    appliedCouponCode = '';
+                    appliedCouponInput.value = '';
+                    couponInput.setAttribute('aria-invalid', 'true');
+                    couponMessage.textContent = result.error || 'Mã giảm giá không hợp lệ hoặc đã hết hạn.';
+                    previewBenefits('', false);
+                }
+                return false;
             } else {
                 const couponDiscount = Math.max(0, Number(result.coupon_discount_amount) || 0);
                 const pointsDiscount = Math.max(0, Number(result.points_discount_amount) || 0);
@@ -369,8 +391,7 @@
                 if (maxPointsLabel) maxPointsLabel.textContent = String(maximumPoints);
                 if (Number(pointsInput.value) > maximumPoints) {
                     pointsInput.value = String(maximumPoints);
-                    previewBenefits();
-                    return;
+                    return previewBenefits(code, validateManualCoupon);
                 }
                 couponDiscountAmount.textContent = couponDiscount
                     ? `-${formatMoney(couponDiscount)}`
@@ -389,15 +410,42 @@
                     });
                 }
                 const appliedCodes = (result.applied_coupons || []).map(coupon => coupon.code);
+                if (validateManualCoupon) {
+                    const normalizedCode = code.toUpperCase();
+                    const codeWasApplied = appliedCodes.some(
+                        appliedCode => appliedCode.toUpperCase() === normalizedCode,
+                    );
+                    if (!codeWasApplied) {
+                        appliedCouponCode = '';
+                        appliedCouponInput.value = '';
+                        couponInput.setAttribute('aria-invalid', 'true');
+                        couponMessage.textContent = 'Mã giảm giá không đủ điều kiện áp dụng cho đơn hàng này.';
+                        previewBenefits('', false);
+                        return false;
+                    }
+                    appliedCouponCode = code;
+                    appliedCouponInput.value = code;
+                    couponInput.setAttribute('aria-invalid', 'false');
+                    couponMessage.textContent = `Đã áp dụng mã ${code}.`;
+                }
                 previewMessage.textContent = appliedCodes.length
                     ? `Đã áp dụng voucher: ${appliedCodes.join(', ')}.`
                     : pointsDiscount
                         ? 'Điểm thành viên đã được áp dụng.'
                         : 'Không có voucher phù hợp trong đơn hàng.';
+                return true;
             }
         } catch (error) {
             if (requestId !== previewRequestId) return;
             previewMessage.textContent = 'Không thể kiểm tra mã lúc này. Vui lòng thử lại.';
+            if (validateManualCoupon) {
+                appliedCouponCode = '';
+                appliedCouponInput.value = '';
+                couponInput.setAttribute('aria-invalid', 'true');
+                couponMessage.textContent = 'Không thể kiểm tra mã lúc này. Vui lòng thử lại.';
+                previewBenefits('', false);
+            }
+            return false;
         }
     };
 
@@ -414,8 +462,43 @@
         clampPoints();
         schedulePreview();
     });
-    couponInput.addEventListener('input', schedulePreview);
-    couponInput.addEventListener('change', previewBenefits);
+    couponApplyButton.addEventListener('click', async () => {
+        const code = couponInput.value.trim();
+        if (!code) {
+            appliedCouponCode = '';
+            appliedCouponInput.value = '';
+            couponInput.setAttribute('aria-invalid', 'true');
+            couponMessage.hidden = false;
+            couponMessage.textContent = 'Vui lòng nhập mã giảm giá trước khi áp dụng.';
+            previewBenefits('', false);
+            return;
+        }
+        couponApplyButton.disabled = true;
+        couponApplyButton.textContent = 'Đang kiểm tra...';
+        try {
+            await previewBenefits(code, true);
+        } finally {
+            couponApplyButton.disabled = false;
+            couponApplyButton.textContent = 'Áp dụng';
+        }
+    });
+    couponInput.addEventListener('input', () => {
+        const currentCode = couponInput.value.trim();
+        if (currentCode !== appliedCouponCode) {
+            appliedCouponCode = '';
+            appliedCouponInput.value = '';
+            couponMessage.hidden = true;
+            couponMessage.textContent = '';
+            couponInput.setAttribute('aria-invalid', 'false');
+            schedulePreview();
+        }
+    });
+    couponInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            couponApplyButton.click();
+        }
+    });
     renderSelectedVouchers(readSelectedCouponIds());
     previewBenefits();
 })();

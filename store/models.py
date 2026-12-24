@@ -368,7 +368,8 @@ class Coupon(models.Model):
     exchanged_count = models.PositiveIntegerField(default=0, verbose_name="Đã đổi")
     max_exchange_per_user = models.PositiveIntegerField(
         default=1,
-        verbose_name="Số lượt đổi tối đa mỗi khách",
+        verbose_name="Số lượt sử dụng tối đa mỗi khách",
+        help_text="Tổng số lần tài khoản này có thể sử dụng mã giảm giá trong các đơn chưa hủy.",
     )
     is_active = models.BooleanField(default=True, verbose_name="Đang hoạt động")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
@@ -401,7 +402,9 @@ class Coupon(models.Model):
                 {"exchange_limit": "Giới hạn lượt đổi không được nhỏ hơn số lượt đã đổi."}
             )
         if self.max_exchange_per_user < 1:
-            raise ValidationError({"max_exchange_per_user": "Mỗi khách phải có ít nhất 1 lượt đổi."})
+            raise ValidationError(
+                {"max_exchange_per_user": "Mỗi khách phải có ít nhất 1 lượt sử dụng."}
+            )
 
     def __str__(self):
         return self.code
@@ -831,6 +834,50 @@ class InventoryMovement(models.Model):
         verbose_name = "Lịch sử tồn kho"
         verbose_name_plural = "Lịch sử tồn kho"
         ordering = ["-created_at", "-id"]
+
+
+class CustomerAIChatConversation(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="customer_ai_chat_conversations",
+        verbose_name="Người dùng",
+    )
+    conversation_date = models.DateField(
+        default=timezone.localdate,
+        db_index=True,
+        verbose_name="Ngày trò chuyện",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Bắt đầu lúc")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Cập nhật lúc")
+
+    class Meta:
+        verbose_name = "Cuộc trò chuyện AI khách hàng"
+        verbose_name_plural = "Cuộc trò chuyện AI khách hàng"
+        ordering = ["-conversation_date", "-updated_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "conversation_date"],
+                name="customer_ai_user_day_uniq",
+            )
+        ]
+
+
+class CustomerAIChatTurn(models.Model):
+    conversation = models.ForeignKey(
+        CustomerAIChatConversation,
+        on_delete=models.CASCADE,
+        related_name="turns",
+        verbose_name="Cuộc trò chuyện",
+    )
+    question = models.TextField(verbose_name="Câu hỏi")
+    answer = models.TextField(verbose_name="Câu trả lời")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian")
+
+    class Meta:
+        verbose_name = "Lượt trao đổi AI khách hàng"
+        verbose_name_plural = "Lượt trao đổi AI khách hàng"
+        ordering = ["created_at", "id"]
 
 
 class AdminAIChatConversation(models.Model):

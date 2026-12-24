@@ -153,6 +153,16 @@ def get_checkout_coupon(
         if limit_reached:
             raise ValueError("Mã giảm giá đã hết lượt sử dụng.")
 
+    customer_usage_count = (
+        Order.objects.filter(user=user)
+        .filter(Q(coupon=coupon) | Q(applied_coupons__coupon=coupon))
+        .exclude(status="cancelled")
+        .distinct()
+        .count()
+    )
+    if customer_usage_count >= coupon.max_exchange_per_user:
+        raise ValueError("Bạn đã đạt giới hạn sử dụng mã giảm giá này.")
+
     if minimum_order_amount < coupon.minimum_order_amount:
         if coupon.recommendation_product_id:
             condition_subject = f"sản phẩm {coupon.recommendation_product.name}"

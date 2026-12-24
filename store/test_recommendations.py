@@ -63,6 +63,9 @@ class ProductRecommendationTests(TestCase):
             response,
             "Dựa trên sản phẩm bạn đã xem và những lựa chọn tương tự.",
         )
+        self.assertContains(response, "/maps/embed?origin=mfe&amp;pb=")
+        self.assertContains(response, 'title="Bản đồ cửa hàng Huy Phát Store"')
+        self.assertContains(response, 'loading="eager"')
         self.assertNotContains(response, 'class="recommendations-count"')
         self.assertNotContains(response, 'class="recommendation-view-count"')
 
@@ -392,6 +395,8 @@ class ProductRecommendationTests(TestCase):
     def test_account_links_to_voucher_wallet_and_wallet_lists_all_owned_vouchers(self):
         account_response = self.client.get(reverse("info"))
         self.assertContains(account_response, reverse("my_vouchers"))
+        self.assertNotContains(account_response, "Kho voucher gần đây")
+        self.assertContains(account_response, "Đổi điểm lấy voucher")
 
         now = timezone.now()
         for index in range(12):
@@ -456,6 +461,130 @@ class ProductRecommendationTests(TestCase):
         self.assertEqual(len(expired_response.context["customer_coupons"]), 1)
         self.assertContains(expired_response, "WALLET00")
         self.assertNotContains(expired_response, "WALLET02")
+
+    def test_wallet_claim_saves_a_valid_coupon_code(self):
+        coupon = Coupon.objects.create(
+            code="WALLETCODE",
+            discount_type="percent",
+            discount_value=10,
+            usage_limit=2,
+        )
+
+        response = self.client.post(
+            reverse("my_vouchers"),
+            {"coupon_code": "  walletcode  "},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Đã lưu voucher WALLETCODE vào kho của bạn.")
+        self.assertContains(response, 'name="coupon_code"')
+        self.assertContains(response, "Lưu vào kho")
+        self.assertTrue(
+            CustomerCoupon.objects.filter(user=self.user, coupon=coupon).exists()
+        )
+
+    def test_wallet_claim_rejects_unavailable_coupon_types_and_unknown_codes(self):
+        Coupon.objects.create(
+            code="INACTIVEWALLET",
+            discount_type="percent",
+            discount_value=10,
+            is_active=False,
+        )
+        Coupon.objects.create(
+            code="EXPIREDWALLET",
+            discount_type="percent",
+            discount_value=10,
+            ends_at=timezone.now() - timedelta(seconds=1),
+        )
+        Coupon.objects.create(
+            code="POINTSWALLET",
+            discount_type="percent",
+            discount_value=10,
+            points_cost=5,
+        )
+        Coupon.objects.create(
+            code="RECOMMENDWALLET",
+            discount_type="percent",
+            discount_value=10,
+            is_recommendation_voucher=True,
+            recommendation_product=self.products[0],
+        )
+
+        cases = [
+            ("UNKNOWNWALLET", "Mã voucher không tồn tại."),
+            ("INACTIVEWALLET", "Voucher này hiện không hoạt động."),
+            ("EXPIREDWALLET", "Voucher đã hết hạn."),
+            ("POINTSWALLET", "cần đổi bằng điểm"),
+            ("RECOMMENDWALLET", "chỉ có thể nhận tại sản phẩm áp dụng"),
+        ]
+        for code, expected_message in cases:
+            with self.subTest(code=code):
+                response = self.client.post(
+                    reverse("my_vouchers"),
+                    {"coupon_code": code},
+                    follow=True,
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, expected_message)
+                self.assertFalse(
+                    CustomerCoupon.objects.filter(
+                        user=self.user,
+                        coupon__code=code,
+                    ).exists()
+                )
+
+    def test_wallet_claim_rejects_duplicate_and_exhausted_coupon(self):
+        coupon = Coupon.objects.create(
+            code="DUPLICATEWALLET",
+            discount_type="percent",
+            discount_value=10,
+        )
+        first_response = self.client.post(
+            reverse("my_vouchers"),
+            {"coupon_code": coupon.code},
+        )
+        self.assertRedirects(first_response, reverse("my_vouchers"))
+
+        duplicate_response = self.client.post(
+            reverse("my_vouchers"),
+            {"coupon_code": coupon.code},
+            follow=True,
+        )
+        self.assertContains(duplicate_response, "đã có trong kho")
+        self.assertEqual(
+            CustomerCoupon.objects.filter(user=self.user, coupon=coupon).count(),
+            1,
+        )
+
+        limited_coupon = Coupon.objects.create(
+            code="LIMITEDWALLET",
+            discount_type="percent",
+            discount_value=10,
+            usage_limit=1,
+        )
+        another_user = User.objects.create(
+            name="Limited Voucher User",
+            email="limited-voucher@example.com",
+            password="password",
+            phone="0900000003",
+        )
+        CustomerCoupon.objects.create(
+            user=another_user,
+            coupon=limited_coupon,
+        )
+        exhausted_response = self.client.post(
+            reverse("my_vouchers"),
+            {"coupon_code": limited_coupon.code},
+            follow=True,
+        )
+        self.assertContains(exhausted_response, "đã hết lượt sử dụng")
+        self.assertFalse(
+            CustomerCoupon.objects.filter(
+                user=self.user,
+                coupon=limited_coupon,
+            ).exists()
+        )
 
     def test_voucher_wallet_requires_login(self):
         response = self.client_class().get(reverse("my_vouchers"))

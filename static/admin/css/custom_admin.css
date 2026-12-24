@@ -5090,6 +5090,19 @@ body.model-inventorymovement.change-list #changelist table tbody th a {
     font-weight: 750;
 }
 
+body.model-coupon.change-list #changelist table thead th {
+    font-size: 13px;
+}
+
+body.model-coupon.change-list #changelist table tbody th,
+body.model-coupon.change-list #changelist table tbody td {
+    font-size: 14px;
+}
+
+body.model-coupon.change-list #changelist table tbody td {
+    min-height: 44px;
+}
+
 body.model-coupon.change-list .object-tools a.addlink {
     background: var(--feature-accent);
     border-radius: 9px;

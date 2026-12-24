@@ -18,13 +18,15 @@ from django.utils import timezone
 from django.utils.html import strip_tags
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import (
     Brand,
     ContactMessage,
     Coupon,
     CustomerCoupon,
+    CustomerAIChatConversation,
+    CustomerAIChatTurn,
     Order,
     OrderItem,
     PaymentTransaction,
@@ -35,7 +37,7 @@ from .models import (
     User,
     UserAddress,
 )
-from .services.chatbot_ai import generate_chatbot_reply
+from .services.chatbot_ai import generate_chatbot_reply, get_quick_customer_reply
 from .services.loyalty import (
     RANK_TIERS,
     exchange_points_for_coupon,
@@ -527,6 +529,14 @@ def _find_specific_product(message):
     if not normalized or len(normalized) <= 3:
         return None
 
+    comparison_markers = [
+        'so sanh', 'so sánh', 'khác nhau', 'khac nhau',
+        'hai dòng', '2 dòng', 'hai mau', '2 mẫu',
+        'vs', 'cái nào', 'mẫu nào',
+    ]
+    if any(marker in normalized for marker in comparison_markers):
+        return None
+
     need_intent_markers = [
         'toi can', 'tôi cần', 'mua', 'muốn', 'muon', 'gợi ý', 'goi y',
         'cho hoc tap', 'cho học tập', 'cho game', 'cho gaming', 'gần đây',
@@ -552,6 +562,26 @@ def _find_specific_product(message):
             return Product.objects.filter(name=product_name).first()
 
     return None
+
+
+def _find_comparison_products(message):
+    normalized = _normalize_chatbot_text(message)
+    comparison_markers = [
+        'so sanh', 'so sánh', 'khác nhau', 'khac nhau',
+        'hai dòng', '2 dòng', 'hai mau', '2 mẫu',
+        'vs', 'cái nào', 'mẫu nào',
+    ]
+    if not any(marker in normalized for marker in comparison_markers):
+        return []
+
+    matched = []
+    for product in Product.objects.all().order_by("-created_at"):
+        product_key = _normalize_chatbot_text(product.name)
+        if product_key and product_key in normalized:
+            matched.append(product)
+        if len(matched) >= 3:
+            break
+    return matched
 
 
 def _get_recommendations(message, session_context=None, return_reason=False):
@@ -763,13 +793,87 @@ def _chatbot_json_response(request, message, payload):
     history.append({'role': 'user', 'text': message[:500]})
     history.append({'role': 'assistant', 'text': payload.get('reply', '')[:1000]})
     request.session['chatbot_history'] = history[-16:]
+
+    user = get_logged_in_user(request)
+    if user:
+        today = timezone.localdate()
+        with transaction.atomic():
+            conversation, _ = CustomerAIChatConversation.objects.get_or_create(
+                user=user,
+                conversation_date=today,
+            )
+            CustomerAIChatTurn.objects.create(
+                conversation=conversation,
+                question=message[:1200],
+                answer=payload.get('reply', '')[:10000],
+            )
+            conversation.save(update_fields=('updated_at',))
     return JsonResponse(payload)
+
+
+@require_GET
+def chatbot_history(request):
+    user = get_logged_in_user(request)
+    if not user:
+        return JsonResponse({'success': False, 'error': 'Vui lòng đăng nhập để xem lịch sử trò chuyện.'}, status=401)
+
+    today = timezone.localdate()
+    conversation = (
+        CustomerAIChatConversation.objects.filter(
+            user=user,
+            conversation_date=today,
+        )
+        .prefetch_related("turns")
+        .first()
+    )
+    if conversation:
+        return JsonResponse({
+            'date': today.isoformat(),
+            'turns': [
+                {'question': turn.question, 'answer': turn.answer}
+                for turn in conversation.turns.all()
+            ],
+        })
+
+    history = request.session.get('chatbot_history', [])
+    turns = []
+    for index in range(0, len(history) - 1, 2):
+        user_turn = history[index]
+        assistant_turn = history[index + 1]
+        if user_turn.get('role') == 'user' and assistant_turn.get('role') == 'assistant':
+            turns.append({
+                'question': user_turn.get('text', ''),
+                'answer': assistant_turn.get('text', ''),
+            })
+    return JsonResponse({'turns': turns[-8:]})
+
+
+def _get_customer_chat_history(request, limit=8):
+    user = get_logged_in_user(request)
+    if not user:
+        return []
+    recent_turns = list(
+        CustomerAIChatTurn.objects.filter(conversation__user=user)
+        .order_by("-created_at", "-id")[:limit]
+    )
+    history = []
+    for turn in reversed(recent_turns):
+        history.extend((
+            {"role": "user", "text": turn.question[:800]},
+            {"role": "assistant", "text": turn.answer[:800]},
+        ))
+    return history
 
 
 def chatbot_response(request):
     """Trả lời câu hỏi khách hàng theo hướng dẫn của cửa hàng."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'reply': 'Yêu cầu không hợp lệ.'}, status=405)
+    if not get_logged_in_user(request):
+        return JsonResponse({
+            'success': False,
+            'reply': 'Vui lòng đăng nhập để sử dụng trợ lý AI.',
+        }, status=401)
 
     try:
         if request.content_type == 'application/json':
@@ -782,10 +886,22 @@ def chatbot_response(request):
     message = (payload.get('message') if isinstance(payload, dict) else '').strip()
     if not message:
         return JsonResponse({'success': False, 'reply': 'Bạn vui lòng nhập câu hỏi để tôi hỗ trợ.'}, status=400)
+    if len(message) > 1200:
+        return JsonResponse({
+            'success': False,
+            'reply': 'Tin nhắn phải không quá 1.200 ký tự.',
+        }, status=400)
 
     session_context = request.session.get('chatbot_context', {})
     inferred_context = _infer_chatbot_context(message)
     lower_message = _normalize_chatbot_text(message)
+    quick_reply = get_quick_customer_reply(message)
+    if quick_reply:
+        return _chatbot_json_response(request, message, {
+            'success': True,
+            'reply': quick_reply,
+            'product_cards': [],
+        })
 
     is_brand_listing = (
         inferred_context.get('brand')
@@ -820,6 +936,41 @@ def chatbot_response(request):
             session_context['category'] = 'smartphone'
 
     context_merged_message = _merge_chatbot_context(message, session_context)
+
+    comparison_products = _find_comparison_products(context_merged_message)
+    if comparison_products:
+        cards = [{
+            'id': product.id,
+            'name': product.name,
+            'price': int(product.price),
+            'url': request.build_absolute_uri(reverse('product_detail', kwargs={'product_id': product.id})),
+            'image': product.image.url if product.image else '',
+        } for product in comparison_products]
+        next_context = {**session_context, **_infer_chatbot_context(message)}
+        conversation_history = _get_customer_chat_history(request, limit=8)
+        ai_result = generate_chatbot_reply(
+            message,
+            comparison_products,
+            next_context,
+            conversation_history,
+        )
+        if ai_result and isinstance(ai_result, dict) and ai_result.get('reply'):
+            return _chatbot_json_response(request, message, {
+                'success': True,
+                'reply': ai_result.get('reply'),
+                'product_cards': ai_result.get('product_cards') or cards,
+            })
+        comparison_names = " và ".join(product.name for product in comparison_products)
+        comparison_reply = (
+            f"Bạn đang hỏi về {comparison_names}. "
+            "Mời so sánh giá, thương hiệu, tình trạng tồn kho và nhu cầu sử dụng "
+            "để chọn mẫu phù hợp."
+        )
+        return _chatbot_json_response(request, message, {
+            'success': True,
+            'reply': comparison_reply,
+            'product_cards': cards,
+        })
 
     specific_product = _find_specific_product(context_merged_message)
     if specific_product:
@@ -861,17 +1012,8 @@ def chatbot_response(request):
 
         next_context = {**session_context, **_infer_chatbot_context(message)}
         request.session['chatbot_context'] = next_context
-        conversation_history = request.session.get('chatbot_history', [])[-8:]
+        conversation_history = _get_customer_chat_history(request, limit=8)
         product_names = ", ".join(product.name for product in card_products)
-
-        if is_brand_listing and recommendation_reason == 'matched':
-            reply = (
-                f"Cửa hàng hiện có các mẫu điện thoại {next_context['brand']} sau, "
-                f"được ưu tiên theo đánh giá khách hàng và độ mới: {product_names}. "
-                "Bạn thường dùng điện thoại để làm gì, có yêu cầu nào cần ưu tiên "
-                "như camera, pin hay chơi game không, và ngân sách dự kiến khoảng bao nhiêu?"
-            )
-            return _chatbot_json_response(request, message, {'success': True, 'reply': reply, 'product_cards': cards})
 
         try:
             ai_result = generate_chatbot_reply(
@@ -993,6 +1135,21 @@ def chatbot_response(request):
     elif any(keyword in lower_message for keyword in ['đăng nhập', 'tài khoản', 'account']):
         response_reply = 'Để đăng nhập, bạn cần nhập email và mật khẩu đã đăng ký. Nếu chưa có tài khoản, hãy chọn Đăng Ký để tạo tài khoản mới.'
     else:
+        try:
+            ai_result = generate_chatbot_reply(
+                message,
+                [],
+                session_context,
+                _get_customer_chat_history(request, limit=8),
+            )
+            if ai_result and isinstance(ai_result, dict) and ai_result.get('reply'):
+                return _chatbot_json_response(request, message, {
+                    'success': True,
+                    'reply': ai_result.get('reply'),
+                    'product_cards': ai_result.get('product_cards') or [],
+                })
+        except Exception:
+            pass
         response_reply = 'Tôi có thể hỗ trợ bạn về sản phẩm, chương trình khuyến mãi, thanh toán, vận chuyển và liên hệ của HUY PHAT STORE. Bạn có thể hỏi theo cách ngắn gọn hơn hoặc chọn danh mục sản phẩm cần tìm.'
 
     request.session['chatbot_context'] = {**session_context, **_infer_chatbot_context(message)}
@@ -1072,13 +1229,6 @@ def info(request):
                 or offer.uses_count + offer.available_voucher_count < offer.usage_limit
             )
         )
-    customer_coupons = CustomerCoupon.objects.filter(
-        user=user,
-    ).select_related(
-        "coupon",
-        "recommendation_product",
-    ).order_by("-created_at", "-id")[:10]
-    _annotate_customer_coupon_status(customer_coupons, now)
 
     return render(request, 'info.html', {
         'user': user,
@@ -1087,8 +1237,6 @@ def info(request):
         'loyalty': get_loyalty_summary(user),
         'loyalty_tiers': RANK_TIERS,
         'reward_offers': reward_offers,
-        'customer_coupons': customer_coupons,
-        'voucher_count': CustomerCoupon.objects.filter(user=user).count(),
     })
 
 
@@ -1097,6 +1245,68 @@ def my_vouchers(request):
     if not user:
         messages.error(request, 'Vui lòng đăng nhập để xem voucher của bạn.')
         return redirect('login')
+
+    if request.method == "POST":
+        code = request.POST.get("coupon_code", "").strip().upper()
+        if not code:
+            messages.error(
+                request,
+                "Vui lòng nhập mã voucher.",
+                extra_tags="voucher-code",
+            )
+        else:
+            try:
+                with transaction.atomic():
+                    coupon = Coupon.objects.select_for_update().filter(code=code).first()
+                    if not coupon:
+                        raise ValueError("Mã voucher không tồn tại.")
+                    if coupon.points_cost is not None:
+                        raise ValueError("Voucher này cần đổi bằng điểm tại trang tài khoản.")
+                    if coupon.is_recommendation_voucher or coupon.recommendation_product_id:
+                        raise ValueError("Voucher gợi ý sản phẩm chỉ có thể nhận tại sản phẩm áp dụng.")
+
+                    now = timezone.now()
+                    if not coupon.is_active:
+                        raise ValueError("Voucher này hiện không hoạt động.")
+                    if coupon.starts_at and now < coupon.starts_at:
+                        raise ValueError("Voucher chưa đến thời gian sử dụng.")
+                    if coupon.ends_at and now > coupon.ends_at:
+                        raise ValueError("Voucher đã hết hạn.")
+                    if CustomerCoupon.objects.filter(
+                        user=user,
+                        coupon=coupon,
+                        status="available",
+                    ).exists():
+                        raise ValueError("Voucher này đã có trong kho của bạn.")
+
+                    customer_usage_count = (
+                        Order.objects.filter(user=user)
+                        .filter(Q(coupon=coupon) | Q(applied_coupons__coupon=coupon))
+                        .exclude(status="cancelled")
+                        .distinct()
+                        .count()
+                    )
+                    if customer_usage_count >= coupon.max_exchange_per_user:
+                        raise ValueError("Bạn đã đạt giới hạn sử dụng voucher này.")
+
+                    if coupon.usage_limit is not None:
+                        reserved_vouchers = CustomerCoupon.objects.filter(
+                            coupon=coupon,
+                            status="available",
+                        ).count()
+                        if coupon.uses_count + reserved_vouchers >= coupon.usage_limit:
+                            raise ValueError("Voucher đã hết lượt sử dụng.")
+
+                    CustomerCoupon.objects.create(user=user, coupon=coupon)
+            except ValueError as error:
+                messages.error(request, str(error), extra_tags="voucher-code")
+            else:
+                messages.success(
+                    request,
+                    f"Đã lưu voucher {coupon.code} vào kho của bạn.",
+                    extra_tags="voucher-code",
+                )
+        return redirect("my_vouchers")
 
     now = timezone.now()
     customer_coupons = list(

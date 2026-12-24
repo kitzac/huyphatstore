@@ -1,11 +1,7 @@
 {% extends 'base.html' %}
-{% load static money_filters %}
+{% load money_filters %}
 
 {% block title %}Thông tin tài khoản - HuyPhat Store{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/my_vouchers.css' %}?v=20261207-voucher-wallet-3">
-{% endblock %}
 
 {% block content %}
 <main class="account-page">
@@ -118,40 +114,6 @@
                             <span>{% if tier.discount_percent %}Giảm {{ tier.discount_percent }}%{% else %}Ưu đãi hạng{% endif %}</span>
                         </div>
                         {% endfor %}
-                    </div>
-
-                    <div class="loyalty-history">
-                        <h3>Kho voucher gần đây</h3>
-                        <p>Voucher đổi bằng điểm không hoàn lại điểm đã đổi. Nếu đơn dùng voucher bị hủy khi voucher còn hạn, voucher được trả lại vào kho. Voucher gợi ý sản phẩm có hiệu lực 24 giờ sau khi nhận và chỉ áp dụng cho đúng sản phẩm.</p>
-                        <a class="voucher-wallet-link" href="{% url 'my_vouchers' %}">
-                            <span><i class="fa-solid fa-ticket" aria-hidden="true"></i> Xem tất cả voucher</span>
-                            <span class="voucher-wallet-link__count">{{ voucher_count }}</span>
-                        </a>
-                        {% if customer_coupons %}
-                        <div class="loyalty-history__list">
-                            {% for customer_coupon in customer_coupons %}
-                            <div class="loyalty-history__item">
-                                <span>
-                                    <strong>{{ customer_coupon.coupon.title|default:customer_coupon.coupon.code }} · {{ customer_coupon.coupon.code }}</strong>
-                                    <small>
-                                        {{ customer_coupon.status_text }}
-                                        {% if customer_coupon.coupon.discount_type == "percent" %}
-                                            · Giảm {{ customer_coupon.coupon.discount_value }}%
-                                            {% if customer_coupon.coupon.maximum_discount_amount %} · Tối đa {{ customer_coupon.coupon.maximum_discount_amount|money }}{% endif %}
-                                        {% else %}
-                                            · Giảm {{ customer_coupon.coupon.discount_value|money }}
-                                        {% endif %}
-                                        {% if customer_coupon.coupon.minimum_order_amount %} · Đơn tối thiểu {{ customer_coupon.coupon.minimum_order_amount|money }}{% endif %}
-                                        {% if customer_coupon.recommendation_product %} · Chỉ áp dụng cho {{ customer_coupon.recommendation_product.name }}{% endif %}
-                                        {% if customer_coupon.expires_at %} · Hạn dùng {{ customer_coupon.expires_at|date:"d/m/Y H:i" }}{% elif customer_coupon.coupon.ends_at %} · Hạn {{ customer_coupon.coupon.ends_at|date:"d/m/Y H:i" }}{% endif %}
-                                    </small>
-                                </span>
-                            </div>
-                            {% endfor %}
-                        </div>
-                        {% else %}
-                        <p class="loyalty-history__empty">Bạn chưa có voucher nào. Hãy đổi điểm lấy ưu đãi bên dưới.</p>
-                        {% endif %}
                     </div>
 
                     <div class="loyalty-history">

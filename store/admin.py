@@ -1776,6 +1776,41 @@ admin_site = HuyPhatAdminSite(name="admin")
 
 @admin.register(Coupon, site=admin_site)
 class CouponAdmin(admin.ModelAdmin):
+    fieldsets = (
+        ("Thông tin mã giảm giá", {
+            "fields": ("code", "title", "description"),
+            "description": "Thông tin nhận diện và nội dung hiển thị của mã giảm giá.",
+            "classes": ("coupon-section", "coupon-section--details"),
+        }),
+        ("Voucher gợi ý sản phẩm", {
+            "fields": ("is_recommendation_voucher", "recommendation_product"),
+            "description": "Bật tùy chọn để gắn voucher với một sản phẩm cụ thể.",
+            "classes": ("coupon-section", "coupon-section--recommendation"),
+        }),
+        ("Thiết lập giảm giá và giới hạn", {
+            "fields": (
+                "discount_type",
+                "discount_value",
+                "maximum_discount_amount",
+                "minimum_order_amount",
+                "applicable_category",
+                "usage_limit",
+                "points_cost",
+                "exchange_limit",
+                "max_exchange_per_user",
+            ),
+            "description": "Cấu hình mức ưu đãi, điều kiện áp dụng và giới hạn sử dụng/đổi mã.",
+            "classes": ("coupon-section", "coupon-section--discount"),
+        }),
+        ("Thời gian áp dụng", {
+            "fields": ("starts_at", "ends_at"),
+            "classes": ("coupon-section", "coupon-section--schedule"),
+        }),
+        ("Trạng thái và thống kê", {
+            "fields": ("is_active", "uses_count", "exchanged_count", "created_at"),
+            "classes": ("coupon-section", "coupon-section--status"),
+        }),
+    )
     list_display = (
         "code",
         "title",
@@ -1806,7 +1841,7 @@ class CouponAdmin(admin.ModelAdmin):
     list_per_page = 50
 
     class Media:
-        js = ("js/admin_coupon_validation.js",)
+        js = ("js/coupon_admin_form.js",)
 
 
 @admin.register(CustomerCoupon, site=admin_site)

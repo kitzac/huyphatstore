@@ -12,11 +12,12 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261112-checkout-select-fix-1">
     <link rel="stylesheet" href="{% static 'css/product_list.css' %}">
     <link rel="stylesheet" href="{% static 'css/product_comparison.css' %}?v=20261030-comparison-chatbot-alignment">
+    <link rel="stylesheet" href="{% static 'css/customer_ai_chat.css' %}?v=20261217-admin-structure-1">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <title>{% block title %}HUY PHÁT STORE{% endblock %}</title>
     {% block extra_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'css/storefront_refresh.css' %}?v=20261207-category-brands-1">
+    <link rel="stylesheet" href="{% static 'css/storefront_refresh.css' %}?v=20261217-banner-fit-1">
 </head>
 <body>
     {% block header %}
@@ -119,36 +120,37 @@
     {% include 'footer.html' %}
     {% endblock %}
 
-    <div class="chatbot-widget" aria-live="polite">
-        <button id="chatbot-toggle" class="chatbot-toggle" type="button" aria-label="Mở trợ lý hỗ trợ">
-            <i class="fa-solid fa-headset"></i>
-            <span>Hỗ trợ</span>
+    <div class="customer-ai-chat-widget">
+        <button class="customer-ai-chat-toggle" type="button" draggable="false" aria-expanded="false" aria-controls="customer-ai-chat-panel">
+            <span class="customer-ai-chat-toggle-icon" aria-hidden="true">✦</span>
+            <span>Hỗ trợ AI</span>
         </button>
-
-        <div id="chatbot-panel" class="chatbot-panel hidden">
-            <div class="chatbot-header">
+        <section id="customer-ai-chat-panel" class="customer-ai-chat" data-authenticated="{% if user_name %}true{% else %}false{% endif %}" data-chat-url="{% url 'chatbot_response' %}" data-history-url="{% url 'chatbot_history' %}" aria-labelledby="customer-ai-chat-title" hidden>
+            <div class="customer-ai-chat-heading">
                 <div>
-                    <strong>HUY PHAT STORE</strong>
-                    <small>Trợ lý khách hàng</small>
+                    <h4 id="customer-ai-chat-title">Trợ lý HUY PHAT STORE</h4>
+                    <p>Hỏi về sản phẩm, thanh toán, đơn hàng hoặc nhu cầu của bạn.</p>
                 </div>
-                <div class="chatbot-header-actions">
+                <div class="customer-ai-chat-heading-actions">
                     <span class="{{ ai_status_badge_class }}" title="{{ ai_status_label }}">{{ ai_status_label }}</span>
-                    <button type="button" id="chatbot-close" class="chatbot-close" aria-label="Đóng trợ lý">×</button>
+                    <button class="customer-ai-chat-close" type="button" aria-label="Đóng hộp chat">×</button>
                 </div>
             </div>
-
-            <div id="chatbot-messages" class="chatbot-messages">
-                <div class="chatbot-message bot">
-                    Xin chào! Tôi là trợ lý hỗ trợ của HUY PHAT STORE. Bạn muốn hỏi về sản phẩm, thanh toán hay đơn hàng?
-                </div>
+            <div class="customer-ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+                {% if user_name %}
+                <p class="customer-ai-chat-message customer-ai-chat-message--assistant">Xin chào! Tôi có thể giúp bạn tìm sản phẩm, thanh toán hoặc tra cứu đơn hàng.</p>
+                {% else %}
+                <p class="customer-ai-chat-message customer-ai-chat-message--assistant">Vui lòng <a href="{% url 'login' %}">đăng nhập</a> để sử dụng trợ lý AI.</p>
+                {% endif %}
             </div>
-
-            <form id="chatbot-form" class="chatbot-form">
+            <form class="customer-ai-chat-form">
                 {% csrf_token %}
-                <input id="chatbot-input" type="text" placeholder="Nhập câu hỏi của bạn..." autocomplete="off" />
+                <label class="visually-hidden" for="customer-ai-chat-input">Tin nhắn cho trợ lý AI</label>
+                <input id="customer-ai-chat-input" name="message" type="text" maxlength="1200" autocomplete="off" placeholder="Nhập câu hỏi hoặc nhu cầu của bạn…" required>
                 <button type="submit">Gửi</button>
             </form>
-        </div>
+            <p class="customer-ai-chat-status" aria-live="polite"></p>
+        </section>
     </div>
 
     <script src="{% static 'js/script.js' %}?v=20261110-null-safe-global-script"></script>
@@ -254,224 +256,6 @@
             font-size: 14px;
         }
 
-        .chatbot-widget {
-            position: fixed;
-            right: 24px;
-            bottom: 24px;
-            z-index: 2000;
-            font-family: Arial, sans-serif;
-        }
-
-        .chatbot-toggle {
-            background: linear-gradient(135deg, #1f2937, #3b82f6);
-            color: white;
-            border: none;
-            border-radius: 999px;
-            padding: 12px 18px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            box-shadow: 0 10px 25px rgba(59, 130, 246, 0.35);
-            cursor: pointer;
-            font-weight: 700;
-        }
-
-        .chatbot-panel {
-            position: absolute;
-            right: 0;
-            bottom: 68px;
-            width: 360px;
-            background: #ffffff;
-            border-radius: 18px;
-            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
-            border: 1px solid #e5e7eb;
-            overflow: hidden;
-        }
-
-        .chatbot-panel.hidden {
-            display: none;
-        }
-
-        .chatbot-header {
-            background: linear-gradient(135deg, #111827, #1f2937);
-            color: white;
-            padding: 14px 16px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-        }
-
-        .chatbot-header strong,
-        .chatbot-header small {
-            display: block;
-        }
-
-        .chatbot-header small {
-            opacity: 0.8;
-            margin-top: 2px;
-        }
-
-        .chatbot-header-actions {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .ai-badge {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            padding: 5px 8px;
-            border-radius: 999px;
-            font-size: 10px;
-            font-weight: 700;
-            line-height: 1.2;
-            white-space: nowrap;
-            border: 1px solid transparent;
-        }
-
-        .ai-badge--active {
-            background: rgba(34, 197, 94, 0.18);
-            color: #bbf7d0;
-            border-color: rgba(34, 197, 94, 0.4);
-        }
-
-        .ai-badge--warning {
-            background: rgba(251, 191, 36, 0.18);
-            color: #fde68a;
-            border-color: rgba(251, 191, 36, 0.4);
-        }
-
-        .chatbot-close {
-            background: transparent;
-            border: none;
-            color: white;
-            font-size: 28px;
-            line-height: 1;
-            cursor: pointer;
-        }
-
-        .chatbot-messages {
-            max-height: 320px;
-            overflow-y: auto;
-            padding: 14px;
-            background: #f8fafc;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .chatbot-message {
-            max-width: 80%;
-            padding: 10px 12px;
-            border-radius: 14px;
-            line-height: 1.5;
-            font-size: 14px;
-        }
-
-        .chatbot-message.bot {
-            align-self: flex-start;
-            background: #e5e7eb;
-            color: #1f2937;
-        }
-
-        .chatbot-message.bot a {
-            color: #1558d6;
-            text-decoration: underline;
-            word-break: break-word;
-        }
-
-        .chatbot-product-cards {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 10px;
-            margin-top: 10px;
-            max-width: 100%;
-        }
-
-        .chatbot-product-card {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            background: white;
-            border: 1px solid #e5e7eb;
-            border-radius: 12px;
-            padding: 8px;
-            text-decoration: none;
-            color: inherit;
-            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
-        }
-
-        .chatbot-product-card img {
-            width: 62px;
-            height: 62px;
-            object-fit: cover;
-            border-radius: 8px;
-            background: #f3f4f6;
-        }
-
-        .chatbot-product-card-body {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            min-width: 0;
-        }
-
-        .chatbot-product-card-body strong {
-            font-size: 13px;
-            line-height: 1.4;
-            color: #111827;
-        }
-
-        .chatbot-product-card-body span {
-            font-size: 12px;
-            color: #dc2626;
-            font-weight: 700;
-        }
-
-        .chatbot-message.user {
-            align-self: flex-end;
-            background: #3b82f6;
-            color: white;
-        }
-
-        .chatbot-form {
-            display: flex;
-            gap: 8px;
-            padding: 12px;
-            border-top: 1px solid #e5e7eb;
-            background: white;
-        }
-
-        .chatbot-form input {
-            flex: 1;
-            border: 1px solid #d1d5db;
-            border-radius: 999px;
-            padding: 10px 14px;
-            outline: none;
-        }
-
-        .chatbot-form button {
-            border: none;
-            background: #22c55e;
-            color: white;
-            border-radius: 999px;
-            padding: 10px 16px;
-            cursor: pointer;
-            font-weight: 700;
-        }
-
-        @media (max-width: 640px) {
-            .chatbot-panel {
-                width: min(90vw, 320px);
-            }
-
-            .chatbot-widget {
-                right: 12px;
-                bottom: 18px;
-            }
-        }
     </style>
     
     <script>
@@ -565,142 +349,7 @@
             }
         });
     </script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const toggle = document.getElementById('chatbot-toggle');
-            const panel = document.getElementById('chatbot-panel');
-            const closeBtn = document.getElementById('chatbot-close');
-            const form = document.getElementById('chatbot-form');
-            const input = document.getElementById('chatbot-input');
-            const messages = document.getElementById('chatbot-messages');
-            const submitButton = form.querySelector('button[type="submit"]');
-
-            if (!toggle || !panel || !form || !input || !messages) return;
-
-            const escapeHtml = (text) => {
-                return text
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/\"/g, '&quot;')
-                    .replace(/'/g, '&#039;');
-            };
-
-            const addMessage = (text, type) => {
-                const div = document.createElement('div');
-                div.className = `chatbot-message ${type}`;
-
-                if (type === 'bot') {
-                    const formatted = escapeHtml(text)
-                        .replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-                    div.innerHTML = formatted;
-                } else {
-                    div.textContent = text;
-                }
-
-                messages.appendChild(div);
-                messages.scrollTop = messages.scrollHeight;
-            };
-
-            const addProductCards = (cards) => {
-                if (!cards || cards.length === 0) return;
-
-                const cardContainer = document.createElement('div');
-                cardContainer.className = 'chatbot-product-cards';
-
-                cards.forEach((card) => {
-                    const productCard = document.createElement('a');
-                    productCard.href = card.url;
-                    productCard.target = '_blank';
-                    productCard.rel = 'noopener noreferrer';
-                    productCard.className = 'chatbot-product-card';
-
-                    const img = document.createElement('img');
-                    img.src = card.image || 'https://placehold.co/160x120/eeeeee/666666?text=Product';
-                    img.alt = card.name;
-                    img.onerror = function () {
-                        this.style.display = 'none';
-                    };
-
-                    const body = document.createElement('div');
-                    body.className = 'chatbot-product-card-body';
-
-                    const title = document.createElement('strong');
-                    title.textContent = card.name;
-
-                    const price = document.createElement('span');
-                    price.textContent = `${new Intl.NumberFormat('vi-VN').format(card.price)}đ`;
-
-                    body.appendChild(title);
-                    body.appendChild(price);
-
-                    productCard.appendChild(img);
-                    productCard.appendChild(body);
-                    cardContainer.appendChild(productCard);
-                });
-
-                messages.appendChild(cardContainer);
-                messages.scrollTop = messages.scrollHeight;
-            };
-
-            const getCookie = (name) => {
-                const value = `; ${document.cookie}`;
-                const parts = value.split(`; ${name}=`);
-                if (parts.length === 2) return parts.pop().split(';').shift();
-                return '';
-            };
-
-            toggle.addEventListener('click', function () {
-                panel.classList.toggle('hidden');
-                if (!panel.classList.contains('hidden')) {
-                    input.focus();
-                }
-            });
-
-            closeBtn.addEventListener('click', function () {
-                panel.classList.add('hidden');
-            });
-
-            form.addEventListener('submit', function (event) {
-                event.preventDefault();
-                const message = input.value.trim();
-                if (!message) return;
-
-                addMessage(message, 'user');
-                input.value = '';
-                input.disabled = true;
-                submitButton.disabled = true;
-                submitButton.textContent = '...';
-
-                fetch('/api/chatbot/', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': getCookie('csrftoken') || ''
-                    },
-                    body: JSON.stringify({ message: message })
-                })
-                .then(response => response.json())
-                .then(data => {
-                    const reply = data.reply || 'Tôi chưa hiểu câu hỏi của bạn. Hãy hỏi về sản phẩm, thanh toán hoặc đơn hàng.';
-                    addMessage(reply, 'bot');
-                    if (data.product_cards && data.product_cards.length) {
-                        addProductCards(data.product_cards);
-                    }
-                })
-                .catch(() => {
-                    addMessage('Xin lỗi, tôi đang gặp sự cố. Vui lòng thử lại sau.', 'bot');
-                })
-                .finally(() => {
-                    input.disabled = false;
-                    submitButton.disabled = false;
-                    submitButton.textContent = 'Gửi';
-                    input.focus();
-                });
-            });
-        });
-    </script>
+    <script src="{% static 'js/customer_ai_chat.js' %}?v=20261217-admin-structure-1"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

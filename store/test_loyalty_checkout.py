@@ -108,6 +108,22 @@ class LoyaltyCheckoutTests(TestCase):
         coupon.refresh_from_db()
         self.assertEqual(coupon.uses_count, 1)
 
+    def test_manual_coupon_can_be_used_only_once_per_customer(self):
+        coupon = Coupon.objects.create(
+            code="CUSTOMERONCE",
+            discount_type="fixed",
+            discount_value=50_000,
+            max_exchange_per_user=1,
+        )
+
+        self.create_checkout_order(coupon_code=coupon.code)
+
+        with self.assertRaisesMessage(
+            ValueError,
+            "đạt giới hạn sử dụng mã giảm giá",
+        ):
+            self.create_checkout_order(coupon_code=coupon.code)
+
     def test_coupon_preview_returns_discount_after_rank_without_consuming_coupon(self):
         self.create_completed_order(6_000_000)
         coupon = Coupon.objects.create(
@@ -341,6 +357,9 @@ class LoyaltyCheckoutTests(TestCase):
         self.assertContains(response, 'data-customer-coupon-id="{}"'.format(claim.pk))
         self.assertContains(response, "Chọn voucher")
         self.assertContains(response, "Áp dụng voucher đã chọn")
+        self.assertContains(response, 'id="checkout-coupon-apply"')
+        self.assertContains(response, 'id="checkout-coupon-message"')
+        self.assertContains(response, 'id="applied_coupon_code" name="coupon_code"')
         self.assertEqual(response.context["default_checkout_voucher_ids"], [claim.pk])
 
     def test_explicit_voucher_selection_applies_only_selected_claim(self):

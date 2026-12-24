@@ -70,6 +70,39 @@
       width: auto;
       flex: 1 1 0;
     }
+    .product-detail-compare {
+      margin-top: 8px;
+    }
+    .product-detail-compare .compare-product-button {
+      box-sizing: border-box;
+      display: flex;
+      width: 100%;
+      min-height: 42px;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border: 1px solid #d5e1f2;
+      border-radius: 9px;
+      background: linear-gradient(110deg, #f8fbff, #eef5ff);
+      color: #355a8b;
+      font-size: 13px;
+      font-weight: 700;
+      transition: border-color .18s ease, background .18s ease, color .18s ease;
+    }
+    .product-detail-compare .compare-product-button:hover,
+    .product-detail-compare .compare-product-button.is-selected {
+      border-color: #4a78d0;
+      background: linear-gradient(110deg, #eaf2ff, #e6f4ff);
+      color: #2456a6;
+    }
+    .product-detail-compare .compare-product-button:focus-visible {
+      outline: 3px solid rgba(74, 120, 208, .25);
+      outline-offset: 2px;
+    }
+    .product-detail-compare .compare-product-button i {
+      font-size: 14px;
+    }
     .cart-btn {
       color: #0d6efd;
       border: 2px solid #0d6efd;
@@ -286,7 +319,9 @@
           <button class="buy-btn mt-3" onclick="buyNow({{ product.id }})"{% if product.is_out_of_stock %} disabled{% endif %}>MUA NGAY</button>
           <button class="cart-btn mt-3" onclick="addToCart({{ product.id }})"{% if product.is_out_of_stock %} disabled{% endif %}>THÊM VÀO GIỎ</button>
         </div>
-        {% include 'compare_button.html' with compared_product=product %}
+        <div class="product-detail-compare">
+          {% include 'compare_button.html' with compared_product=product %}
+        </div>
 
         <div class="commitments">
           <h6>Cam kết của Huy Phát Store:</h6>

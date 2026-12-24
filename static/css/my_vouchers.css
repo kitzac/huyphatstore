@@ -170,6 +170,116 @@ a.voucher-wallet-stat:hover {
     box-shadow: 0 8px 20px rgba(92, 75, 205, .16);
 }
 
+.voucher-wallet-claim {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, .9fr);
+    align-items: center;
+    gap: 14px 22px;
+    padding: 16px 18px;
+    border: 1px solid #e1e8f7;
+    border-radius: 16px;
+    background: linear-gradient(110deg, #fff, #f7f8ff 58%, #f0fbff);
+    box-shadow: 0 8px 20px rgba(31, 57, 110, .05);
+}
+
+.voucher-wallet-claim__copy {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.voucher-wallet-claim__icon {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    place-items: center;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #6840db, #357de9 65%, #19b3bd);
+    box-shadow: 0 7px 15px rgba(74, 82, 190, .16);
+    color: #fff;
+}
+
+.voucher-wallet-claim__copy h2 {
+    margin: 0;
+    color: #253656;
+    font-size: 14px;
+    font-weight: 850;
+}
+
+.voucher-wallet-claim__copy p {
+    margin: 4px 0 0;
+    color: #75829a;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.voucher-wallet-claim__form {
+    display: flex;
+    min-width: 0;
+    gap: 8px;
+}
+
+.voucher-wallet-claim__form input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1px solid #d5deef;
+    border-radius: 10px;
+    background: #fff;
+    color: #253656;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.voucher-wallet-claim__form input:focus {
+    border-color: #6b63d9;
+    box-shadow: 0 0 0 3px rgba(107, 99, 217, .14);
+    outline: none;
+}
+
+.voucher-wallet-claim__form button {
+    display: inline-flex;
+    min-height: 42px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(105deg, #653bd7, #3377e8 60%, #18aebe);
+    box-shadow: 0 7px 15px rgba(73, 89, 190, .17);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 850;
+    cursor: pointer;
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.voucher-wallet-claim__form button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 18px rgba(73, 89, 190, .24);
+}
+
+.voucher-wallet-claim__feedback {
+    grid-column: 1 / -1;
+    margin: -4px 0 0;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.voucher-wallet-claim__feedback--error {
+    color: #c62828;
+}
+
+.voucher-wallet-claim__feedback--success {
+    color: #14804a;
+}
+
 .voucher-wallet-results-heading {
     display: flex;
     align-items: baseline;
@@ -468,6 +578,10 @@ a.voucher-wallet-stat:hover {
     .voucher-wallet-grid {
         grid-template-columns: minmax(0, 1fr);
     }
+
+    .voucher-wallet-claim {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 @media (max-width: 560px) {
@@ -498,6 +612,14 @@ a.voucher-wallet-stat:hover {
         align-items: flex-start;
         gap: 7px;
         padding: 10px;
+    }
+
+    .voucher-wallet-claim {
+        padding: 14px;
+    }
+
+    .voucher-wallet-claim__form {
+        flex-direction: column;
     }
 
     .voucher-wallet-stat__icon {

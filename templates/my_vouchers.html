@@ -4,7 +4,7 @@
 {% block title %}Voucher của tôi - HuyPhat Store{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/my_vouchers.css' %}?v=20261207-voucher-wallet-3">
+<link rel="stylesheet" href="{% static 'css/my_vouchers.css' %}?v=20261218-voucher-wallet-4">
 {% endblock %}
 
 {% block content %}
@@ -93,6 +93,41 @@
                         <span class="voucher-wallet-stat__icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
                         <span><small>Hết hạn</small><strong>{{ voucher_counts.expired }}</strong></span>
                     </a>
+                </section>
+
+                <section class="voucher-wallet-claim" aria-labelledby="voucher-wallet-claim-title">
+                    <div class="voucher-wallet-claim__copy">
+                        <span class="voucher-wallet-claim__icon" aria-hidden="true">
+                            <i class="fa-solid fa-ticket"></i>
+                        </span>
+                        <div>
+                            <h2 id="voucher-wallet-claim-title">Bạn có mã voucher?</h2>
+                            <p>Nhập mã để lưu ưu đãi vào kho voucher của bạn.</p>
+                        </div>
+                    </div>
+                    <form class="voucher-wallet-claim__form" method="post" action="{% url 'my_vouchers' %}">
+                        {% csrf_token %}
+                        <input
+                            id="voucher-wallet-code"
+                            type="text"
+                            name="coupon_code"
+                            maxlength="40"
+                            placeholder="Nhập mã giảm giá / voucher"
+                            aria-label="Mã voucher"
+                            autocomplete="off"
+                            required>
+                        <button type="submit">
+                            <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
+                            Lưu vào kho
+                        </button>
+                    </form>
+                    {% for message in messages %}
+                        {% if "voucher-code" in message.tags %}
+                        <p class="voucher-wallet-claim__feedback voucher-wallet-claim__feedback--{{ message.level_tag }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">
+                            {{ message }}
+                        </p>
+                        {% endif %}
+                    {% endfor %}
                 </section>
 
                 <div class="voucher-wallet-results-heading" aria-live="polite">

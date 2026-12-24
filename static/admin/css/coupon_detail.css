@@ -1,7 +1,7 @@
 body.model-coupon.change-form #content > h1 {
     margin: 0 0 10px;
     color: #64748b;
-    font-size: 13px !important;
+    font-size: 15px !important;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -68,6 +68,82 @@ body.model-coupon.change-form #content-main fieldset.module.aligned {
     background: transparent;
 }
 
+body.model-coupon.change-form #content-main fieldset.module.aligned.coupon-section {
+    gap: 12px;
+    padding: 0 0 14px;
+    border: 1px solid #cfe7e3;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.92);
+}
+
+body.model-coupon.change-form #content-main fieldset.coupon-section > h2 {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 13px 18px;
+    border: 0;
+    border-radius: 14px 14px 0 0;
+    background: linear-gradient(115deg, #134e4a, #0f766e);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+body.model-coupon.change-form #content-main fieldset.coupon-section > .description {
+    grid-column: 1 / -1;
+    margin: 0 14px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+body.model-coupon.change-form #content-main fieldset.coupon-section > .form-row {
+    margin-right: 14px;
+    margin-left: 14px;
+}
+
+body.model-coupon.change-form #content-main .coupon-section--recommendation .field-is_recommendation_voucher,
+body.model-coupon.change-form #content-main .coupon-section--recommendation .field-recommendation_product {
+    grid-column: 1 / -1;
+}
+
+body.model-coupon.change-form #content-main .coupon-section--recommendation > h2 {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+}
+
+body.model-coupon.change-form #content-main .coupon-recommendation-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #ffffff;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+body.model-coupon.change-form #content-main .coupon-recommendation-toggle input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: #facc15;
+    cursor: pointer;
+}
+
+body.model-coupon.change-form #content-main .coupon-recommendation-toggle .vCheckboxLabel {
+    width: auto !important;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+body.model-coupon.change-form #content-main .coupon-section--recommendation .field-is_recommendation_voucher[hidden],
+body.model-coupon.change-form #content-main .field-recommendation_product[hidden] {
+    display: none !important;
+}
+
 body.model-coupon.change-form #content-main .field-description {
     grid-column: 1 / -1;
 }
@@ -106,13 +182,19 @@ body.model-coupon.change-form #content-main .form-row .flex-container {
     gap: 8px;
 }
 
+body.model-coupon.change-form #content-main .field-starts_at .flex-container,
+body.model-coupon.change-form #content-main .field-ends_at .flex-container {
+    width: 100%;
+    margin-left: 0;
+}
+
 body.model-coupon.change-form #content-main .form-row label,
 body.model-coupon.change-form #content-main .field-starts_at legend,
 body.model-coupon.change-form #content-main .field-ends_at legend {
     width: auto;
     padding: 0;
     color: #475569;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 800;
     letter-spacing: 0.04em;
     line-height: 1.4;
@@ -168,53 +250,82 @@ body.model-coupon.change-form #content-main .field-starts_at legend,
 body.model-coupon.change-form #content-main .field-ends_at legend {
     padding: 0 5px;
     color: #0f766e;
+    font-size: 16px;
+    font-weight: 800;
 }
 
 body.model-coupon.change-form #content-main p.datetime {
     display: grid;
-    grid-template-columns: 45px minmax(100px, max-content) minmax(0, 1fr);
+    grid-template-columns: max-content 128px max-content max-content 104px max-content;
     align-items: center;
-    gap: 8px;
-    margin: 8px 0 0;
+    gap: 7px;
+    width: max-content;
+    max-width: 100%;
+    margin: 8px auto 0;
+    justify-self: center;
+    white-space: nowrap;
 }
 
 body.model-coupon.change-form #content-main p.datetime label {
-    grid-column: 1;
     width: auto !important;
     min-width: 0 !important;
     margin: 0;
-    color: #64748b;
-    font-size: 11px;
-    font-weight: 700;
+    color: #334155;
+    font-size: 16px;
+    font-weight: 750;
 }
 
 body.model-coupon.change-form #content-main p.datetime br {
     display: none;
 }
 
-body.model-coupon.change-form #content-main p.datetime input {
-    grid-column: 2;
-    justify-self: start;
-    width: auto !important;
-    min-width: 100px;
+body.model-coupon.change-form #content-main p.datetime label[for$="_0"] {
+    grid-column: 1;
 }
 
-body.model-coupon.change-form #content-main p.datetime label:nth-of-type(2),
-body.model-coupon.change-form #content-main p.datetime input:nth-of-type(2),
-body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts:nth-of-type(2) {
-    grid-row: 2;
+body.model-coupon.change-form #content-main p.datetime input[name$="_0"] {
+    grid-column: 2;
+    width: 100% !important;
+    min-width: 0;
+    min-height: 48px;
+    font-size: 16px;
+}
+
+body.model-coupon.change-form #content-main p.datetime label[for$="_1"] {
+    grid-column: 4;
+    margin-left: 8px;
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    min-height: 48px;
+    padding-left: 8px;
+    border-left: 2px solid #0f766e;
+}
+
+body.model-coupon.change-form #content-main p.datetime input[name$="_1"] {
+    grid-column: 5;
+    width: 100% !important;
+    min-width: 0;
+    min-height: 48px;
+    font-size: 16px;
 }
 
 body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts {
+    display: inline-flex;
+    align-items: center;
     grid-column: 3;
-    justify-self: start;
+    white-space: nowrap;
+}
+
+body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts:last-of-type {
+    grid-column: 6;
 }
 
 body.model-coupon.change-form #content-main p.datetime a,
 body.model-coupon.change-form #content-main p.datetime button {
     color: #0f766e;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 15px;
+    font-weight: 750;
 }
 
 body.model-coupon.change-form #content-main .form-row .help {
@@ -262,6 +373,82 @@ body.model-coupon.change-form #content-main .submit-row {
     box-shadow: none;
 }
 
+body.model-coupon.change-form .calendarbox.module,
+body.model-coupon.change-form .clockbox.module {
+    z-index: 1000;
+    color: #1e293b;
+    font-family: var(--font);
+    font-size: 13px;
+}
+
+body.model-coupon.change-form .calendarbox.module caption {
+    display: table-caption;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    padding: 9px 10px;
+    position: static;
+    background: #ecfdf5;
+    border-bottom: 1px solid #a7f3d0;
+    color: #134e4a;
+    font-size: 15px;
+    font-weight: 750;
+    line-height: 1.4;
+    text-align: center;
+}
+
+body.model-coupon.change-form .clockbox.module h2 {
+    padding: 10px 12px;
+    background: #ecfdf5;
+    border-bottom: 1px solid #a7f3d0;
+    color: #134e4a;
+    font-size: 15px;
+    font-weight: 750;
+    line-height: 1.4;
+    text-align: center;
+}
+
+body.model-coupon.change-form .calendarbox.module .calendar th {
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+body.model-coupon.change-form .calendarbox.module .calendar td a,
+body.model-coupon.change-form .calendarbox.module .calendar-shortcuts a,
+body.model-coupon.change-form .clockbox.module .timelist a {
+    color: #0f766e;
+    font-size: 13px;
+}
+
+body.model-coupon.change-form .calendarbox.module .calendar td.selected a {
+    border-radius: 4px;
+    background: #0f766e;
+    color: #ffffff;
+    font-weight: 800;
+}
+
+body.model-coupon.change-form .calendarbox.module .calendar td a:hover,
+body.model-coupon.change-form .calendarbox.module .calendar-shortcuts a:hover,
+body.model-coupon.change-form .clockbox.module .timelist a:hover {
+    background: #ccfbf1;
+    color: #115e59;
+}
+
+body.model-coupon.change-form .calendarbox.module .calendar td.selected a:hover {
+    background: #115e59;
+    color: #ffffff;
+}
+
+body.model-coupon.change-form .calendarbox.module .calendar-cancel,
+body.model-coupon.change-form .clockbox.module .clock-cancel {
+    background: #0f766e;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+}
+
 @media (max-width: 760px) {
     body.model-coupon.change-form #content {
         padding: 16px;
@@ -278,5 +465,41 @@ body.model-coupon.change-form #content-main .submit-row {
     body.model-coupon.change-form #content-main fieldset.module.aligned {
         grid-template-columns: minmax(0, 1fr);
         gap: 9px;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime {
+        grid-template-columns: max-content minmax(55px, 128px) max-content max-content minmax(55px, 104px) max-content;
+        gap: 5px;
+        overflow-x: auto;
+        margin-right: auto;
+        margin-left: auto;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime label[for$="_0"] {
+        grid-column: 1;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime input[name$="_0"] {
+        grid-column: 2;
+        width: 100% !important;
+        min-width: 0;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime label[for$="_1"] {
+        grid-column: 4;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime input[name$="_1"] {
+        grid-column: 5;
+        width: 100% !important;
+        min-width: 0;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts {
+        grid-column: 3;
+    }
+
+    body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts:last-of-type {
+        grid-column: 6;
     }
 }

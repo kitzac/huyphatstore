@@ -18,6 +18,7 @@ urlpatterns = [
     path('search/', views.search_products, name='search_products'),
     path('api/search-suggestions/', views.search_suggestions, name='search_suggestions'),
     path('api/chatbot/', views.chatbot_response, name='chatbot_response'),
+    path('api/chatbot/history/', views.chatbot_history, name='chatbot_history'),
     path('products/<int:product_id>/', views.product_detail, name='product_detail'),
     path('logout/', views.logout, name='logout'),
     path('info/', views.info, name='info'),
