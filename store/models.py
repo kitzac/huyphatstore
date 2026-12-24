@@ -722,3 +722,53 @@ class InventoryMovement(models.Model):
         verbose_name = "Lịch sử tồn kho"
         verbose_name_plural = "Lịch sử tồn kho"
         ordering = ["-created_at", "-id"]
+
+
+class AdminAIChatConversation(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="admin_ai_chat_conversations",
+        verbose_name="Quản trị viên",
+    )
+    conversation_date = models.DateField(
+        default=timezone.localdate,
+        db_index=True,
+        verbose_name="Ngày trò chuyện",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Bắt đầu lúc")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Cập nhật lúc")
+
+    def __str__(self):
+        return f"{self.user} - {self.conversation_date:%d/%m/%Y}"
+
+    class Meta:
+        verbose_name = "Cuộc trò chuyện AI quản trị"
+        verbose_name_plural = "Cuộc trò chuyện AI quản trị"
+        ordering = ["-conversation_date", "-updated_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "conversation_date"],
+                name="admin_ai_user_day_uniq",
+            )
+        ]
+
+
+class AdminAIChatTurn(models.Model):
+    conversation = models.ForeignKey(
+        AdminAIChatConversation,
+        on_delete=models.CASCADE,
+        related_name="turns",
+        verbose_name="Cuộc trò chuyện",
+    )
+    question = models.TextField(verbose_name="Câu hỏi")
+    answer = models.TextField(verbose_name="Câu trả lời")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian")
+
+    def __str__(self):
+        return f"{self.created_at:%H:%M} - {self.question[:60]}"
+
+    class Meta:
+        verbose_name = "Lượt trao đổi AI quản trị"
+        verbose_name_plural = "Lượt trao đổi AI quản trị"
+        ordering = ["created_at", "id"]

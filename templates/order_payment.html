@@ -444,56 +444,6 @@
         color: #a52c2c;
     }
 
-    .payment-report-form {
-        margin-top: 20px;
-        padding-top: 18px;
-        border-top: 1px solid var(--payment-line);
-    }
-
-    .payment-report-form label {
-        display: block;
-        margin-bottom: 7px;
-        color: #39465a;
-        font-size: 13px;
-        font-weight: 700;
-    }
-
-    .payment-report-form input {
-        width: 100%;
-        min-height: 44px;
-        padding: 10px 12px;
-        border: 1px solid #d5dce7;
-        border-radius: 9px;
-        background: #fff;
-        color: var(--payment-ink);
-        font: inherit;
-        font-size: 14px;
-    }
-
-    .payment-report-form input:focus {
-        border-color: #5593ce;
-        outline: 3px solid rgba(7, 89, 165, .12);
-    }
-
-    .payment-report-form input[type="file"] {
-        height: auto;
-        min-height: 48px;
-        padding: 8px;
-        background: #f8fbff;
-    }
-
-    .payment-report-form input[type="file"]::file-selector-button {
-        margin-right: 10px;
-        padding: 8px 12px;
-        border: 0;
-        border-radius: 7px;
-        background: #e9f1fb;
-        color: var(--payment-blue);
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
-    }
-
     .payment-submit-button {
         width: 100%;
         margin-top: 11px;
@@ -506,13 +456,6 @@
     .payment-submit-button:hover {
         transform: translateY(-1px);
         background: #06477f;
-    }
-
-    .payment-report-help {
-        margin-top: 10px;
-        color: var(--payment-muted);
-        font-size: 12px;
-        line-height: 1.55;
     }
 
     .payment-order-items {
@@ -621,6 +564,118 @@
         background: #e4eaf3;
     }
 
+    .payment-success-overlay {
+        position: fixed;
+        z-index: 9999;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 22px;
+        background: rgba(15, 28, 45, .62);
+        backdrop-filter: blur(8px);
+        opacity: 0;
+        transition: opacity .25s ease;
+    }
+
+    .payment-success-overlay[hidden] {
+        display: none !important;
+    }
+
+    .payment-success-overlay.is-visible {
+        opacity: 1;
+    }
+
+    .payment-success-card {
+        width: min(100%, 470px);
+        padding: 38px 30px 28px;
+        border: 1px solid rgba(255, 255, 255, .8);
+        border-radius: 26px;
+        background: linear-gradient(145deg, #fff, #f3fff7);
+        box-shadow: 0 28px 90px rgba(4, 25, 16, .3);
+        text-align: center;
+        transform: translateY(14px) scale(.97);
+        transition: transform .3s cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .payment-success-overlay.is-visible .payment-success-card {
+        transform: translateY(0) scale(1);
+    }
+
+    .payment-success-icon {
+        display: grid;
+        width: 82px;
+        height: 82px;
+        margin: 0 auto 18px;
+        place-items: center;
+        border: 8px solid #e6f8ed;
+        border-radius: 50%;
+        background: #25a861;
+        box-shadow: 0 10px 24px rgba(37, 168, 97, .25);
+        color: #fff;
+        font-size: 34px;
+        animation: payment-success-pop .55s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    .payment-success-kicker {
+        margin: 0 0 8px;
+        color: #21834d;
+        font-size: 11px;
+        font-weight: 850;
+        letter-spacing: .16em;
+    }
+
+    .payment-success-title {
+        margin: 0;
+        color: #153b27;
+        font-size: clamp(27px, 6vw, 36px);
+        font-weight: 850;
+        letter-spacing: -.04em;
+    }
+
+    .payment-success-copy {
+        margin: 11px 0 22px;
+        color: #587064;
+        font-size: 15px;
+        line-height: 1.6;
+    }
+
+    .payment-success-progress {
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #dcefe3;
+    }
+
+    .payment-success-progress span {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #20a45a, #62d38e);
+        transform: scaleX(0);
+        transform-origin: left center;
+    }
+
+    .payment-success-overlay.is-visible .payment-success-progress span {
+        animation: payment-success-countdown 5s linear forwards;
+    }
+
+    .payment-success-redirect {
+        margin: 13px 0 0;
+        color: #718579;
+        font-size: 12px;
+    }
+
+    @keyframes payment-success-pop {
+        0% { opacity: 0; transform: scale(.55) rotate(-18deg); }
+        75% { opacity: 1; transform: scale(1.08) rotate(4deg); }
+        100% { transform: scale(1) rotate(0); }
+    }
+
+    @keyframes payment-success-countdown {
+        to { transform: scaleX(1); }
+    }
+
     @media (max-width: 860px) {
         .payment-layout {
             grid-template-columns: minmax(0, 1fr);
@@ -727,6 +782,10 @@
         .payment-order-total strong {
             font-size: 20px;
         }
+
+        .payment-success-card {
+            padding: 32px 22px 24px;
+        }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -734,6 +793,8 @@
         .payment-page *::before,
         .payment-page *::after {
             transition-duration: .01ms !important;
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
         }
     }
 </style>
@@ -858,17 +919,17 @@
                     </div>
 
                     <div class="payment-instructions">
-                        Mở ứng dụng ngân hàng, quét mã và kiểm tra đúng số tiền, tài khoản OCB và nội dung bắt đầu bằng <strong>HUYPHATSTORE</strong> trước khi chuyển khoản.
+                        Mở ứng dụng ngân hàng và quét mã. Kiểm tra số tiền, nội dung chuyển khoản bắt đầu bằng <strong>CKDHHUYPHATSTORE</strong> và tài khoản OCB đã được điền sẵn trước khi xác nhận giao dịch.
                     </div>
 
                     {% if latest_payment and latest_payment.status == 'reported' %}
                     <div class="payment-notice" role="status">
-                        Cửa hàng đang đối soát giao dịch chuyển khoản trong vòng 5 phút.
+                        Hệ thống đang chờ xác nhận giao dịch từ ngân hàng.
                         {% if latest_payment.reported_at %}<br>Bạn đã báo chuyển khoản lúc: <strong>{{ latest_payment.reported_at|date:'d/m/Y H:i:s' }}</strong>{% endif %}
                     </div>
                     {% elif latest_payment and latest_payment.status == 'failed' %}
                     <div class="payment-error" role="alert">
-                        Giao dịch chưa được cửa hàng xác nhận trong 5 phút.
+                        Giao dịch chưa nhận được xác nhận từ ngân hàng.
                         {% if retry_deadline %}<br>Bạn có thể thanh toán lại trước {{ retry_deadline|date:'d/m/Y H:i:s' }}.{% endif %}
                     </div>
                     {% if retry_deadline %}
@@ -878,14 +939,6 @@
                     </form>
                     {% endif %}
                     {% else %}
-                    <form class="payment-report-form" method="post" enctype="multipart/form-data" action="{% url 'vietqr_report' order.id %}">
-                        {% csrf_token %}
-                        <label for="proof_image">Ảnh giao dịch <span style="color:#c2410c;">(bắt buộc)</span></label>
-                        <input id="proof_image" name="proof_image" type="file" accept="image/*" required aria-describedby="payment-proof-help">
-                        <p class="payment-report-help" id="payment-proof-help">Tải ảnh chụp giao dịch thành công từ ứng dụng ngân hàng (tối đa 5 MB). Cửa hàng sẽ dùng ảnh để đối soát.</p>
-                        <button class="payment-submit-button" type="submit">Tôi đã chuyển khoản</button>
-                        <p class="payment-report-help">Thông báo đã chuyển khoản không tự xác nhận thanh toán. Cửa hàng sẽ đối soát trong vòng 5 phút trước khi cập nhật trạng thái đơn hàng.</p>
-                    </form>
                     {% endif %}
                     {% endif %}
                 {% else %}
@@ -979,14 +1032,51 @@
             </aside>
         </div>
     </div>
+    {% if order.payment_method == 'vietqr' and order.status != 'cancelled' %}
+    <div
+        class="payment-success-overlay{% if order.payment_status == 'paid' %} is-visible{% endif %}"
+        id="paymentSuccessOverlay"
+        role="status"
+        aria-live="assertive"
+        aria-hidden="{% if order.payment_status == 'paid' %}false{% else %}true{% endif %}"
+        {% if order.payment_status != 'paid' %}hidden{% endif %}
+    >
+        <div class="payment-success-card">
+            <span class="payment-success-icon" aria-hidden="true"><i class="fas fa-check"></i></span>
+            <p class="payment-success-kicker">THANH TOÁN ĐÃ XÁC NHẬN</p>
+            <h2 class="payment-success-title">Giao dịch thành công!</h2>
+            <p class="payment-success-copy">Đơn hàng #{{ order.id }} đã được thanh toán an toàn.</p>
+            <div class="payment-success-progress" aria-hidden="true"><span></span></div>
+            <p class="payment-success-redirect">Đang chuyển đến trạng thái đơn hàng…</p>
+        </div>
+    </div>
+    {% endif %}
 </section>
 {% endblock %}
 
 {% block extra_js %}
-{% if order.payment_method == 'vietqr' and order.payment_status != 'paid' and order.status != 'cancelled' %}
+{% if order.payment_method == 'vietqr' and order.status != 'cancelled' %}
 <script>
 (() => {
     const currentPaymentAttemptStatus = '{{ latest_payment.status|default:"" }}';
+    const alreadyPaid = {% if order.payment_status == 'paid' %}true{% else %}false{% endif %};
+    const successOverlay = document.getElementById('paymentSuccessOverlay');
+    let redirectScheduled = false;
+
+    const showPaymentSuccess = () => {
+        if (redirectScheduled || !successOverlay) return;
+        redirectScheduled = true;
+        successOverlay.hidden = false;
+        successOverlay.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        window.requestAnimationFrame(() => {
+            successOverlay.classList.add('is-visible');
+        });
+        window.setTimeout(() => {
+            window.location.replace("{% url 'order_status' order.id %}");
+        }, 5000);
+    };
+
     const copyButton = document.getElementById('copyTransferDescription');
     const transferDescription = document.getElementById('vietqrTransferDescription');
     if (copyButton && transferDescription) {
@@ -1003,16 +1093,25 @@
         });
     }
 
+    if (alreadyPaid) {
+        showPaymentSuccess();
+        return;
+    }
+
     window.setInterval(async () => {
+        if (redirectScheduled) return;
         try {
             const response = await fetch('{{ payment_status_url }}', {
                 headers: {'Accept': 'application/json'}
             });
             if (!response.ok) throw new Error('Không thể cập nhật trạng thái thanh toán.');
             const payment = await response.json();
+            if (payment.payment_status === 'paid') {
+                showPaymentSuccess();
+                return;
+            }
             if (
-                payment.payment_status === 'paid'
-                || payment.order_status === 'cancelled'
+                payment.order_status === 'cancelled'
                 || payment.payment_attempt_status !== currentPaymentAttemptStatus
             ) {
                 window.location.reload();
@@ -1020,7 +1119,7 @@
         } catch (error) {
             console.error(error);
         }
-    }, 10000);
+    }, 5000);
 })();
 </script>
 {% endif %}

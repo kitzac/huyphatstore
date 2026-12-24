@@ -6,51 +6,124 @@
 {{ block.super }}
 <style>
     .export-report-page {
-        min-height: 70vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
+        max-width: 1040px;
+        margin: 36px auto;
+        padding: 0 18px;
     }
     .export-report-panel {
-        padding: 48px;
-        border: 1px solid #dbe3ef;
-        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid #dce5f1;
+        border-radius: 18px;
         background: #fff;
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+        box-shadow: 0 18px 48px rgba(15, 23, 42, 0.1);
     }
-    .export-report-panel h1 {
-        margin: 0 0 28px;
+    .export-report-heading {
+        padding: 30px 34px;
+        color: #fff;
+        background: linear-gradient(120deg, #123f78, #1677c8);
+    }
+    .export-report-heading h1 {
+        margin: 0 0 8px;
+        font-size: clamp(26px, 4vw, 38px);
+    }
+    .export-report-heading p {
+        max-width: 760px;
+        margin: 0;
+        color: #e2efff;
+        font-size: 15px;
+        line-height: 1.65;
+    }
+    .export-report-form {
+        padding: 30px 34px;
+    }
+    .export-report-fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 20px;
+    }
+    .export-report-field label {
+        display: block;
+        margin-bottom: 8px;
+        color: #25334a;
+        font-weight: 700;
+    }
+    .export-report-field input,
+    .export-report-field select {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 44px;
+        padding: 9px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        background: #fff;
         color: #172033;
-        font-size: clamp(28px, 5vw, 52px);
+        font: inherit;
+    }
+    .export-report-note {
+        margin: 22px 0 0;
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: #eff6ff;
+        color: #25466d;
+        line-height: 1.6;
     }
     .export-report-actions {
         display: flex;
-        justify-content: center;
+        align-items: center;
         gap: 12px;
         flex-wrap: wrap;
+        margin-top: 24px;
     }
-    .export-report-actions a {
-        display: inline-block;
-        padding: 12px 20px;
-        border-radius: 8px;
-        text-decoration: none;
+    .export-report-actions a,
+    .export-report-actions button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 9px;
+        font: inherit;
         font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
     }
     .export-report-download { color: #fff; background: #0d6efd; }
     .export-report-back { color: #172033; background: #e9eef5; }
+    @media (max-width: 600px) {
+        .export-report-heading,
+        .export-report-form { padding: 24px 20px; }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <main class="export-report-page">
     <section class="export-report-panel" aria-labelledby="export-report-title">
-        <h1 id="export-report-title">Xuất báo cáo ra Excel</h1>
-        <div class="export-report-actions">
-            <a class="export-report-download" href="{{ export_url }}">Tải lại báo cáo Excel</a>
-            <a class="export-report-back" href="{{ admin_url }}">Quay lại trang admin</a>
-        </div>
+        <header class="export-report-heading">
+            <h1 id="export-report-title">Xuất báo cáo ra Excel</h1>
+            <p>Chọn cùng khoảng ngày đã áp dụng trên trang tổng quan để xuất dữ liệu và thống kê của kỳ đó.</p>
+        </header>
+        <form class="export-report-form" method="get" action="{{ export_url }}">
+            <div class="export-report-fields">
+                <div class="export-report-field">
+                    <label for="export-from-date">Từ ngày</label>
+                    <input id="export-from-date" type="date" name="from_date" value="{{ from_date }}" required>
+                </div>
+                <div class="export-report-field">
+                    <label for="export-to-date">Đến ngày</label>
+                    <input id="export-to-date" type="date" name="to_date" value="{{ to_date }}" required>
+                </div>
+            </div>
+            <p class="export-report-note">
+                Các giao dịch và dữ liệu có ngày phát sinh được lọc theo kỳ đã chọn. Danh mục không có ngày phát sinh sẽ hiển thị hiện trạng.
+                Mỗi loại dữ liệu chỉ có một sheet, có bộ lọc và hàng tiêu đề cố định.
+            </p>
+            <div class="export-report-actions">
+                <button class="export-report-download" type="submit">Tạo và tải file Excel</button>
+                <a class="export-report-back" href="{{ admin_url }}">Quay lại trang admin</a>
+            </div>
+        </form>
     </section>
 </main>
-<iframe src="{{ export_url }}" title="Đang tải báo cáo Excel" hidden></iframe>
 {% endblock %}

@@ -14,6 +14,18 @@
             <th scope="col">{% translate 'Change or view list link' %}</th>
           </tr>
         </thead>
+        {% if app.app_label == 'store' %}
+          <tr class="model-admin-ai-chat-history{% if request.resolver_match.url_name == 'admin_ai_chat_history' %} current-model{% endif %}">
+            <th scope="row" id="store-admin-ai-chat-history">
+              <a href="{% url 'admin:admin_ai_chat_history' %}"{% if request.resolver_match.url_name == 'admin_ai_chat_history' %} aria-current="page"{% endif %}>
+                <span class="nav-item-icon" aria-hidden="true">✦</span>
+                <span>Lịch sử trao đổi AI</span>
+              </a>
+            </th>
+            <td></td>
+            <td></td>
+          </tr>
+        {% endif %}
         {% for model in app.models %}
           {% if app.app_label == 'store' and model.name == 'Lịch sử tồn kho' %}
             <tr class="model-inventory-manage">

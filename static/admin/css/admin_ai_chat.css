@@ -6,7 +6,7 @@
     font-family: inherit;
 }
 
-.product-ai-chat-toggle {
+.product-ai-chat-widget .product-ai-chat-toggle {
     display: inline-flex;
     align-items: center;
     gap: 9px;
@@ -20,14 +20,42 @@
     font: inherit;
     font-size: 14px;
     font-weight: 750;
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-drag: none;
     transition: box-shadow 160ms ease, transform 160ms ease;
+}
+
+.product-ai-chat-toggle * {
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.product-ai-chat-widget.is-dragging .product-ai-chat-toggle {
+    cursor: grabbing;
+    transform: none;
+    transition: none;
+}
+
+.product-ai-chat.product-ai-chat--align-left {
+    right: auto;
+    left: 0;
+}
+
+.product-ai-chat.product-ai-chat--below {
+    top: calc(100% + 12px);
+    bottom: auto;
 }
 
 .product-ai-chat-toggle:hover,
 .product-ai-chat-toggle:focus-visible {
     box-shadow: 0 15px 34px rgba(79, 70, 229, 0.42);
     transform: translateY(-2px);
+}
+
+.product-ai-chat-widget.is-dragging .product-ai-chat-toggle:hover {
+    transform: none;
 }
 
 .product-ai-chat-toggle:focus-visible,

@@ -19,4 +19,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == 'runserver':
+        from run_store import main as run_store
+
+        run_store(sys.argv[2:])
+    else:
+        main()

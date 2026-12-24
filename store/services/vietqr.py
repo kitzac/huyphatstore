@@ -2,9 +2,9 @@ from urllib.parse import urlencode
 
 
 BANK_CODE = "OCB"
-ACCOUNT_NUMBER = "0016100024418008"
+ACCOUNT_NUMBER = "SEPKITZAC123"
 ACCOUNT_NAME = "HUYNH GIA HUY"
-TRANSFER_PREFIX = "HUYPHATSTORE"
+TRANSFER_PREFIX = "CKDHHUYPHATSTORE"
 VIETQR_IMAGE_ENDPOINT = "https://img.vietqr.io/image"
 
 
@@ -21,6 +21,6 @@ def get_vietqr_image_url(order):
         }
     )
     return (
-        f"{VIETQR_IMAGE_ENDPOINT}/{BANK_CODE}-{ACCOUNT_NUMBER}-qr_only.png"
+        f"{VIETQR_IMAGE_ENDPOINT}/{BANK_CODE}-{ACCOUNT_NUMBER}-compact.png"
         f"?{parameters}"
     )

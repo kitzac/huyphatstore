@@ -9,15 +9,14 @@ import uuid
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import AdminSite
-from django.contrib.admin.filters import DateFieldListFilter
 from django.core.exceptions import RequestDataTooBig, ValidationError
 from django.db import close_old_connections, transaction
-from django.db.models import Avg, Count, F, Sum
-from django.db.models.functions import TruncDate
+from django.db.models import Avg, Count, F, Q, Sum
 from django.http import HttpResponse, JsonResponse, QueryDict, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
@@ -29,6 +28,8 @@ from urllib.parse import urlencode
 
 from .models import (
     CATEGORY_CHOICES,
+    AdminAIChatConversation,
+    AdminAIChatTurn,
     Brand,
     ContactMessage,
     Coupon,
@@ -49,7 +50,6 @@ from .services.order_payments import (
     PAYMENT_TIMEOUT_REASON,
     VIETQR_PAYMENT_EXPIRED_REASON,
     VIETQR_RETRY_EXPIRED_REASON,
-    confirm_reported_payment,
     expire_unpaid_online_orders,
 )
 from .services.inventory import (
@@ -63,6 +63,10 @@ from .services.chatbot_ai import (
     generate_admin_ai_reply,
     get_quick_admin_reply,
     get_product_performance_recommendations,
+)
+from .services.admin_ai_analytics import (
+    InvalidAdminReportingPeriod,
+    build_admin_ai_performance_context,
 )
 
 logger = logging.getLogger(__name__)
@@ -100,6 +104,22 @@ class InventoryAdjustmentForm(forms.Form):
         return reason
 
 
+class AdminAIChatHistoryFilterForm(forms.Form):
+    date = forms.DateField(
+        input_formats=["%d/%m/%Y"],
+        label="Chọn ngày",
+        widget=forms.DateInput(
+            attrs={
+                "type": "text",
+                "inputmode": "numeric",
+                "placeholder": "dd/mm/yyyy",
+                "autocomplete": "off",
+            },
+            format="%d/%m/%Y",
+        ),
+    )
+
+
 class HuyPhatAdminSite(AdminSite):
     site_header = "HUY PHAT STORE - B\u1ea3ng \u0111i\u1ec1u khi\u1ec3n qu\u1ea3n tr\u1ecb"
     site_title = "HUY PHAT STORE Admin"
@@ -119,6 +139,8 @@ class HuyPhatAdminSite(AdminSite):
             path("refresh-product-ai/", self.admin_view(require_POST(self.refresh_product_ai)), name="refresh_product_ai"),
             path("refresh-product-ai/status/", self.admin_view(require_GET(self.product_ai_refresh_status)), name="refresh_product_ai_status"),
             path("admin-ai-chat/", self.admin_view(require_POST(self.admin_ai_chat)), name="admin_ai_chat"),
+            path("admin-ai-chat/today/", self.admin_view(require_GET(self.admin_ai_chat_today)), name="admin_ai_chat_today"),
+            path("admin-ai-chat-history/", self.admin_view(require_GET(self.admin_ai_chat_history)), name="admin_ai_chat_history"),
             path("inventory/", self.admin_view(self.inventory_adjustment), name="inventory_adjustment"),
         ]
         return custom_urls + urls
@@ -168,6 +190,74 @@ class HuyPhatAdminSite(AdminSite):
         }
         return render(request, "admin/inventory_adjustment.html", context)
 
+    def admin_ai_chat_today(self, request):
+        today = timezone.localdate()
+        conversation = (
+            AdminAIChatConversation.objects.filter(
+                user=request.user,
+                conversation_date=today,
+            )
+            .prefetch_related("turns")
+            .first()
+        )
+        turns = [
+            {"question": turn.question, "answer": turn.answer}
+            for turn in conversation.turns.all()
+        ] if conversation else []
+        return JsonResponse({"date": today.isoformat(), "turns": turns})
+
+    def admin_ai_chat_history(self, request):
+        today = timezone.localdate()
+        form = AdminAIChatHistoryFilterForm(
+            request.GET or None,
+            initial={"date": today},
+        )
+        if form.is_bound:
+            selected_date = form.cleaned_data["date"] if form.is_valid() else None
+        else:
+            selected_date = today
+
+        conversations = []
+        total_turns = 0
+        if selected_date:
+            conversations = list(
+                AdminAIChatConversation.objects.filter(
+                    conversation_date=selected_date,
+                )
+                .select_related("user")
+                .prefetch_related("turns")
+                .order_by("user__username", "user_id")
+            )
+            total_turns = sum(
+                len(conversation.turns.all())
+                for conversation in conversations
+            )
+
+        context = {
+            **self.each_context(request),
+            "title": "Lịch sử trao đổi AI",
+            "form": form,
+            "selected_date": selected_date,
+            "conversations": conversations,
+            "total_turns": total_turns,
+        }
+        return render(request, "admin/admin_ai_chat_history.html", context)
+
+    def save_admin_ai_chat_turn(self, user, question, answer):
+        today = timezone.localdate()
+        with transaction.atomic():
+            conversation, _ = AdminAIChatConversation.objects.get_or_create(
+                user=user,
+                conversation_date=today,
+            )
+            AdminAIChatTurn.objects.create(
+                conversation=conversation,
+                question=question,
+                answer=answer,
+            )
+            conversation.save(update_fields=("updated_at",))
+        return JsonResponse({"reply": answer, "date": today.isoformat()})
+
     def admin_ai_chat(self, request):
         try:
             request_body = request.body
@@ -196,7 +286,6 @@ class HuyPhatAdminSite(AdminSite):
         if not isinstance(raw_history, list):
             return JsonResponse({"error": "Lịch sử hội thoại không hợp lệ."}, status=400)
 
-        history = []
         for turn in raw_history[-8:]:
             if not isinstance(turn, dict):
                 return JsonResponse({"error": "Lịch sử hội thoại không hợp lệ."}, status=400)
@@ -204,82 +293,39 @@ class HuyPhatAdminSite(AdminSite):
             text = turn.get("text")
             if role not in {"user", "assistant"} or not isinstance(text, str):
                 return JsonResponse({"error": "Lịch sử hội thoại không hợp lệ."}, status=400)
-            history.append({"role": role, "text": text[:800]})
 
-        quick_reply = get_quick_admin_reply(message.strip())
+        message = message.strip()
+        quick_reply = get_quick_admin_reply(message)
         if quick_reply:
-            return JsonResponse({"reply": quick_reply})
+            return self.save_admin_ai_chat_turn(request.user, message, quick_reply)
 
-        rating_counts = {
-            str(item["rating"]): item["count"]
-            for item in Review.objects.values("rating").annotate(count=Count("id"))
-        }
-        review_stats = Review.objects.aggregate(
-            average_rating=Avg("rating"),
-            total_reviews=Count("id"),
+        try:
+            performance_context = build_admin_ai_performance_context(message)
+        except InvalidAdminReportingPeriod as error:
+            return JsonResponse({"error": str(error)}, status=400)
+        recent_turns = list(
+            AdminAIChatTurn.objects.filter(conversation__user=request.user)
+            .order_by("-created_at", "-id")[:8]
         )
-        top_rated = list(
-            Product.objects.annotate(
-                average_rating=Avg("reviews__rating"),
-                review_count=Count("reviews"),
+        conversation_history = []
+        for turn in reversed(recent_turns):
+            conversation_history.extend(
+                (
+                    {"role": "user", "text": turn.question[:800]},
+                    {"role": "assistant", "text": turn.answer[:800]},
+                )
             )
-            .filter(review_count__gt=0)
-            .order_by("-average_rating", "-review_count", "name")
-            .values("name", "average_rating", "review_count")[:5]
-        )
-        best_selling = list(
-            Product.objects.filter(orderitem__order__status="completed")
-            .annotate(units_sold=Sum("orderitem__quantity"))
-            .order_by("-units_sold", "name")
-            .values("name", "units_sold")[:5]
-        )
-        category_labels = dict(CATEGORY_CHOICES)
-        products_by_category = {
-            category_labels.get(item["category"], item["category"]): item["count"]
-            for item in Product.objects.values("category").annotate(count=Count("id"))
-        }
-        orders_by_status = {
-            dict(Order.STATUS_CHOICES).get(item["status"], item["status"]): item["count"]
-            for item in Order.objects.values("status").annotate(count=Count("id"))
-        }
-        completed_revenue = Order.objects.filter(status="completed").aggregate(
-            total=Sum("total_amount")
-        )["total"]
-        performance_context = {
-            "total_reviews": review_stats["total_reviews"],
-            "average_rating": (
-                round(float(review_stats["average_rating"]), 2)
-                if review_stats["average_rating"] is not None
-                else None
-            ),
-            "rating_distribution": rating_counts,
-            "top_rated_products": [
-                {
-                    "name": item["name"],
-                    "average_rating": round(float(item["average_rating"]), 2),
-                    "review_count": item["review_count"],
-                }
-                for item in top_rated
-            ],
-            "best_selling_products": best_selling,
-            "total_products": Product.objects.count(),
-            "products_by_category": products_by_category,
-            "orders_by_status": orders_by_status,
-            "completed_revenue": (
-                float(completed_revenue) if completed_revenue is not None else None
-            ),
-        }
         result = generate_admin_ai_reply(
-            message.strip(),
+            message,
             performance_context,
-            history,
+            conversation_history,
         )
         if result.get("status") != "active":
             return JsonResponse(
                 {"error": result.get("error", "AI chưa thể trả lời lúc này.")},
                 status=503,
             )
-        return JsonResponse({"reply": result["reply"]})
+        return self.save_admin_ai_chat_turn(request.user, message, result["reply"])
 
     def refresh_product_ai(self, request):
         rating_counts = {
@@ -457,15 +503,12 @@ class HuyPhatAdminSite(AdminSite):
         return response
 
     def export_report_page(self, request):
-        query = urlencode({
-            "from_date": request.GET.get("from_date", ""),
-            "to_date": request.GET.get("to_date", ""),
-            "stats_date": request.GET.get("stats_date", ""),
-            "mode": request.GET.get("mode", "revenue"),
-        })
+        today = timezone.localdate().isoformat()
         return render(request, "admin/export_report.html", {
-            "export_url": f"{reverse('admin:export_report')}?{query}",
+            "export_url": reverse("admin:export_report"),
             "admin_url": reverse("admin:index"),
+            "from_date": request.GET.get("from_date") or today,
+            "to_date": request.GET.get("to_date") or today,
         })
 
     def app_index(self, request, app_label=None, extra_context=None):
@@ -497,27 +540,116 @@ class HuyPhatAdminSite(AdminSite):
         try:
             selected_date = datetime.strptime(selected_date_str, "%Y-%m-%d").date()
         except (ValueError, TypeError):
-            selected_date = today
+            selected_date = to_date
+        if selected_date < from_date or selected_date > to_date:
+            selected_date = to_date
 
         selected_mode = request.GET.get("mode", "revenue")
         mode_labels = {
             "revenue": "Doanh thu",
+            "completed_revenue": "Doanh thu",
             "users": "Người dùng",
             "products": "Sản phẩm",
+            "orders": "Đơn hàng",
+            "phones": "Sản phẩm bán",
         }
+        admin_export_models = dict(self._registry)
+        for model_admin in self._registry.values():
+            for inline_admin in getattr(model_admin, "inlines", ()):
+                admin_export_models.setdefault(inline_admin.model, None)
+        excluded_export_models = {ProductImage, ReviewMedia}
+        admin_export_models = sorted(
+            (
+                model
+                for model in admin_export_models
+                if model not in excluded_export_models
+            ),
+            key=lambda model: (
+                str(model._meta.verbose_name_plural).casefold(),
+                model._meta.model_name,
+            ),
+        )
+
+        current_timezone = timezone.get_current_timezone()
+
+        def local_day_bounds(target_date):
+            start = timezone.make_aware(
+                datetime.combine(target_date, time.min),
+                current_timezone,
+            )
+            end = timezone.make_aware(
+                datetime.combine(target_date + timedelta(days=1), time.min),
+                current_timezone,
+            )
+            return start, end
+
+        report_start, _ = local_day_bounds(from_date)
+        _, report_end = local_day_bounds(to_date)
+
+        def report_period_queryset(model):
+            queryset = model._default_manager.all()
+            if model is OrderItem:
+                return queryset.filter(
+                    order__created_at__gte=report_start,
+                    order__created_at__lt=report_end,
+                )
+            if model is Product:
+                sold_product_ids = (
+                    OrderItem.objects.filter(
+                        order__status="completed",
+                        order__created_at__gte=report_start,
+                        order__created_at__lt=report_end,
+                    )
+                    .exclude(product_id__isnull=True)
+                    .values("product_id")
+                )
+                return queryset.filter(
+                    Q(created_at__gte=report_start, created_at__lt=report_end)
+                    | Q(pk__in=sold_product_ids)
+                ).distinct()
+
+            created_at_field = next(
+                (field for field in model._meta.fields if field.name == "created_at"),
+                None,
+            )
+            if created_at_field is None:
+                return queryset
+            if created_at_field.get_internal_type() == "DateField":
+                return queryset.filter(created_at__gte=from_date, created_at__lte=to_date)
+            return queryset.filter(
+                created_at__gte=report_start,
+                created_at__lt=report_end,
+            )
+
+        all_records_models = {
+            ContactMessage,
+            Coupon,
+            CustomerCoupon,
+            Product,
+            Review,
+            User,
+            UserAddress,
+        }
+
+        def admin_export_queryset(model):
+            if model in all_records_models:
+                return model._default_manager.all()
+            return report_period_queryset(model)
 
         completed_orders = Order.objects.filter(
             status="completed",
-            created_at__date__gte=from_date,
-            created_at__date__lte=to_date,
+            created_at__gte=report_start,
+            created_at__lt=report_end,
         )
         revenue = completed_orders.aggregate(total=Sum("total_amount"))["total"] or 0
         order_count = completed_orders.count()
+        selected_day_start, selected_day_end = local_day_bounds(selected_date)
+        previous_day_start, _ = local_day_bounds(selected_date - timedelta(days=1))
         phones_sold = (
             OrderItem.objects.filter(
                 order__status="completed",
-                order__created_at__date__gte=from_date,
-                order__created_at__date__lte=to_date,
+                order__created_at__gte=report_start,
+                order__created_at__lt=report_end,
                 product__category="smartphone",
             )
             .aggregate(total=Sum("quantity"))["total"]
@@ -526,15 +658,16 @@ class HuyPhatAdminSite(AdminSite):
 
         selected_day_orders = Order.objects.filter(
             status="completed",
-            created_at__date=selected_date,
+            created_at__gte=selected_day_start,
+            created_at__lt=selected_day_end,
         )
         selected_day_revenue = selected_day_orders.aggregate(total=Sum("total_amount"))["total"] or 0
         selected_day_order_count = selected_day_orders.count()
         previous_day_revenue = (
             Order.objects.filter(
                 status="completed",
-                created_at__date__gte=selected_date - timedelta(days=1),
-                created_at__date__lt=selected_date,
+                created_at__gte=previous_day_start,
+                created_at__lt=selected_day_start,
             )
             .aggregate(total=Sum("total_amount"))["total"]
             or 0
@@ -547,18 +680,20 @@ class HuyPhatAdminSite(AdminSite):
 
         total_products = Product.objects.count()
         total_users = User.objects.count()
-        category_counts = {
-            item["category"]: item["count"]
-            for item in Product.objects.values("category").annotate(count=Count("id"))
-        }
 
-        daily_totals = {
-            item["report_date"]: item
-            for item in completed_orders.annotate(report_date=TruncDate("created_at"))
-            .values("report_date")
-            .annotate(revenue=Sum("total_amount"), orders=Count("id"))
-            .order_by("report_date")
-        }
+        daily_totals = {}
+        for created_at, amount in completed_orders.values_list("created_at", "total_amount").iterator():
+            report_date = (
+                timezone.localtime(created_at).date()
+                if timezone.is_aware(created_at)
+                else created_at.date()
+            )
+            day_data = daily_totals.setdefault(
+                report_date,
+                {"revenue": 0, "orders": 0},
+            )
+            day_data["revenue"] += amount
+            day_data["orders"] += 1
         daily_rows = []
         current_date = from_date
         while current_date <= to_date:
@@ -570,44 +705,70 @@ class HuyPhatAdminSite(AdminSite):
             ))
             current_date += timedelta(days=1)
 
-        product_categories = []
-        for category_key, category_name in CATEGORY_CHOICES:
-            count = category_counts.get(category_key, 0)
-            product_categories.append((
-                category_name,
-                count,
-                count / total_products if total_products else 0,
-            ))
+        period_order_items = OrderItem.objects.filter(
+            order__status="completed",
+            order__created_at__gte=report_start,
+            order__created_at__lt=report_end,
+        )
+        category_sales_counts = {
+            item["product__category"] or "other": item["quantity"]
+            for item in period_order_items.values("product__category").annotate(
+                quantity=Sum("quantity")
+            )
+        }
+        total_units_sold = sum(category_sales_counts.values())
 
-        products = list(Product.objects.order_by("id"))
+        products = list(admin_export_queryset(Product).order_by("id"))
         review_stats = {
             product_id: (average_rating, review_count)
-            for product_id, average_rating, review_count in Review.objects.values("product_id")
+            for product_id, average_rating, review_count in report_period_queryset(
+                Review
+            ).values("product_id")
             .annotate(average_rating=Avg("rating"), review_count=Count("id"))
             .values_list("product_id", "average_rating", "review_count")
         }
         sales_stats = {
             product_id: units_sold
-            for product_id, units_sold in OrderItem.objects.filter(order__status="completed")
+            for product_id, units_sold in period_order_items
             .exclude(product_id__isnull=True)
             .values("product_id")
             .annotate(units_sold=Sum("quantity"))
             .values_list("product_id", "units_sold")
         }
-        orders = list(Order.objects.order_by("created_at", "id"))
-        order_items = list(OrderItem.objects.select_related("order", "product").order_by("order_id", "id"))
-        payment_transactions = list(
-            PaymentTransaction.objects.select_related("order").order_by("created_at", "id")
-        )
-        contacts = list(ContactMessage.objects.order_by("created_at", "id"))
-        brands = list(Brand.objects.order_by("name", "id"))
-        users = list(User.objects.order_by("id"))
-        reviews = list(Review.objects.select_related("product", "user").order_by("created_at", "id"))
-        total_product_images = ProductImage.objects.count()
-        order_status_counts = {
-            item["status"]: item["count"]
-            for item in Order.objects.values("status").annotate(count=Count("id"))
+        image_counts = {
+            product_id: image_count
+            for product_id, image_count in report_period_queryset(ProductImage)
+            .values("product_id")
+            .annotate(image_count=Count("id"))
+            .values_list("product_id", "image_count")
         }
+        orders = list(report_period_queryset(Order).order_by("created_at", "id"))
+        order_items = list(
+            report_period_queryset(OrderItem)
+            .select_related("order", "product")
+            .order_by("order_id", "id")
+        )
+        payment_transactions = list(
+            PaymentTransaction.objects.filter(
+                created_at__gte=report_start,
+                created_at__lt=report_end,
+            )
+            .select_related("order")
+            .order_by("created_at", "id")
+        )
+        contacts = list(
+            admin_export_queryset(ContactMessage).order_by("created_at", "id")
+        )
+        brands = list(report_period_queryset(Brand).order_by("name", "id"))
+        users = list(User.objects.order_by("id"))
+        reviews = list(
+            admin_export_queryset(Review)
+            .select_related("product", "user")
+            .order_by("created_at", "id")
+        )
+        order_status_counts = {}
+        for order in orders:
+            order_status_counts[order.status] = order_status_counts.get(order.status, 0) + 1
 
         workbook = Workbook()
         workbook.properties.title = "Báo cáo thống kê HUY PHAT STORE"
@@ -627,6 +788,7 @@ class HuyPhatAdminSite(AdminSite):
 
         def prepare_sheet(sheet, title, subtitle, column_count):
             sheet.sheet_view.showGridLines = False
+            sheet.sheet_properties.tabColor = "0F766E"
             sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=column_count)
             title_cell = sheet.cell(row=1, column=1, value=title)
             title_cell.font = Font(size=16, bold=True, color="FFFFFF")
@@ -686,8 +848,7 @@ class HuyPhatAdminSite(AdminSite):
                 currency_columns=currency_columns,
             )
             sheet.freeze_panes = "A5"
-            if rows:
-                sheet.auto_filter.ref = f"A4:{sheet.cell(row=4, column=len(headers)).column_letter}{last_row}"
+            sheet.auto_filter.ref = f"A4:{sheet.cell(row=4, column=len(headers)).column_letter}{max(last_row, 4)}"
             finish_sheet(sheet, widths)
             return sheet
 
@@ -755,21 +916,41 @@ class HuyPhatAdminSite(AdminSite):
         summary.cell(row=status_end + 1, column=2).number_format = "#,##0"
 
         module_counts = [
-            ("Form liên hệ", len(contacts)),
-            ("Hãng", len(brands)),
-            ("Người dùng", len(users)),
-            ("Sản phẩm", len(products)),
-            ("Đánh giá", len(reviews)),
-            ("Đơn hàng", len(orders)),
-            ("Ảnh sản phẩm", total_product_images),
-            ("Chi tiết đơn hàng", len(order_items)),
-            ("Giao dịch thanh toán", len(payment_transactions)),
+            ("Form liên hệ", len(contacts), "Toàn bộ bản ghi hiện có"),
+            ("Hãng", len(brands), "Danh mục hiện tại"),
+            ("Người dùng", len(users), "Toàn bộ tài khoản hiện có"),
+            ("Sản phẩm", len(products), "Toàn bộ sản phẩm hiện có"),
+            ("Đánh giá", len(reviews), "Toàn bộ bản ghi hiện có"),
+            ("Đơn hàng", len(orders), "Phát sinh trong kỳ"),
+            ("Chi tiết đơn hàng", len(order_items), "Theo đơn hàng trong kỳ"),
+            ("Giao dịch thanh toán", len(payment_transactions), "Phát sinh trong kỳ"),
         ]
+        fixed_count_models = {
+            ContactMessage,
+            Brand,
+            User,
+            Product,
+            Review,
+            Order,
+            OrderItem,
+            PaymentTransaction,
+        }
+        module_counts.extend(
+            (
+                str(model._meta.verbose_name_plural),
+                admin_export_queryset(model).count(),
+                "Toàn bộ bản ghi hiện có"
+                if model in all_records_models
+                else "Bản ghi trong kỳ",
+            )
+            for model in admin_export_models
+            if model not in fixed_count_models
+        )
         module_end = write_table(
             summary,
             32,
             ["Dữ liệu quản trị", "Số bản ghi", "Ghi chú"],
-            [(name, count, "Toàn bộ dữ liệu hiện có") for name, count in module_counts],
+            module_counts,
         )
         summary.auto_filter.ref = f"A32:C{module_end}"
         finish_sheet(summary, {"A": 38, "B": 24, "C": 48})
@@ -817,15 +998,26 @@ class HuyPhatAdminSite(AdminSite):
         category_sheet = workbook.create_sheet("Danh mục")
         prepare_sheet(
             category_sheet,
-            "CƠ CẤU SẢN PHẨM THEO DANH MỤC",
-            f"Thống kê {total_products:,} sản phẩm hiện có trong kho.",
+            "SẢN PHẨM ĐÃ BÁN THEO DANH MỤC",
+            f"Số lượng sản phẩm trong đơn hoàn thành từ {from_date:%d/%m/%Y} đến {to_date:%d/%m/%Y}.",
             3,
         )
-        category_rows = product_categories + [("Tổng cộng", total_products, 1 if total_products else 0)]
+        category_rows = [
+            (
+                "Phụ kiện di động" if category_key == "accessory" else category_name,
+                category_sales_counts.get(category_key, 0),
+                category_sales_counts.get(category_key, 0) / total_units_sold
+                if total_units_sold else 0,
+            )
+            for category_key, category_name in CATEGORY_CHOICES
+        ]
+        category_rows.append(
+            ("Tổng cộng", total_units_sold, 1 if total_units_sold else 0)
+        )
         category_end = write_table(
             category_sheet,
             4,
-            ["Danh mục", "Số sản phẩm", "Tỷ trọng"],
+            ["Danh mục", "Số lượng bán", "Tỷ trọng"],
             category_rows,
             percent_columns=(3,),
         )
@@ -837,201 +1029,215 @@ class HuyPhatAdminSite(AdminSite):
         category_sheet.auto_filter.ref = f"A4:C{category_end - 1}"
         finish_sheet(category_sheet, {"A": 28, "B": 20, "C": 18})
 
-        product_rows = []
-        for product in products:
-            average_rating, review_count = review_stats.get(product.id, (None, 0))
-            product_rows.append((
-                product.id,
-                product.name,
-                product.brand,
-                product.get_category_display(),
-                product.price,
-                product.original_price,
-                product.discount_percent,
-                round(float(average_rating), 1) if average_rating is not None else None,
-                review_count,
-                sales_stats.get(product.id, 0),
-                timezone.localtime(product.created_at).strftime("%d/%m/%Y %H:%M"),
-                timezone.localtime(product.updated_at).strftime("%d/%m/%Y %H:%M"),
-                product.image.name if product.image else "",
-                product.description,
-            ))
-        add_detail_sheet(
-            "Sản phẩm",
-            "Toàn bộ sản phẩm hiện có; số bán chỉ tính các đơn hoàn thành toàn thời gian. Không xuất dữ liệu mật khẩu.",
-            [
-                "Mã sản phẩm", "Tên sản phẩm", "Hãng", "Danh mục", "Giá bán", "Giá gốc",
-                "Chiết khấu (%)", "Điểm đánh giá", "Lượt đánh giá", "Đã bán",
-                "Ngày tạo", "Cập nhật", "Ảnh chính", "Mô tả",
-            ],
-            product_rows,
-            {
-                "A": 14, "B": 34, "C": 20, "D": 18, "E": 18, "F": 18, "G": 16,
-                "H": 16, "I": 16, "J": 14, "K": 20, "L": 20, "M": 34, "N": 60,
-            },
-            currency_columns=(5, 6),
-        )
-
-        order_rows = [
-            (
-                order.id,
-                timezone.localtime(order.created_at).strftime("%d/%m/%Y %H:%M"),
-                timezone.localtime(order.updated_at).strftime("%d/%m/%Y %H:%M"),
-                order.get_status_display(),
-                order.get_payment_status_display_name(),
-                order.get_payment_method_display_name(),
-                order.customer_name,
-                order.customer_email,
-                order.customer_phone,
-                order.customer_address,
-                order.total_amount,
-                "Đã xác nhận" if order.customer_confirmed else "Chưa xác nhận",
-            )
-            for order in orders
-        ]
-        add_detail_sheet(
-            "Đơn hàng",
-            "Lịch sử đầy đủ, mỗi đơn hàng xuất đúng một dòng; tổng tiền chỉ xuất tại sheet này.",
-            [
-                "Mã đơn", "Ngày tạo", "Cập nhật", "Trạng thái đơn", "Thanh toán",
-                "Phương thức", "Khách hàng", "Email", "Điện thoại", "Địa chỉ giao hàng",
-                "Tổng tiền", "Khách xác nhận",
-            ],
-            order_rows,
-            {
-                "A": 14, "B": 20, "C": 20, "D": 30, "E": 18, "F": 28, "G": 26,
-                "H": 32, "I": 18, "J": 50, "K": 20, "L": 20,
-            },
-            currency_columns=(11,),
-        )
-
         payment_rows = [
             (
                 payment.id,
                 payment.order_id,
+                payment.request_id,
                 payment.order_reference,
+                payment.transaction_id,
                 payment.get_status_display(),
+                payment.result_code,
+                payment.failure_reason,
                 payment.amount,
                 timezone.localtime(payment.created_at).strftime("%d/%m/%Y %H:%M"),
                 timezone.localtime(payment.reported_at).strftime("%d/%m/%Y %H:%M")
                 if payment.reported_at else "",
-                payment.transaction_id,
+                timezone.localtime(payment.completed_at).strftime("%d/%m/%Y %H:%M")
+                if payment.completed_at else "",
                 payment.proof_image.name if payment.proof_image else "",
             )
             for payment in payment_transactions
         ]
         payment_sheet = add_detail_sheet(
             "Giao dịch",
-            "Toàn bộ lần thanh toán; cột ảnh chứng từ chứa đường dẫn lưu trữ của ảnh khách tải lên.",
+            (
+                "Các lần thanh toán phát sinh trong kỳ; không xuất URL checkout nội bộ. "
+                "Ảnh chứng từ là đường dẫn lưu trữ."
+            ),
             [
-                "Mã giao dịch", "Mã đơn", "Mã đơn tại cổng", "Trạng thái",
-                "Số tiền", "Ngày tạo", "Ngày khách báo", "Mã giao dịch tại cổng", "Ảnh chứng từ",
+                "Mã giao dịch", "Mã đơn", "Mã yêu cầu", "Mã đơn tại cổng",
+                "Mã giao dịch tại cổng", "Trạng thái", "Mã kết quả", "Lý do thất bại",
+                "Số tiền", "Ngày tạo", "Ngày khách báo", "Ngày hoàn tất", "Ảnh chứng từ",
             ],
             payment_rows,
-            {"A": 16, "B": 14, "C": 28, "D": 30, "E": 28, "F": 20, "G": 20, "H": 20, "I": 52},
-            currency_columns=(6,),
+            {
+                "A": 16, "B": 14, "C": 28, "D": 28, "E": 24, "F": 30, "G": 16,
+                "H": 48, "I": 20, "J": 20, "K": 20, "L": 20, "M": 52,
+            },
+            currency_columns=(9,),
         )
         for row_index, payment in enumerate(payment_transactions, start=5):
             if payment.proof_image:
                 proof_url = payment.proof_image.url
                 if not proof_url.startswith(("http://", "https://", "//")):
                     proof_url = "/" + proof_url.lstrip("/")
-                payment_sheet.cell(row=row_index, column=9).hyperlink = request.build_absolute_uri(proof_url)
+                payment_sheet.cell(row=row_index, column=13).hyperlink = request.build_absolute_uri(proof_url)
 
-        order_item_rows = [
-            (
-                item.id,
-                item.order_id,
-                item.product_id or "",
-                item.product_name,
-                item.price,
-                item.quantity,
-                item.subtotal,
+        admin_sheet_names = {
+            "coupon": "Mã giảm giá",
+            "customercoupon": "Ưu đãi khách hàng",
+            "loyaltypointtransaction": "Giao dịch điểm",
+            "inventorymovement": "Lịch sử tồn kho",
+            "useraddress": "Địa chỉ khách",
+            "user": "Người dùng",
+            "brand": "Hãng",
+            "product": "Sản phẩm",
+            "contactmessage": "Liên hệ",
+            "productimage": "Ảnh sản phẩm",
+            "review": "Đánh giá",
+            "order": "Đơn hàng",
+            "orderitem": "Chi tiết đơn",
+        }
+        sensitive_field_names = ("password", "token", "secret", "api_key", "credential")
+        product_metric_headers = [
+            "Số đã bán trong kỳ",
+            "Điểm đánh giá trong kỳ",
+            "Lượt đánh giá trong kỳ",
+            "Ảnh tải lên trong kỳ",
+        ]
+
+        def is_sensitive_field(field):
+            field_name = field.name.casefold()
+            return any(sensitive_name in field_name for sensitive_name in sensitive_field_names)
+
+        def export_field_value(record, field):
+            if field.many_to_many:
+                related_records = getattr(record, field.name).all()
+                value = "; ".join(f"{related.pk}: {related}" for related in related_records)
+            elif field.is_relation:
+                related = getattr(record, field.name)
+                value = f"{related.pk}: {related}" if related is not None else ""
+            else:
+                value = getattr(record, field.name)
+                if field.choices:
+                    value = getattr(record, f"get_{field.name}_display")()
+                elif field.get_internal_type() in {"FileField", "ImageField"}:
+                    value = value.name if value else ""
+                elif isinstance(value, datetime) and timezone.is_aware(value):
+                    value = timezone.localtime(value).replace(tzinfo=None)
+                elif isinstance(value, (dict, list)):
+                    value = json.dumps(value, ensure_ascii=False, default=str)
+
+            if isinstance(value, str):
+                value = value[:32767]
+                if value.lstrip().startswith(("=", "+", "-", "@")):
+                    value = f"'{value}"
+            return value
+
+        for model in admin_export_models:
+            fields = [
+                field
+                for field in list(model._meta.fields) + list(model._meta.many_to_many)
+                if not is_sensitive_field(field)
+            ]
+            headers = []
+            for field in fields:
+                header = str(field.verbose_name)
+                if header in headers:
+                    header = f"{header} ({field.name})"
+                headers.append(header)
+            if model is Product:
+                headers.extend(product_metric_headers)
+
+            related_field_names = [
+                field.name
+                for field in fields
+                if field.is_relation and (field.many_to_one or field.one_to_one)
+            ]
+            many_to_many_names = [field.name for field in fields if field.many_to_many]
+            queryset = admin_export_queryset(model).order_by(model._meta.pk.name)
+            if related_field_names:
+                queryset = queryset.select_related(*related_field_names)
+            if many_to_many_names:
+                queryset = queryset.prefetch_related(*many_to_many_names)
+
+            export_rows = []
+            for record in queryset:
+                row = tuple(export_field_value(record, field) for field in fields)
+                if model is Product:
+                    average_rating, review_count = review_stats.get(record.pk, (None, 0))
+                    row += (
+                        sales_stats.get(record.pk, 0),
+                        round(float(average_rating), 1) if average_rating is not None else None,
+                        review_count,
+                        image_counts.get(record.pk, 0),
+                    )
+                export_rows.append(row)
+            widths = {}
+            for column_index, header in enumerate(headers, start=1):
+                sample_lengths = [
+                    len(str(row[column_index - 1]))
+                    for row in export_rows[:50]
+                    if row[column_index - 1] is not None
+                ]
+                widths[get_column_letter(column_index)] = min(
+                    max(12, max([len(header), *sample_lengths], default=12) + 2),
+                    48,
+                )
+
+            sheet_name = admin_sheet_names.get(
+                model._meta.model_name,
+                str(model._meta.verbose_name_plural)[:31],
             )
-            for item in order_items
-        ]
-        add_detail_sheet(
-            "Chi tiết đơn",
-            "Mỗi dòng là một mặt hàng trong đơn; không lặp tổng tiền đơn hàng tại sheet này.",
-            ["Mã chi tiết", "Mã đơn", "Mã sản phẩm", "Tên sản phẩm", "Đơn giá", "Số lượng", "Thành tiền"],
-            order_item_rows,
-            {"A": 16, "B": 14, "C": 16, "D": 36, "E": 20, "F": 16, "G": 20},
-            currency_columns=(5, 7),
-        )
-
-        contact_rows = [
-            (
-                contact.id,
-                timezone.localtime(contact.created_at).strftime("%d/%m/%Y %H:%M"),
-                contact.name,
-                contact.email,
-                contact.phone,
-                contact.address,
-                contact.message,
-                "Đã xem" if contact.is_read else "Chưa xem",
-                "Đã phản hồi" if contact.is_responded else "Chưa phản hồi",
+            has_created_at = any(
+                field.name == "created_at" for field in model._meta.fields
             )
-            for contact in contacts
-        ]
-        add_detail_sheet(
-            "Liên hệ",
-            "Toàn bộ form liên hệ, trạng thái xem và phản hồi.",
-            ["Mã liên hệ", "Ngày gửi", "Họ tên", "Email", "Điện thoại", "Địa chỉ", "Nội dung", "Trạng thái xem", "Trạng thái phản hồi"],
-            contact_rows,
-            {"A": 16, "B": 20, "C": 26, "D": 32, "E": 18, "F": 42, "G": 64, "H": 18, "I": 22},
-        )
-
-        brand_rows = [
-            (brand.id, brand.name, brand.get_categories_display())
-            for brand in brands
-        ]
-        add_detail_sheet(
-            "Hãng",
-            "Toàn bộ hãng và các danh mục được liên kết.",
-            ["Mã hãng", "Tên hãng", "Danh mục áp dụng"],
-            brand_rows,
-            {"A": 14, "B": 34, "C": 48},
-        )
-
-        user_rows = [
-            (
-                user.id,
-                user.name,
-                user.email,
-                user.phone,
-                user.role,
-                timezone.localtime(user.created_at).strftime("%d/%m/%Y %H:%M"),
+            if model is Product:
+                sheet_subtitle = (
+                    "Toàn bộ sản phẩm hiện có; chỉ số theo kỳ báo cáo "
+                    f"{from_date:%d/%m/%Y} - {to_date:%d/%m/%Y}."
+                )
+            elif model in all_records_models:
+                sheet_subtitle = (
+                    f"Kỳ báo cáo: {from_date:%d/%m/%Y} - {to_date:%d/%m/%Y}; "
+                    "toàn bộ bản ghi hiện có."
+                )
+            elif has_created_at:
+                sheet_subtitle = (
+                    f"Dữ liệu phát sinh từ {from_date:%d/%m/%Y} đến {to_date:%d/%m/%Y} "
+                    f"của {model._meta.verbose_name_plural}."
+                )
+            else:
+                sheet_subtitle = (
+                    f"Kỳ báo cáo: {from_date:%d/%m/%Y} - {to_date:%d/%m/%Y}; "
+                    f"danh mục hiện tại của {model._meta.verbose_name_plural}."
+                )
+            sheet = add_detail_sheet(
+                sheet_name,
+                sheet_subtitle,
+                headers,
+                export_rows,
+                widths,
             )
-            for user in users
-        ]
-        add_detail_sheet(
-            "Người dùng",
-            "Toàn bộ tài khoản người dùng. Vì an toàn, báo cáo không bao gồm mật khẩu.",
-            ["Mã người dùng", "Họ tên", "Email", "Điện thoại", "Vai trò", "Ngày tạo"],
-            user_rows,
-            {"A": 16, "B": 30, "C": 36, "D": 20, "E": 18, "F": 22},
-        )
+            for row_index in range(5, sheet.max_row + 1):
+                has_long_text = False
+                for column_index in range(1, len(headers) + 1):
+                    cell = sheet.cell(row=row_index, column=column_index)
+                    if isinstance(cell.value, str) and len(cell.value) > 40:
+                        cell.alignment = Alignment(vertical="top", wrap_text=True)
+                        has_long_text = True
+                if has_long_text:
+                    sheet.row_dimensions[row_index].height = 30
 
-        review_rows = [
-            (
-                review.id,
-                review.product_id,
-                review.product.name,
-                review.user.name if review.user_id else "Khách",
-                review.user.email if review.user_id else "",
-                review.rating,
-                review.comment,
-                timezone.localtime(review.created_at).strftime("%d/%m/%Y %H:%M"),
-            )
-            for review in reviews
-        ]
-        add_detail_sheet(
-            "Đánh giá",
-            "Toàn bộ đánh giá; mỗi nhận xét xuất đúng một dòng.",
-            ["Mã đánh giá", "Mã sản phẩm", "Sản phẩm", "Người đánh giá", "Email", "Số sao", "Bình luận", "Ngày đánh giá"],
-            review_rows,
-            {"A": 16, "B": 16, "C": 34, "D": 28, "E": 34, "F": 12, "G": 64, "H": 22},
-        )
+            for column_index, field in enumerate(fields, start=1):
+                internal_type = field.get_internal_type()
+                if internal_type == "DateTimeField":
+                    number_format = "dd/mm/yyyy hh:mm"
+                elif internal_type == "DateField":
+                    number_format = "dd/mm/yyyy"
+                elif internal_type == "TimeField":
+                    number_format = "hh:mm:ss"
+                elif internal_type in {"DecimalField", "FloatField"}:
+                    money_field = any(
+                        keyword in field.name.casefold()
+                        for keyword in ("price", "amount", "cost", "balance", "revenue", "subtotal")
+                    )
+                    number_format = '#,##0.## "₫"' if money_field else "#,##0.##"
+                else:
+                    continue
+                for row_index in range(5, sheet.max_row + 1):
+                    sheet.cell(row=row_index, column=column_index).number_format = number_format
 
         response = HttpResponse(
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -2348,155 +2554,6 @@ class OrderItemInline(admin.TabularInline):
     show_change_link = True
 
 
-class PaymentTransactionInline(admin.TabularInline):
-    model = PaymentTransaction
-    extra = 0
-    can_delete = False
-    readonly_fields = (
-        "request_id",
-        "order_reference",
-        "transaction_id",
-        "proof_image_preview",
-        "amount",
-        "status",
-        "result_code",
-        "failure_reason",
-        "created_at",
-        "reported_at",
-        "completed_at",
-    )
-
-    @admin.display(description="Ảnh chứng từ")
-    def proof_image_preview(self, obj):
-        return payment_proof_preview(obj)
-
-
-class LatestPaymentDateFieldListFilter(DateFieldListFilter):
-    def choices(self, changelist):
-        for index, choice in enumerate(super().choices(changelist)):
-            if index == 0:
-                choice["display"] = "Giao dịch mới nhất"
-            yield choice
-
-
-@admin.register(PaymentTransaction, site=admin_site)
-class PaymentTransactionAdmin(admin.ModelAdmin):
-    list_display = (
-        "order",
-        "customer_details",
-        "amount_display",
-        "proof_image_preview",
-        "created_at",
-        "reported_at",
-        "status",
-        "completed_at",
-    )
-    list_filter = (
-        ("created_at", LatestPaymentDateFieldListFilter),
-        ("reported_at", LatestPaymentDateFieldListFilter),
-    )
-    search_fields = (
-        "order__id",
-        "order__customer_name",
-        "order__customer_email",
-        "order__customer_phone",
-        "order_reference",
-    )
-    readonly_fields = (
-        "order",
-        "customer_details",
-        "request_id",
-        "order_reference",
-        "transaction_id",
-        "proof_image_preview",
-        "amount",
-        "checkout_url",
-        "status",
-        "result_code",
-        "failure_reason",
-        "created_at",
-        "reported_at",
-        "completed_at",
-    )
-    fields = readonly_fields
-    actions = ("confirm_reported_payments", "fail_reported_payments")
-
-    def get_queryset(self, request):
-        expire_unpaid_online_orders()
-        return (
-            super()
-            .get_queryset(request)
-            .select_related("order")
-            .filter(status="reported")
-        )
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_view_permission(self, request, obj=None):
-        return True
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
-
-    @admin.display(description="Số tiền")
-    def amount_display(self, obj):
-        return f"{obj.amount:,.0f} đ"
-
-    @admin.display(description="Ảnh chứng từ")
-    def proof_image_preview(self, obj):
-        return payment_proof_preview(obj)
-
-    @admin.display(description="Thông tin khách hàng")
-    def customer_details(self, obj):
-        return format_html(
-            "{}<br>{}<br>{}<br>{}",
-            obj.order.customer_name,
-            obj.order.customer_email,
-            obj.order.customer_phone,
-            obj.order.customer_address,
-        )
-
-    @admin.action(description="Xác nhận giao dịch đã nhận tiền", permissions=["view"])
-    def confirm_reported_payments(self, request, queryset):
-        expire_unpaid_online_orders()
-        confirmed = sum(
-            confirm_reported_payment(payment_id)
-            for payment_id in queryset.filter(status="reported").values_list("pk", flat=True)
-        )
-        self.message_user(request, f"Đã xác nhận {confirmed} giao dịch thanh toán.")
-
-    @admin.action(description="Đánh dấu giao dịch chờ xác nhận là thất bại", permissions=["view"])
-    def fail_reported_payments(self, request, queryset):
-        expire_unpaid_online_orders()
-        now = timezone.now()
-        failed = queryset.filter(status="reported").update(
-            status="failed",
-            result_code="MANUAL_REJECT",
-            failure_reason="Giao dịch không khớp khi cửa hàng đối soát.",
-            completed_at=now,
-        )
-        self.message_user(request, f"Đã đánh dấu {failed} giao dịch là thất bại.")
-
-
-def payment_proof_preview(obj):
-    if not obj.proof_image:
-        return "Chưa có ảnh"
-    proof_url = obj.proof_image.url
-    if not proof_url.startswith(("http://", "https://", "//")):
-        proof_url = "/" + proof_url.lstrip("/")
-    return format_html(
-        '<a href="{}" target="_blank" rel="noopener noreferrer">'
-        '<img src="{}" alt="Ảnh chứng từ giao dịch" style="max-width:160px;max-height:120px;object-fit:contain;">'
-        "</a>",
-        proof_url,
-        proof_url,
-    )
-
-
 @admin.register(Order, site=admin_site)
 class OrderAdmin(admin.ModelAdmin):
     class OrderForm(forms.ModelForm):
@@ -2552,7 +2609,7 @@ class OrderAdmin(admin.ModelAdmin):
     )
     list_per_page = 25
     actions = ['mark_payment_paid', 'mark_payment_unpaid']
-    inlines = [OrderItemInline, PaymentTransactionInline]
+    inlines = [OrderItemInline]
 
     def has_add_permission(self, request):
         return False

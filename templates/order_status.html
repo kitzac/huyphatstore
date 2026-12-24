@@ -579,7 +579,8 @@
                     </div>
                     <dl class="order-status-info-list">
                         <div><dt>Sản phẩm</dt><dd>{{ order.product_names }}</dd></div>
-                        <div><dt>Thanh toán</dt><dd>{{ order.get_payment_method_display_name }}</dd></div>
+                        <div><dt>Phương thức thanh toán</dt><dd>{{ order.get_payment_method_display_name }}</dd></div>
+                        <div><dt>Trạng thái thanh toán</dt><dd>{{ order.get_payment_status_display_name }}</dd></div>
                         <div><dt>Trạng thái</dt><dd>{{ order.get_status_display }}</dd></div>
                         <div><dt>Ngày tạo đơn</dt><dd>{{ order.created_at|date:'d/m/Y H:i:s' }}</dd></div>
                         {% if order.paid_at %}

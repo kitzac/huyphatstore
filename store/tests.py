@@ -14,11 +14,16 @@ from django.urls import reverse
 from openpyxl import load_workbook
 from PIL import Image
 
-from .models import Brand, ContactMessage, Coupon, CustomerCoupon, LoyaltyPointTransaction, Order, OrderItem, PaymentTransaction, Product, ProductFavorite, ProductImage, Review, ReviewMedia, User, UserAddress
+from .models import AdminAIChatConversation, AdminAIChatTurn, Brand, ContactMessage, Coupon, CustomerCoupon, LoyaltyPointTransaction, Order, OrderItem, PaymentTransaction, Product, ProductFavorite, ProductImage, Review, ReviewMedia, User, UserAddress
 from .services.chatbot_ai import (
     generate_admin_ai_reply,
     get_quick_admin_reply,
     get_product_performance_recommendations,
+)
+from .services.admin_ai_analytics import (
+    InvalidAdminReportingPeriod,
+    build_admin_ai_performance_context,
+    resolve_admin_reporting_period,
 )
 
 
@@ -40,6 +45,8 @@ class AdminAiChatServiceTests(SimpleTestCase):
         self.assertIn("phản hồi khách nhanh", get_quick_admin_reply("Nêu 3 việc cải thiện chăm sóc khách hàng"))
         self.assertIn("chưa lưu thời hạn bảo hành", get_quick_admin_reply("Hàng bảo hành bao lâu?"))
         self.assertIn("COD", get_quick_admin_reply("Khách có thể thanh toán bằng cách nào?"))
+        self.assertIsNone(get_quick_admin_reply("Tổng hợp báo cáo doanh thu hôm nay"))
+        self.assertIsNone(get_quick_admin_reply("Đơn VietQR hôm nay có bao nhiêu?"))
         self.assertIsNone(get_quick_admin_reply("Tôi nên cải thiện chất lượng ra sao?"))
 
     @patch("store.services.chatbot_ai.genai")
@@ -132,17 +139,72 @@ class AdminAiChatServiceTests(SimpleTestCase):
         self.assertEqual(result["status"], "active")
         self.assertIn("Ưu tiên", result["reply"])
         request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
-        self.assertEqual(request["model"], "gemini-3.1-flash-lite-preview")
+        self.assertEqual(request["model"], "gemini-3.6-flash")
         self.assertEqual(request["config"]["max_output_tokens"], 420)
         self.assertEqual(request["config"]["thinking_config"]["thinking_level"], "low")
         http_options = genai_mock.Client.call_args.kwargs["http_options"]
-        self.assertEqual(http_options["timeout"], 10000)
-        self.assertEqual(http_options["retry_options"]["attempts"], 1)
+        self.assertEqual(http_options["timeout"], 12000)
+        self.assertEqual(http_options["retry_options"]["attempts"], 2)
+        self.assertEqual(http_options["retry_options"]["initial_delay"], 1.0)
+        self.assertEqual(http_options["retry_options"]["max_delay"], 4.0)
         self.assertNotIn("tools", request)
         self.assertIn("Điểm đánh giá hiện tại thế nào?", request["contents"])
         self.assertIn('"average_rating": 3.5', request["contents"])
         self.assertIn("trả lời đủ từng ý", request["contents"])
         self.assertIn("Chỉ chào hỏi khi người dùng", request["contents"])
+
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_revenue_advice_uses_gemini_instead_of_returning_only_revenue(
+        self,
+        _get_ai_status,
+        genai_mock,
+    ):
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text="Ưu tiên sản phẩm bán tốt, kiểm tra tồn kho và theo dõi tỷ lệ hoàn thành đơn."
+        )
+        context = {
+            "completed_revenue": 32000000,
+            "completed_order_count": 4,
+            "best_selling_products": [{"name": "Phone X", "units_sold": 3}],
+        }
+
+        result = generate_admin_ai_reply(
+            "Cần làm gì để cải thiện doanh thu?",
+            context,
+        )
+
+        self.assertIn("Ưu tiên sản phẩm bán tốt", result["reply"])
+        request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
+        self.assertIn('"completed_revenue": 32000000', request["contents"])
+        self.assertIn("2–4 bước cụ thể", request["contents"])
+
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_chat_keeps_last_sixteen_messages_from_persisted_history(
+        self,
+        _get_ai_status,
+        genai_mock,
+    ):
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text="Tôi sẽ dựa trên nội dung trao đổi gần đây."
+        )
+        history = [
+            {"role": "user", "text": f"Trao đổi cũ {index}"}
+            for index in range(17)
+        ]
+
+        result = generate_admin_ai_reply(
+            "Hãy tiếp tục từ trao đổi gần đây.",
+            {},
+            history,
+        )
+
+        self.assertEqual(result["status"], "active")
+        prompt = genai_mock.Client.return_value.models.generate_content.call_args.kwargs["contents"]
+        self.assertNotIn("Trao đổi cũ 0", prompt)
+        self.assertIn("Trao đổi cũ 1", prompt)
+        self.assertIn("Trao đổi cũ 16", prompt)
 
     @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
     def test_chat_reports_when_ai_is_not_configured(self, _get_ai_status):
@@ -150,6 +212,157 @@ class AdminAiChatServiceTests(SimpleTestCase):
 
         self.assertEqual(result["status"], "active")
         self.assertIn("chưa tìm thấy thông tin", result["reply"])
+
+
+class AdminAiAnalyticsPeriodTests(SimpleTestCase):
+    def setUp(self):
+        self.today = datetime(2026, 11, 25).date()
+
+    def test_resolves_relative_and_explicit_vietnamese_reporting_periods(self):
+        cases = (
+            ("doanh thu hôm nay", self.today, self.today),
+            ("đơn hàng hôm qua", self.today - timedelta(days=1), self.today - timedelta(days=1)),
+            ("báo cáo tuần này", datetime(2026, 11, 23).date(), self.today),
+            ("doanh thu tháng trước", datetime(2026, 10, 1).date(), datetime(2026, 10, 31).date()),
+            (
+                "tổng hợp từ ngày 20/11/2026 đến ngày 25/11/2026",
+                datetime(2026, 11, 20).date(),
+                self.today,
+            ),
+            ("sản phẩm tháng 11/2025", datetime(2025, 11, 1).date(), datetime(2025, 11, 30).date()),
+            ("doanh thu 7 ngày gần nhất", datetime(2026, 11, 19).date(), self.today),
+        )
+
+        for question, expected_start, expected_end in cases:
+            with self.subTest(question=question):
+                period = resolve_admin_reporting_period(question, today=self.today)
+                self.assertEqual(period["start_date"], expected_start)
+                self.assertEqual(period["end_date"], expected_end)
+                self.assertTrue(period["is_date_scoped"])
+
+    def test_rejects_invalid_explicit_dates_instead_of_falling_back_to_all_time(self):
+        with self.assertRaises(InvalidAdminReportingPeriod):
+            resolve_admin_reporting_period("doanh thu ngày 31/02/2026", today=self.today)
+
+
+class AdminAiAnalyticsDataTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.customer = User.objects.create(
+            name="Analytics Customer",
+            email="analytics-customer@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        self.product = Product.objects.create(
+            name="Analytics Phone",
+            category="smartphone",
+            price=300000,
+            stock_quantity=4,
+        )
+        yesterday = self.today - timedelta(days=1)
+        self.previous_product = Product.objects.create(
+            name="Previous Day Phone",
+            category="smartphone",
+            price=100000,
+        )
+        Product.objects.filter(pk=self.previous_product.pk).update(
+            created_at=timezone.make_aware(datetime.combine(yesterday, time(10))),
+        )
+
+        self._create_completed_order(
+            self.today,
+            "Analytics Phone",
+            300000,
+            quantity=2,
+        )
+        self._create_completed_order(
+            yesterday,
+            "Previous Day Phone",
+            1000000,
+            quantity=9,
+        )
+
+    def _create_completed_order(self, order_date, product_name, total, quantity):
+        order = Order.objects.create(
+            user=self.customer,
+            customer_name=self.customer.name,
+            customer_email=self.customer.email,
+            customer_phone=self.customer.phone,
+            customer_address="Test address",
+            total_amount=total,
+            status="completed",
+            payment_status="paid",
+        )
+        created_at = timezone.make_aware(datetime.combine(order_date, time(10)))
+        Order.objects.filter(pk=order.pk).update(
+            created_at=created_at,
+            paid_at=created_at,
+        )
+        product = self.product if product_name == self.product.name else self.previous_product
+        OrderItem.objects.create(
+            order=order,
+            product=product,
+            product_name=product_name,
+            price=total // quantity,
+            quantity=quantity,
+            subtotal=total,
+        )
+
+    def test_daily_context_excludes_other_days_and_answers_using_the_selected_period(self):
+        question = "Tổng hợp sản phẩm trong ngày hôm nay"
+        context = build_admin_ai_performance_context(question, today=self.today)
+
+        self.assertEqual(context["reporting_period"]["label"], "hôm nay (25/11/2026)")
+        self.assertEqual(context["total_orders"], 1)
+        self.assertEqual(context["completed_order_count"], 1)
+        self.assertEqual(context["completed_revenue"], 300000.0)
+        self.assertEqual(context["products_sold"], 2)
+        self.assertEqual(context["best_selling_products"][0]["name"], "Analytics Phone")
+        self.assertEqual(context["new_products_count"], 1)
+        self.assertEqual(context["paid_order_count"], 1)
+
+        revenue_reply = generate_admin_ai_reply(
+            "Tổng hợp báo cáo doanh thu hôm nay",
+            context,
+        )["reply"]
+        product_reply = generate_admin_ai_reply(question, context)["reply"]
+        order_reply = generate_admin_ai_reply(
+            "Chỉ ngày hôm nay thôi tính tới thời điểm hiện tại và số đơn hàng hoàn thành",
+            context,
+        )["reply"]
+
+        self.assertIn("300,000 đ", revenue_reply)
+        self.assertNotIn("1,300,000", revenue_reply)
+        self.assertIn("bán 2 sản phẩm", product_reply)
+        self.assertIn("Có 1 sản phẩm mới", product_reply)
+        self.assertIn("Có 1 đơn", order_reply)
+        self.assertIn("chưa lưu riêng thời điểm", order_reply)
+
+    def test_chat_api_builds_metrics_for_the_date_in_the_question(self):
+        admin_user = get_user_model().objects.create_user(
+            username="admin_ai_daily_metrics",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin_user)
+
+        with patch(
+            "store.admin.generate_admin_ai_reply",
+            return_value={"status": "active", "reply": "Báo cáo ngày đã tổng hợp."},
+        ) as chat_mock:
+            response = self.client.post(
+                reverse("admin:admin_ai_chat"),
+                data=json.dumps({"message": "Doanh thu hôm nay"}),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        context = chat_mock.call_args.args[1]
+        self.assertEqual(context["reporting_period"]["mode"], "today")
+        self.assertEqual(context["total_orders"], 1)
+        self.assertEqual(context["completed_revenue"], 300000.0)
 
 
 class ProductPerformanceRecommendationTests(SimpleTestCase):
@@ -253,15 +466,19 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
         self.assertEqual(result["status_label"], "AI đã cập nhật")
         self.assertEqual(result["sources"], [])
         request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
-        self.assertEqual(request["model"], "gemini-3.1-flash-lite-preview")
+        self.assertEqual(request["model"], "gemini-3.6-flash")
         self.assertIn("3.40/5", request["contents"])
         self.assertIn("Không tự tạo số lượng khách", request["contents"])
         self.assertIn("Không đề nghị tặng quà", request["contents"])
         self.assertEqual(request["config"]["response_mime_type"], "application/json")
         self.assertNotIn("google_search", str(request))
         http_options = genai_mock.Client.call_args.kwargs["http_options"]
-        self.assertEqual(http_options["timeout"], 10000)
-        self.assertEqual(http_options["retry_options"]["attempts"], 1)
+        self.assertEqual(http_options["timeout"], 30000)
+        self.assertEqual(http_options["retry_options"]["attempts"], 3)
+        self.assertEqual(
+            http_options["retry_options"]["http_status_codes"],
+            [408, 429, 500, 502, 503, 504],
+        )
 
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
@@ -364,7 +581,7 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
         )
 
         request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
-        self.assertEqual(request["model"], "gemini-3.1-flash-lite-preview")
+        self.assertEqual(request["model"], "gemini-3.6-flash")
         self.assertEqual(result["status"], "active")
         self.assertIn(10, [call.args[0] for call in progress_callback.call_args_list])
         self.assertIn(82, [call.args[0] for call in progress_callback.call_args_list])
@@ -389,6 +606,34 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
         self.assertEqual(result["status_label"], "Đã đổi gợi ý · quota Gemini")
         self.assertIn("HTTP 429", result["message"])
         self.assertIn("quota", result["message"].lower())
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_refresh_explains_temporary_gemini_overload_after_all_fallbacks(
+        self,
+        _get_ai_status,
+        genai_mock,
+        _cache_mock,
+    ):
+        overload_error = RuntimeError("model temporarily unavailable")
+        overload_error.code = 503
+        genai_mock.Client.return_value.models.generate_content.side_effect = overload_error
+
+        result = get_product_performance_recommendations({5: 1}, force_refresh=True)
+
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["status_label"], "Đã đổi gợi ý · Gemini quá tải")
+        self.assertIn("HTTP 503", result["message"])
+        self.assertIn("quá tải", result["message"])
+        requested_models = [
+            call.kwargs["model"]
+            for call in genai_mock.Client.return_value.models.generate_content.call_args_list
+        ]
+        self.assertEqual(
+            requested_models,
+            ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        )
 
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
@@ -423,7 +668,7 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
             call.kwargs["model"]
             for call in genai_mock.Client.return_value.models.generate_content.call_args_list
         ]
-        self.assertEqual(requested_models, ["gemini-3.1-flash-lite-preview", "gemini-3-flash-preview"])
+        self.assertEqual(requested_models, ["gemini-3.6-flash", "gemini-3.5-flash-lite"])
 
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
@@ -453,7 +698,7 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
             call.kwargs["model"]
             for call in genai_mock.Client.return_value.models.generate_content.call_args_list
         ]
-        self.assertEqual(requested_models, ["gemini-3.1-flash-lite-preview", "gemini-3-flash-preview"])
+        self.assertEqual(requested_models, ["gemini-3.6-flash", "gemini-3.5-flash-lite"])
 
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
@@ -763,15 +1008,10 @@ class AdminFeatureListPresentationTests(TestCase):
         )
 
         response = self.client.get(
-            reverse("admin:store_paymenttransaction_change", args=[payment.pk])
+            f"/admin/store/paymenttransaction/{payment.pk}/change/"
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "paymenttransaction_detail.css")
-        self.assertContains(response, "field-amount")
-        self.assertContains(response, "field-status")
-        self.assertContains(response, "250000")
-        self.assertContains(response, "PAYMENT-DETAIL-ORDER")
+        self.assertEqual(response.status_code, 404)
 
     def test_feature_admin_lists_render_their_visual_headers(self):
         pages = (
@@ -1094,7 +1334,7 @@ class OrderAdminPresentationTests(TestCase):
         self.assertContains(response, 'id="id_total_amount"')
         self.assertContains(response, 'id="id_cancel_reason"')
         self.assertContains(response, "Sản phẩm đơn hàng")
-        self.assertContains(response, "Chờ xác nhận thanh toán")
+        self.assertNotContains(response, "Chờ xác nhận thanh toán")
         self.assertContains(response, "Lưu lại")
 
 
@@ -1193,6 +1433,24 @@ class ContactMessageAdminPresentationTests(TestCase):
 
 
 class AdminExportReportTests(TestCase):
+    def test_export_page_contains_configurable_report_form(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_export_form",
+            password="adminpass123",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(staff_user)
+
+        response = self.client.get(reverse("admin:export_report_page"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="from_date"')
+        self.assertContains(response, 'name="to_date"')
+        self.assertContains(response, "Chọn cùng khoảng ngày")
+        self.assertNotContains(response, 'name="stats_date"')
+        self.assertNotContains(response, "<iframe")
+
     def test_admin_can_export_dashboard_report_to_excel(self):
         staff_user = get_user_model().objects.create_user(
             username="admin_export",
@@ -1245,10 +1503,10 @@ class AdminExportReportTests(TestCase):
         payment_sheet = workbook["Giao dịch"]
 
         self.assertEqual(payment_sheet["A5"].value, payment.id)
-        self.assertEqual(payment_sheet["E5"].value, 250000)
-        self.assertEqual(payment_sheet["I5"].value, "payment_proofs/receipt.png")
+        self.assertEqual(payment_sheet["I5"].value, 250000)
+        self.assertEqual(payment_sheet["M5"].value, "payment_proofs/receipt.png")
         self.assertEqual(
-            payment_sheet["I5"].hyperlink.target,
+            payment_sheet["M5"].hyperlink.target,
             "http://testserver/media/payment_proofs/receipt.png",
         )
         self.assertNotIn("Mã giao dịch khách cung cấp", [cell.value for cell in payment_sheet[4]])
@@ -1262,6 +1520,10 @@ class AdminExportReportTests(TestCase):
             is_superuser=True,
         )
         self.client.force_login(staff_user)
+        report_date = timezone.localdate()
+        outside_date = timezone.make_aware(
+            datetime.combine(report_date - timedelta(days=3), time.min)
+        )
 
         customer = User.objects.create(
             name="Report Customer",
@@ -1269,11 +1531,24 @@ class AdminExportReportTests(TestCase):
             password="password",
             phone="0123456789",
         )
+        outside_user = User.objects.create(
+            name="Outside Report User",
+            email="outside-report-user@example.com",
+            password="password",
+            phone="0123456788",
+        )
+        User.objects.filter(pk=outside_user.pk).update(created_at=outside_date)
         product = Product.objects.create(
             name="Report Smartphone",
             category="smartphone",
             price=300000,
         )
+        outside_product = Product.objects.create(
+            name="Outside date product",
+            category="smartphone",
+            price=100000,
+        )
+        Product.objects.filter(pk=outside_product.pk).update(created_at=outside_date)
         order = Order.objects.create(
             user=customer,
             customer_name=customer.name,
@@ -1283,7 +1558,7 @@ class AdminExportReportTests(TestCase):
             total_amount=600000,
             status="completed",
         )
-        OrderItem.objects.create(
+        order_item = OrderItem.objects.create(
             order=order,
             product=product,
             product_name=product.name,
@@ -1308,14 +1583,78 @@ class AdminExportReportTests(TestCase):
             quantity=3,
             subtotal=900000,
         )
+        outside_order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Outside report period",
+            total_amount=1000000,
+            status="cancelled",
+        )
+        Order.objects.filter(pk=outside_order.pk).update(
+            created_at=outside_date,
+            status="completed",
+        )
+        OrderItem.objects.create(
+            order=outside_order,
+            product=outside_product,
+            product_name=outside_product.name,
+            price=100000,
+            quantity=10,
+            subtotal=1000000,
+        )
         Review.objects.create(product=product, rating=5, comment="Excellent")
+        UserAddress.objects.create(
+            user=customer,
+            label="Report delivery address",
+            address="123 Export Street",
+            is_default=True,
+        )
+        outside_address = UserAddress.objects.create(
+            user=customer,
+            label="Outside Report Address",
+            address="456 Outside Street",
+        )
+        UserAddress.objects.filter(pk=outside_address.pk).update(
+            created_at=outside_date
+        )
+        outside_review = Review.objects.create(
+            product=product,
+            rating=4,
+            comment="Outside report period review",
+        )
+        Review.objects.filter(pk=outside_review.pk).update(created_at=outside_date)
+        outside_coupon = Coupon.objects.create(
+            code="OUTSIDE-REPORT",
+            discount_value=15,
+        )
+        Coupon.objects.filter(pk=outside_coupon.pk).update(created_at=outside_date)
+        outside_customer_coupon = CustomerCoupon.objects.create(
+            user=customer,
+            coupon=outside_coupon,
+        )
+        CustomerCoupon.objects.filter(pk=outside_customer_coupon.pk).update(
+            created_at=outside_date
+        )
         payment = PaymentTransaction.objects.create(
             order=order,
             request_id="report-export-request",
             order_reference="REPORT-EXPORT-ORDER",
+            transaction_id="BANK-RECEIPT-123",
             amount=order.total_amount,
             status="reported",
             proof_image="payment_proofs/receipt.png",
+        )
+        outside_payment = PaymentTransaction.objects.create(
+            order=outside_order,
+            request_id="outside-report-request",
+            order_reference="OUTSIDE-REPORT-ORDER",
+            amount=outside_order.total_amount,
+            status="successful",
+        )
+        PaymentTransaction.objects.filter(pk=outside_payment.pk).update(
+            created_at=outside_date
         )
         Brand.objects.create(name="Report Brand", categories="smartphone")
         ContactMessage.objects.create(
@@ -1324,9 +1663,15 @@ class AdminExportReportTests(TestCase):
             phone="0987654321",
             message="Please contact me",
         )
+        outside_contact = ContactMessage.objects.create(
+            name="Outside date contact",
+            email="outside-contact@example.com",
+            phone="0987654322",
+            message="This should not be in the selected report period",
+        )
+        ContactMessage.objects.filter(pk=outside_contact.pk).update(created_at=outside_date)
         ProductImage.objects.create(product=product, image="products/report-image.jpg")
 
-        report_date = timezone.localdate()
         response = self.client.get(
             reverse("admin:export_report"),
             {
@@ -1339,21 +1684,93 @@ class AdminExportReportTests(TestCase):
         workbook = load_workbook(BytesIO(response.content), data_only=True)
 
         self.assertEqual(
-            workbook.sheetnames,
+            workbook.sheetnames[:4],
+            ["Tổng quan", "Doanh thu", "Danh mục", "Giao dịch"],
+        )
+        for sheet_name in [
+            "Mã giảm giá",
+            "Ưu đãi khách hàng",
+            "Giao dịch điểm",
+            "Lịch sử tồn kho",
+            "Địa chỉ khách",
+            "Người dùng",
+            "Hãng",
+            "Sản phẩm",
+            "Liên hệ",
+            "Đánh giá",
+            "Đơn hàng",
+            "Chi tiết đơn",
+        ]:
+            self.assertIn(sheet_name, workbook.sheetnames)
+        self.assertNotIn("Ảnh sản phẩm", workbook.sheetnames)
+        self.assertNotIn("Ảnh-video đánh giá", workbook.sheetnames)
+        self.assertNotIn("Admin - Sản phẩm", workbook.sheetnames)
+        self.assertEqual(workbook.sheetnames.count("Sản phẩm"), 1)
+        self.assertFalse(any(name.startswith("Admin - ") for name in workbook.sheetnames))
+
+        full_address_sheet = workbook["Địa chỉ khách"]
+        self.assertEqual(full_address_sheet.auto_filter.ref, "A4:F6")
+        address_values = [
+            cell.value
+            for row in full_address_sheet.iter_rows(min_row=5)
+            for cell in row
+        ]
+        self.assertIn("123 Export Street", address_values)
+        self.assertIn("456 Outside Street", address_values)
+        self.assertEqual(workbook["Chi tiết đơn"]["A5"].value, order_item.id)
+
+        full_user_sheet = workbook["Người dùng"]
+        self.assertNotIn("Mật khẩu", [cell.value for cell in full_user_sheet[4]])
+        self.assertEqual(full_user_sheet.freeze_panes, "A5")
+        self.assertTrue(full_user_sheet.auto_filter.ref.startswith("A4:"))
+        self.assertEqual(full_user_sheet.max_row - 4, User.objects.count())
+        self.assertIn(
+            outside_user.email,
             [
-                "Tổng quan", "Doanh thu", "Danh mục", "Sản phẩm", "Đơn hàng",
-                "Giao dịch", "Chi tiết đơn", "Liên hệ", "Hãng", "Người dùng", "Đánh giá",
+                cell.value
+                for row in full_user_sheet.iter_rows(min_row=5)
+                for cell in row
             ],
         )
+        self.assertEqual(
+            {
+                sheet.sheet_properties.tabColor.rgb[-6:]
+                for sheet in workbook.worksheets
+            },
+            {"0F766E"},
+        )
+        workbook_values = [
+            cell.value
+            for worksheet in workbook.worksheets
+            for row in worksheet.iter_rows()
+            for cell in row
+        ]
+        self.assertNotIn(staff_user.password, workbook_values)
+        for sheet in workbook.worksheets:
+            self.assertNotIn("Các trường mật khẩu", sheet["A2"].value or "")
+
         summary = workbook["Tổng quan"]
         self.assertEqual(summary["B9"].value, 600000)
         self.assertEqual(summary["B10"].value, 1)
         self.assertEqual(summary["B11"].value, 2)
-        self.assertEqual(summary["B12"].value, 1)
+        self.assertEqual(summary["B12"].value, User.objects.count())
         self.assertEqual(summary["B27"].value, 1)
         self.assertEqual(summary["B28"].value, 1)
         self.assertEqual(summary["B29"].value, 2)
-        self.assertEqual(summary["B39"].value, 1)
+        summary_counts = {
+            summary.cell(row=row_index, column=1).value: summary.cell(row=row_index, column=2).value
+            for row_index in range(33, summary.max_row + 1)
+            if summary.cell(row=row_index, column=1).value
+        }
+        self.assertEqual(summary_counts["Form liên hệ"], 2)
+        self.assertEqual(summary_counts["Sản phẩm"], Product.objects.count())
+        self.assertEqual(summary_counts["Người dùng"], User.objects.count())
+        self.assertEqual(summary_counts["Đánh giá"], 2)
+        self.assertEqual(summary_counts["Mã giảm giá"], 1)
+        self.assertEqual(summary_counts["Ưu đãi của khách hàng"], 1)
+        self.assertEqual(summary_counts["Địa chỉ giao hàng của khách"], 2)
+        self.assertNotIn("Ảnh sản phẩm", summary_counts)
+        self.assertNotIn("Ảnh/video đánh giá", summary_counts)
 
         revenue_sheet = workbook["Doanh thu"]
         self.assertEqual(revenue_sheet["A6"].value, report_date.strftime("%d/%m/%Y"))
@@ -1363,26 +1780,34 @@ class AdminExportReportTests(TestCase):
 
         category_sheet = workbook["Danh mục"]
         self.assertEqual(category_sheet["A5"].value, "Điện thoại")
-        self.assertEqual(category_sheet["B5"].value, 1)
+        self.assertEqual(category_sheet["B5"].value, 2)
 
         product_sheet = workbook["Sản phẩm"]
-        self.assertEqual(product_sheet["A5"].value, product.id)
+        product_headers = {
+            cell.value: cell.column
+            for cell in product_sheet[4]
+        }
+        self.assertIn("Số lượng tồn", product_headers)
         self.assertEqual(product_sheet["B5"].value, product.name)
-        self.assertEqual(product_sheet["J5"].value, 2)
-        self.assertEqual(product_sheet["J5"].number_format, "#,##0")
+        self.assertEqual(product_sheet.cell(row=5, column=product_headers["Số đã bán trong kỳ"]).value, 2)
+        self.assertEqual(product_sheet["B6"].value, outside_product.name)
+        self.assertEqual(product_sheet.cell(row=6, column=product_headers["Số đã bán trong kỳ"]).value, 0)
+        self.assertEqual(product_sheet.max_row, Product.objects.count() + 4)
 
         order_sheet = workbook["Đơn hàng"]
         self.assertEqual(order_sheet.max_row, 6)
         self.assertEqual(order_sheet["A5"].value, order.id)
-        self.assertEqual(order_sheet["D5"].value, "Hoàn thành")
-        self.assertEqual(order_sheet["D6"].value, "Đã hủy")
+        self.assertNotIn(outside_order.id, [cell.value for row in order_sheet.iter_rows() for cell in row])
 
         payment_sheet = workbook["Giao dịch"]
+        self.assertEqual(payment_sheet.max_row, 5)
         self.assertEqual(payment_sheet["A5"].value, payment.id)
-        self.assertEqual(payment_sheet["D5"].value, "BANK-RECEIPT-123")
-        self.assertEqual(payment_sheet["J5"].value, "payment_proofs/receipt.png")
+        self.assertEqual(payment_sheet["C5"].value, "report-export-request")
+        self.assertEqual(payment_sheet["E5"].value, "BANK-RECEIPT-123")
+        self.assertEqual(payment_sheet["F5"].value, "Khách báo đã chuyển - chờ đối soát")
+        self.assertEqual(payment_sheet["M5"].value, "payment_proofs/receipt.png")
         self.assertEqual(
-            payment_sheet["J5"].hyperlink.target,
+            payment_sheet["M5"].hyperlink.target,
             "http://testserver/media/payment_proofs/receipt.png",
         )
 
@@ -1392,11 +1817,46 @@ class AdminExportReportTests(TestCase):
         self.assertEqual(order_item_sheet["F5"].number_format, "#,##0")
         self.assertEqual(order_item_sheet["F6"].value, 3)
 
-        self.assertEqual(workbook["Liên hệ"]["C5"].value, "Report Contact")
+        contact_values = [
+            cell.value
+            for row in workbook["Liên hệ"].iter_rows(min_row=5)
+            for cell in row
+        ]
+        self.assertEqual(workbook["Liên hệ"].max_row, 6)
+        self.assertIn("Report Contact", contact_values)
+        self.assertIn("Outside date contact", contact_values)
+        self.assertIn(
+            "Outside report period review",
+            [
+                cell.value
+                for row in workbook["Đánh giá"].iter_rows(min_row=5)
+                for cell in row
+            ],
+        )
+        self.assertIn(
+            outside_coupon.code,
+            [
+                cell.value
+                for row in workbook["Mã giảm giá"].iter_rows()
+                for cell in row
+            ],
+        )
+        self.assertTrue(
+            any(
+                outside_coupon.code in str(cell.value)
+                for row in workbook["Ưu đãi khách hàng"].iter_rows()
+                for cell in row
+            )
+        )
+        self.assertIn(
+            "Kỳ báo cáo:",
+            workbook["Đánh giá"]["A2"].value,
+        )
         self.assertEqual(workbook["Hãng"]["B5"].value, "Report Brand")
-        self.assertEqual(workbook["Người dùng"]["B5"].value, "Report Customer")
-        self.assertEqual(workbook["Đánh giá"]["G5"].value, "Excellent")
+        self.assertIn("Report Customer", [cell.value for row in full_user_sheet.iter_rows() for cell in row])
+        self.assertIn("Excellent", [cell.value for row in workbook["Đánh giá"].iter_rows() for cell in row])
         self.assertNotIn("Ảnh sản phẩm", workbook.sheetnames)
+        self.assertNotIn("Ảnh-video đánh giá", workbook.sheetnames)
 
 
 class AdminDashboardProductStatsTests(TestCase):
@@ -1416,6 +1876,36 @@ class AdminDashboardProductStatsTests(TestCase):
         self.ai_recommendations_mock = self.ai_recommendations_patcher.start()
         self.addCleanup(self.ai_recommendations_patcher.stop)
 
+    def test_dashboard_export_link_keeps_applied_date_range(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_dashboard_export_range",
+            password="admin-export-range-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(staff_user)
+        from_date = timezone.localdate() - timedelta(days=4)
+        to_date = timezone.localdate() - timedelta(days=1)
+
+        response = self.client.get(
+            reverse("admin:index"),
+            {
+                "from_date": from_date.isoformat(),
+                "to_date": to_date.isoformat(),
+                "stats_scope": "custom",
+                "time_unit": "day",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            (
+                f'{reverse("admin:export_report")}?from_date={from_date.isoformat()}'
+                f'&to_date={to_date.isoformat()}'
+            ),
+        )
+
     def test_dashboard_refresh_button_posts_to_protected_ai_refresh_endpoint(self):
         staff_user = get_user_model().objects.create_user(
             username="admin_dashboard_refresh",
@@ -1431,6 +1921,9 @@ class AdminDashboardProductStatsTests(TestCase):
         self.assertContains(response, "product-ai-refresh-button")
         self.assertContains(response, reverse("admin:refresh_product_ai"))
         self.assertContains(response, reverse("admin:admin_ai_chat"))
+        self.assertContains(response, reverse("admin:admin_ai_chat_today"))
+        self.assertContains(response, reverse("admin:admin_ai_chat_history"))
+        self.assertContains(response, "Lịch sử trao đổi AI")
         self.assertContains(response, 'class="product-ai-chat-widget"')
         self.assertContains(response, 'class="product-ai-chat-toggle"')
         self.assertContains(response, 'id="product-ai-chat-panel"')
@@ -1595,6 +2088,16 @@ class AdminDashboardProductStatsTests(TestCase):
             is_superuser=True,
         )
         self.client.login(username=staff_user.username, password="test-password")
+        previous_day = timezone.localdate() - timedelta(days=1)
+        previous_conversation = AdminAIChatConversation.objects.create(
+            user=staff_user,
+            conversation_date=previous_day,
+        )
+        AdminAIChatTurn.objects.create(
+            conversation=previous_conversation,
+            question="Điểm đánh giá trước đây?",
+            answer="Điểm trung bình là 4.0/5.",
+        )
         rated_product = Product.objects.create(name="Rated Product", price=100000)
         Review.objects.create(product=rated_product, rating=5, comment="Great")
         Review.objects.create(product=rated_product, rating=3, comment="Okay")
@@ -1607,13 +2110,16 @@ class AdminDashboardProductStatsTests(TestCase):
                 reverse("admin:admin_ai_chat"),
                 data=json.dumps({
                     "message": "Nên làm gì tiếp?",
-                    "history": [{"role": "user", "text": "Điểm hiện tại?"}],
+                    "history": [{"role": "user", "text": "client-only context"}],
                 }),
                 content_type="application/json",
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"reply": "Ưu tiên kiểm tra phản hồi 3 sao."})
+        self.assertEqual(response.json(), {
+            "reply": "Ưu tiên kiểm tra phản hồi 3 sao.",
+            "date": timezone.localdate().isoformat(),
+        })
         context = chat_mock.call_args.args[1]
         self.assertEqual(context["total_reviews"], 2)
         self.assertEqual(context["average_rating"], 4.0)
@@ -1625,8 +2131,24 @@ class AdminDashboardProductStatsTests(TestCase):
         self.assertIsNone(context["completed_revenue"])
         self.assertEqual(
             chat_mock.call_args.args[2],
-            [{"role": "user", "text": "Điểm hiện tại?"}],
+            [
+                {"role": "user", "text": "Điểm đánh giá trước đây?"},
+                {"role": "assistant", "text": "Điểm trung bình là 4.0/5."},
+            ],
         )
+        self.assertEqual(
+            AdminAIChatConversation.objects.filter(
+                user=staff_user,
+                conversation_date=timezone.localdate(),
+            ).count(),
+            1,
+        )
+        saved_turn = AdminAIChatTurn.objects.get(
+            conversation__user=staff_user,
+            conversation__conversation_date=timezone.localdate(),
+        )
+        self.assertEqual(saved_turn.question, "Nên làm gì tiếp?")
+        self.assertEqual(saved_turn.answer, "Ưu tiên kiểm tra phản hồi 3 sao.")
 
     def test_admin_ai_chat_answers_greeting_without_running_gemini_or_store_queries(self):
         staff_user = get_user_model().objects.create_user(
@@ -1643,10 +2165,114 @@ class AdminDashboardProductStatsTests(TestCase):
                 data=json.dumps({"message": "hello"}),
                 content_type="application/json",
             )
+            second_response = self.client.post(
+                reverse("admin:admin_ai_chat"),
+                data=json.dumps({"message": "Cảm ơn bạn"}),
+                content_type="application/json",
+            )
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Xin chào", response.json()["reply"])
+        self.assertEqual(second_response.status_code, 200)
+        self.assertEqual(
+            AdminAIChatConversation.objects.filter(
+                user=staff_user,
+                conversation_date=timezone.localdate(),
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            AdminAIChatTurn.objects.filter(
+                conversation__user=staff_user,
+                conversation__conversation_date=timezone.localdate(),
+            ).count(),
+            2,
+        )
         chat_mock.assert_not_called()
+
+    def test_admin_ai_chat_history_api_returns_only_current_users_current_day(self):
+        first_admin = get_user_model().objects.create_user(
+            username="admin_ai_today_first",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        other_admin = get_user_model().objects.create_user(
+            username="admin_ai_today_other",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        today = timezone.localdate()
+        yesterday = today - timedelta(days=1)
+        for user, date, question in (
+            (first_admin, today, "Câu hỏi hôm nay"),
+            (first_admin, yesterday, "Câu hỏi hôm qua"),
+            (other_admin, today, "Câu hỏi của quản trị viên khác"),
+        ):
+            conversation = AdminAIChatConversation.objects.create(
+                user=user,
+                conversation_date=date,
+            )
+            AdminAIChatTurn.objects.create(
+                conversation=conversation,
+                question=question,
+                answer=f"Trả lời: {question}",
+            )
+
+        self.client.login(username=first_admin.username, password="test-password")
+        response = self.client.get(reverse("admin:admin_ai_chat_today"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "date": today.isoformat(),
+            "turns": [{
+                "question": "Câu hỏi hôm nay",
+                "answer": "Trả lời: Câu hỏi hôm nay",
+            }],
+        })
+
+    def test_admin_ai_chat_history_page_filters_by_selected_date(self):
+        admin_user = get_user_model().objects.create_user(
+            username="admin_ai_chat_history",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        today = timezone.localdate()
+        selected_date = today - timedelta(days=2)
+        for date, question in (
+            (today, "Câu hỏi hôm nay"),
+            (selected_date, "Câu hỏi ngày được chọn"),
+        ):
+            conversation = AdminAIChatConversation.objects.create(
+                user=admin_user,
+                conversation_date=date,
+            )
+            AdminAIChatTurn.objects.create(
+                conversation=conversation,
+                question=question,
+                answer=f"Trả lời: {question}",
+            )
+
+        self.client.login(username=admin_user.username, password="test-password")
+        response = self.client.get(
+            reverse("admin:admin_ai_chat_history"),
+            {"date": selected_date.strftime("%d/%m/%Y")},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Câu hỏi ngày được chọn")
+        self.assertContains(response, f"Trả lời: Câu hỏi ngày được chọn")
+        self.assertNotContains(response, "Câu hỏi hôm nay")
+        self.assertContains(response, selected_date.strftime("%d/%m/%Y"))
+        self.assertContains(response, f'value="{selected_date.strftime("%d/%m/%Y")}"')
+        self.assertContains(response, 'placeholder="dd/mm/yyyy"')
+        self.assertContains(response, 'aria-label="Mở lịch chọn ngày"')
+        self.assertContains(response, 'class="admin-ai-history__native-date"')
+
+        default_response = self.client.get(reverse("admin:admin_ai_chat_history"))
+        self.assertContains(default_response, f'value="{today.strftime("%d/%m/%Y")}"')
 
     def test_admin_ai_chat_answers_current_weather_limit_immediately(self):
         staff_user = get_user_model().objects.create_user(

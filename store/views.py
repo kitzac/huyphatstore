@@ -1,9 +1,11 @@
+import hmac
 import json
 import re
 import uuid
 from datetime import timedelta
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
@@ -15,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .models import (
@@ -46,6 +49,7 @@ from .services.vietqr import (
     get_transfer_description,
     get_vietqr_image_url,
 )
+from .services.sepay import process_sepay_webhook
 from .services.order_payments import (
     PAYMENT_RETRY_TIMEOUT,
     expire_order_if_due,
@@ -57,7 +61,6 @@ from .services.inventory import (
     preview_checkout_coupon,
 )
 
-MAX_PAYMENT_PROOF_SIZE = 5 * 1024 * 1024
 MAX_REVIEW_IMAGES = 5
 MAX_REVIEW_IMAGE_SIZE = 5 * 1024 * 1024
 MAX_REVIEW_VIDEOS = 1
@@ -150,22 +153,6 @@ class ReviewSubmissionForm(forms.Form):
     )
     images = MultipleImageField(required=False, label="Ảnh")
     videos = MultipleVideoField(required=False, label="Video")
-
-
-class VietQRTransferReportForm(forms.Form):
-    proof_image = forms.ImageField(
-        label="Ảnh chứng từ chuyển khoản",
-        error_messages={
-            "required": "Vui lòng tải lên ảnh giao dịch.",
-            "invalid": "Tệp đã chọn không phải ảnh hợp lệ.",
-        },
-    )
-
-    def clean_proof_image(self):
-        image = self.cleaned_data["proof_image"]
-        if image.size > MAX_PAYMENT_PROOF_SIZE:
-            raise forms.ValidationError("Ảnh giao dịch không được vượt quá 5 MB.")
-        return image
 
 
 def index(request):
@@ -2051,6 +2038,55 @@ def checkout_cart(request):
     })
 
 
+@csrf_exempt
+def sepay_webhook(request):
+    if request.method != "POST":
+        return JsonResponse(
+            {"success": False, "message": "Method not allowed."},
+            status=405,
+        )
+
+    api_key = getattr(settings, "SEPAY_WEBHOOK_API_KEY", "")
+    if not api_key:
+        return JsonResponse(
+            {"success": False, "message": "Webhook authentication is not configured."},
+            status=503,
+        )
+
+    expected_authorization = f"Apikey {api_key}"
+    authorization = request.headers.get("Authorization", "")
+    if not hmac.compare_digest(
+        authorization.encode("utf-8"),
+        expected_authorization.encode("utf-8"),
+    ):
+        return JsonResponse(
+            {"success": False, "message": "Unauthorized."},
+            status=401,
+        )
+
+    if request.content_type != "application/json":
+        return JsonResponse(
+            {"success": False, "message": "Expected a JSON request body."},
+            status=415,
+        )
+
+    try:
+        payload = json.loads(request.body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse(
+            {"success": False, "message": "Invalid JSON request body."},
+            status=400,
+        )
+
+    result = process_sepay_webhook(payload)
+    if result == "invalid":
+        return JsonResponse(
+            {"success": False, "message": "Invalid transaction data."},
+            status=400,
+        )
+    return JsonResponse({"success": True, "result": result})
+
+
 def order_payment(request, order_id):
     user = get_logged_in_user(request)
     order = get_object_or_404(Order, id=order_id)
@@ -2167,7 +2203,6 @@ def report_vietqr_transfer(request, order_id):
         messages.error(request, 'Đơn hàng này không sử dụng thanh toán VietQR.')
         return redirect('order_payment', order_id=order.id)
 
-    report_form = VietQRTransferReportForm(request.POST, request.FILES)
     expire_order_if_due(order.id)
     now = timezone.now()
 
@@ -2189,22 +2224,12 @@ def report_vietqr_transfer(request, order_id):
             messages.error(request, 'Vui lòng bấm thanh toán lại trước khi gửi xác nhận mới.')
             return redirect('order_payment', order_id=order.id)
 
-        if not report_form.is_valid():
-            messages.error(
-                request,
-                " ".join(str(error) for error in report_form.errors.get("proof_image", [])),
-            )
-            return redirect('order_payment', order_id=order.id)
-
-        proof_image = report_form.cleaned_data["proof_image"]
         if latest_payment:
-            latest_payment.proof_image = proof_image
             latest_payment.status = 'reported'
             latest_payment.reported_at = now
             latest_payment.result_code = 'CUSTOMER_REPORTED'
             latest_payment.failure_reason = 'Khách hàng báo đã chuyển khoản; chờ cửa hàng đối soát.'
             latest_payment.save(update_fields=[
-                'proof_image',
                 'status',
                 'reported_at',
                 'result_code',
@@ -2215,7 +2240,6 @@ def report_vietqr_transfer(request, order_id):
                 order=order,
                 request_id=f"VQ-{uuid.uuid4().hex}",
                 order_reference=f"VQ{order.id}-{uuid.uuid4().hex[:12].upper()}",
-                proof_image=proof_image,
                 amount=order.total_amount,
                 status='reported',
                 reported_at=now,
@@ -2223,7 +2247,7 @@ def report_vietqr_transfer(request, order_id):
                 failure_reason='Khách hàng báo đã chuyển khoản; chờ cửa hàng đối soát.',
             )
 
-    messages.success(request, 'Đã ghi nhận xác nhận chuyển khoản. Cửa hàng sẽ đối soát trong vòng 5 phút.')
+    messages.success(request, 'Đã ghi nhận thông báo chuyển khoản. Thanh toán chỉ được xác nhận sau khi hệ thống nhận webhook hoặc cửa hàng đối soát.')
     return redirect('order_payment', order_id=order.id)
 
 

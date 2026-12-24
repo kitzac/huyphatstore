@@ -5,7 +5,7 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261118-centered-dashboard-hero-3">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261125-ai-chat-drag-1">
 {% endblock %}
 
 {% block content %}
@@ -68,7 +68,7 @@
                                 <option value="month"{% if selected_time_unit == 'month' %} selected{% endif %}>{% if selected_stats_scope == 'custom' %}Theo tháng{% else %}Tháng này{% endif %}</option>
                             </select>
                         </div>
-                        <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&time_unit={{ selected_time_unit }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
+                        <a class="export-report-btn" href="{% url 'admin:export_report' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&mode={{ selected_mode }}">
                             Xuất báo cáo Excel
                         </a>
                     </div>

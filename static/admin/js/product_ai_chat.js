@@ -13,43 +13,109 @@ document.addEventListener('DOMContentLoaded', () => {
     const messages = chat.querySelector('.product-ai-chat-messages');
     const status = chat.querySelector('.product-ai-chat-status');
     const csrfToken = form.querySelector('[name="csrfmiddlewaretoken"]').value;
-    const historyLimit = 8;
-    const historyKey = chat.dataset.historyKey;
 
-    const loadHistory = () => {
-        try {
-            const storedHistory = JSON.parse(sessionStorage.getItem(historyKey) || '[]');
-            if (!Array.isArray(storedHistory)) return [];
-            return storedHistory
-                .filter((turn) => turn
-                    && (turn.role === 'user' || turn.role === 'assistant')
-                    && typeof turn.text === 'string')
-                .slice(-historyLimit);
-        } catch (error) {
-            console.warn('Unable to restore admin AI chat history.', error);
-            return [];
-        }
+    const positionChatPanel = () => {
+        if (chat.hidden) return;
+
+        const widgetBounds = widget.getBoundingClientRect();
+        const panelBounds = chat.getBoundingClientRect();
+        const spaceAbove = widgetBounds.top;
+        const spaceBelow = window.innerHeight - widgetBounds.bottom;
+        const placeBelow = spaceAbove < panelBounds.height + 12 && spaceBelow > spaceAbove;
+        const alignLeft = widgetBounds.left + widgetBounds.width / 2 < window.innerWidth / 2;
+        const availableSpace = Math.max(120, (placeBelow ? spaceBelow : spaceAbove) - 12);
+
+        chat.classList.toggle('product-ai-chat--below', placeBelow);
+        chat.classList.toggle('product-ai-chat--align-left', alignLeft);
+        chat.style.maxHeight = `${Math.min(620, availableSpace)}px`;
     };
-
-    const saveHistory = () => {
-        try {
-            sessionStorage.setItem(historyKey, JSON.stringify(history));
-        } catch (error) {
-            console.warn('Unable to save admin AI chat history.', error);
-            status.textContent = 'Không thể lưu lịch sử chat trên trình duyệt này.';
-        }
-    };
-
-    const history = loadHistory();
 
     const setChatOpen = (open) => {
         chat.hidden = !open;
         toggle.setAttribute('aria-expanded', String(open));
-        if (open) input.focus();
-        else toggle.focus();
+        if (open) {
+            positionChatPanel();
+            input.focus();
+        } else {
+            chat.classList.remove('product-ai-chat--below', 'product-ai-chat--align-left');
+            chat.style.maxHeight = '';
+            toggle.focus();
+        }
     };
 
-    toggle.addEventListener('click', () => setChatOpen(chat.hidden));
+    let dragState = null;
+    let suppressToggleClickUntil = 0;
+
+    const setWidgetPosition = (left, top) => {
+        const maxLeft = Math.max(0, window.innerWidth - widget.offsetWidth);
+        const maxTop = Math.max(0, window.innerHeight - widget.offsetHeight);
+        widget.style.left = `${Math.min(Math.max(0, left), maxLeft)}px`;
+        widget.style.top = `${Math.min(Math.max(0, top), maxTop)}px`;
+        widget.style.right = 'auto';
+        widget.style.bottom = 'auto';
+    };
+
+    toggle.addEventListener('mousedown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        toggle.focus({ preventScroll: true });
+
+        const bounds = widget.getBoundingClientRect();
+        dragState = {
+            startX: event.clientX,
+            startY: event.clientY,
+            startLeft: bounds.left,
+            startTop: bounds.top,
+            moved: false,
+        };
+    });
+    document.addEventListener('dragstart', (event) => {
+        if (widget.contains(event.target)) event.preventDefault();
+    }, true);
+
+    document.addEventListener('mousemove', (event) => {
+        if (!dragState) return;
+
+        const deltaX = event.clientX - dragState.startX;
+        const deltaY = event.clientY - dragState.startY;
+        if (!dragState.moved && Math.hypot(deltaX, deltaY) < 5) return;
+
+        dragState.moved = true;
+        widget.classList.add('is-dragging');
+        setWidgetPosition(dragState.startLeft + deltaX, dragState.startTop + deltaY);
+        positionChatPanel();
+    }, true);
+
+    const finishDrag = (event) => {
+        if (!dragState) return;
+        if (dragState.moved && event.type === 'mouseup') {
+            suppressToggleClickUntil = performance.now() + 500;
+        }
+        dragState = null;
+        widget.classList.remove('is-dragging');
+    };
+
+    document.addEventListener('mouseup', finishDrag, true);
+    window.addEventListener('blur', () => {
+        dragState = null;
+        widget.classList.remove('is-dragging');
+    });
+    toggle.addEventListener('click', (event) => {
+        if (event.detail > 0 && performance.now() < suppressToggleClickUntil) {
+            event.preventDefault();
+            return;
+        }
+        setChatOpen(chat.hidden);
+    });
+
+    window.addEventListener('resize', () => {
+        if (widget.style.left && widget.style.top) {
+            const bounds = widget.getBoundingClientRect();
+            setWidgetPosition(bounds.left, bounds.top);
+        }
+        positionChatPanel();
+    });
+
     closeButton.addEventListener('click', () => setChatOpen(false));
     widget.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && !chat.hidden) setChatOpen(false);
@@ -64,22 +130,40 @@ document.addEventListener('DOMContentLoaded', () => {
         return message;
     };
 
-    if (history.length) {
-        messages.replaceChildren();
-        history.forEach((turn) => appendMessage(turn.text, turn.role));
-    }
+    let conversationDate = null;
+    const historyLoadPromise = fetch(chat.dataset.historyUrl, {
+        credentials: 'same-origin',
+    })
+        .then(async (response) => {
+            const data = await response.json();
+            if (!response.ok || !Array.isArray(data.turns) || typeof data.date !== 'string') {
+                throw new Error(data.error || 'Không thể tải lịch sử trao đổi hôm nay.');
+            }
+
+            conversationDate = data.date;
+            if (data.turns.length) {
+                messages.replaceChildren();
+                data.turns.forEach((turn) => {
+                    appendMessage(turn.question, 'user');
+                    appendMessage(turn.answer, 'assistant');
+                });
+            }
+        })
+        .catch((error) => {
+            console.error('Unable to load persisted admin AI chat history.', error);
+            status.textContent = error.message || 'Không thể tải lịch sử trao đổi hôm nay.';
+        });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const text = input.value.trim();
         if (!text || sendButton.disabled) return;
 
+        sendButton.disabled = true;
+        input.disabled = true;
+        await historyLoadPromise;
         status.textContent = '';
-        const requestHistory = history.slice(-historyLimit);
         appendMessage(text, 'user');
-        history.push({ role: 'user', text });
-        history.splice(0, Math.max(0, history.length - historyLimit));
-        saveHistory();
         const pending = appendMessage('AI đang soạn câu trả lời…', 'assistant', ' product-ai-chat-message--pending');
         const controller = new AbortController();
         const startedAt = performance.now();
@@ -88,8 +172,6 @@ document.addEventListener('DOMContentLoaded', () => {
             pending.textContent = `AI đang soạn câu trả lời… (${seconds} giây)`;
         }, 1000);
         const requestTimeout = window.setTimeout(() => controller.abort(), 35000);
-        sendButton.disabled = true;
-        input.disabled = true;
 
         try {
             const response = await fetch(chat.dataset.chatUrl, {
@@ -100,7 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     'X-CSRFToken': csrfToken,
                 },
                 signal: controller.signal,
-                body: JSON.stringify({ message: text, history: requestHistory }),
+                body: JSON.stringify({ message: text }),
             });
             const data = await response.json();
             pending.remove();
@@ -109,10 +191,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error(data.error || 'AI chưa thể trả lời lúc này. Vui lòng thử lại.');
             }
 
+            if (data.date && data.date !== conversationDate) {
+                messages.replaceChildren();
+                appendMessage(text, 'user');
+                conversationDate = data.date;
+            }
             appendMessage(data.reply, 'assistant');
-            history.push({ role: 'assistant', text: data.reply });
-            history.splice(0, Math.max(0, history.length - historyLimit));
-            saveHistory();
             input.value = '';
         } catch (error) {
             pending.classList.remove('product-ai-chat-message--pending');

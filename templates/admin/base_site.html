@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261118-admin-ai-chat-global">
-<link rel="stylesheet" href="{% static 'admin/css/admin_ai_chat.css' %}?v=20261118-1">
+<link rel="stylesheet" href="{% static 'admin/css/admin_ai_chat.css' %}?v=20261125-draggable-9">
 <style>
 /* Hide theme toggle button */
 .theme-toggle {
@@ -70,11 +70,11 @@
 {{ block.super }}
 {% if user.is_authenticated and user.is_staff %}
 <div class="product-ai-chat-widget">
-    <button class="product-ai-chat-toggle" type="button" aria-expanded="false" aria-controls="product-ai-chat-panel">
+    <button class="product-ai-chat-toggle" type="button" draggable="false" aria-expanded="false" aria-controls="product-ai-chat-panel">
         <span class="product-ai-chat-toggle-icon" aria-hidden="true">✦</span>
         <span>Trao đổi cùng AI</span>
     </button>
-    <section id="product-ai-chat-panel" class="product-ai-chat" data-chat-url="{% url 'admin:admin_ai_chat' %}" data-history-key="huyphat-admin-ai-chat-{{ user.pk }}" aria-labelledby="product-ai-chat-title" hidden>
+    <section id="product-ai-chat-panel" class="product-ai-chat" data-chat-url="{% url 'admin:admin_ai_chat' %}" data-history-url="{% url 'admin:admin_ai_chat_today' %}" aria-labelledby="product-ai-chat-title" hidden>
         <div class="product-ai-chat-heading">
             <div>
                 <h4 id="product-ai-chat-title">Trợ lý AI quản trị</h4>
@@ -97,6 +97,6 @@
         <p class="product-ai-chat-status" aria-live="polite"></p>
     </section>
 </div>
-<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261118-history-1"></script>
+<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261125-daily-history-1"></script>
 {% endif %}
 {% endblock extrabody %}

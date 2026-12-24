@@ -1,11 +1,13 @@
 from io import BytesIO
+import json
 import tempfile
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -16,6 +18,8 @@ from .services.order_payments import (
     expire_order_if_due,
     expire_unpaid_online_orders,
 )
+from .services.sepay import process_sepay_webhook
+from .services.sepay_bridge import BridgeProtocolError, poll_sepay_bridge_once
 from .services.vietqr import (
     ACCOUNT_NAME,
     ACCOUNT_NUMBER,
@@ -59,7 +63,216 @@ class VietQRPaymentTests(TestCase):
         session["user_id"] = self.user.id
         session.save()
 
-    def test_vietqr_contains_ocb_account_amount_and_required_transfer_prefix(self):
+    @override_settings(
+        SEPAY_BRIDGE_PULL_URL="https://huyphatstore.x10.mx/sepay_bridge/pull.php",
+        SEPAY_BRIDGE_ACK_URL="https://huyphatstore.x10.mx/sepay_bridge/acknowledge.php",
+        SEPAY_BRIDGE_TOKEN="bridge-test-token",
+    )
+    @patch("store.services.sepay_bridge.urlopen")
+    def test_sepay_bridge_polls_confirms_payment_and_acknowledges_bridge_row(
+        self,
+        mock_urlopen,
+    ):
+        waiting_payment_page = self.client.get(
+            reverse("order_payment", args=[self.order.id])
+        )
+        self.assertContains(
+            waiting_payment_page,
+            f'window.location.replace("{reverse("order_status", args=[self.order.id])}")',
+        )
+        mock_urlopen.side_effect = [
+            BytesIO(json.dumps([{
+                "id": 41,
+                "sepay_id": 92741,
+                "transfer_amount": "540000",
+                "transfer_content": get_transfer_description(self.order.id),
+                "reference_code": "FT24012345678",
+                "transaction_date": "2026-11-25 12:00:00",
+            }]).encode("utf-8")),
+            BytesIO(b'{"success": true}'),
+        ]
+
+        counts = poll_sepay_bridge_once()
+
+        self.assertEqual(counts["processed"], 1)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, "paid")
+        self.assertEqual(self.order.transaction_id, "92741")
+        acknowledgement_request = mock_urlopen.call_args_list[1].args[0]
+        self.assertEqual(
+            acknowledgement_request.full_url,
+            "https://huyphatstore.x10.mx/sepay_bridge/acknowledge.php",
+        )
+        self.assertEqual(
+            json.loads(acknowledgement_request.data),
+            {"id": 41},
+        )
+        self.assertEqual(
+            acknowledgement_request.get_header("Authorization"),
+            "Bearer bridge-test-token",
+        )
+        self.assertEqual(
+            acknowledgement_request.get_header("X-bridge-token"),
+            "bridge-test-token",
+        )
+
+    @override_settings(
+        SEPAY_BRIDGE_PULL_URL="https://huyphatstore.x10.mx/sepay_bridge/pull.php",
+        SEPAY_BRIDGE_ACK_URL="https://huyphatstore.x10.mx/sepay_bridge/acknowledge.php",
+        SEPAY_BRIDGE_TOKEN="bridge-test-token",
+    )
+    @patch("store.services.sepay_bridge.urlopen")
+    def test_sepay_bridge_does_not_acknowledge_when_ack_endpoint_fails(
+        self,
+        mock_urlopen,
+    ):
+        mock_urlopen.side_effect = [
+            BytesIO(json.dumps([{
+                "id": 42,
+                "sepay_id": 92742,
+                "transfer_amount": 540000,
+                "transfer_content": get_transfer_description(self.order.id),
+            }]).encode("utf-8")),
+            BytesIO(b'{"success": false}'),
+        ]
+
+        with self.assertRaises(BridgeProtocolError):
+            poll_sepay_bridge_once()
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, "paid")
+        self.assertEqual(self.order.payment_transactions.count(), 1)
+
+    def test_sepay_webhook_confirms_matching_incoming_transfer(self):
+        payload = {
+            "id": 92704,
+            "transferType": "in",
+            "transferAmount": 540000,
+            "content": f"123456789 0900000000 {get_transfer_description(self.order.id)}",
+            "description": "NGUYEN VAN A chuyen tien",
+        }
+
+        with override_settings(SEPAY_WEBHOOK_API_KEY="test-sepay-key"):
+            response = self.client.post(
+                reverse("sepay_webhook"),
+                data=json.dumps(payload),
+                content_type="application/json",
+                HTTP_AUTHORIZATION="Apikey test-sepay-key",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"success": True, "result": "processed"})
+        self.order.refresh_from_db()
+        payment = self.order.payment_transactions.get()
+        self.assertEqual(self.order.payment_status, "paid")
+        self.assertEqual(self.order.transaction_id, "92704")
+        self.assertEqual(payment.status, "successful")
+        self.assertEqual(payment.transaction_id, "92704")
+        self.assertEqual(payment.result_code, "SEPAY")
+        status_response = self.client.get(
+            reverse("payment_status", args=[self.order.id])
+        )
+        self.assertEqual(status_response.json()["payment_status"], "paid")
+        payment_page = self.client.get(
+            reverse("order_payment", args=[self.order.id])
+        )
+        self.assertContains(payment_page, "Thanh toán đã được xác nhận")
+        order_status_page = self.client.get(
+            reverse("order_status", args=[self.order.id])
+        )
+        self.assertContains(order_status_page, "Trạng thái thanh toán")
+        self.assertContains(order_status_page, "Đã thanh toán")
+
+    def test_sepay_webhook_still_accepts_legacy_transfer_description(self):
+        result = process_sepay_webhook(
+            {
+                "id": 92710,
+                "transferType": "in",
+                "transferAmount": 540000,
+                "content": f"DH HUYPHATSTORE {self.order.id}",
+            }
+        )
+
+        self.assertEqual(result, "processed")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, "paid")
+
+    def test_sepay_webhook_duplicate_does_not_create_another_payment(self):
+        payload = {
+            "id": 92705,
+            "transferType": "in",
+            "transferAmount": 540000,
+            "content": get_transfer_description(self.order.id),
+        }
+        with override_settings(SEPAY_WEBHOOK_API_KEY="test-sepay-key"):
+            for _ in range(2):
+                response = self.client.post(
+                    reverse("sepay_webhook"),
+                    data=json.dumps(payload),
+                    content_type="application/json",
+                    HTTP_AUTHORIZATION="Apikey test-sepay-key",
+                )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"success": True, "result": "duplicate"})
+        self.assertEqual(self.order.payment_transactions.count(), 1)
+
+    def test_sepay_webhook_rejects_bad_auth_and_does_not_mark_order_paid(self):
+        payload = {
+            "id": 92706,
+            "transferType": "in",
+            "transferAmount": 540000,
+            "content": get_transfer_description(self.order.id),
+        }
+
+        with override_settings(SEPAY_WEBHOOK_API_KEY="test-sepay-key"):
+            response = self.client.post(
+                reverse("sepay_webhook"),
+                data=json.dumps(payload),
+                content_type="application/json",
+                HTTP_AUTHORIZATION="Apikey wrong-key",
+            )
+
+        self.assertEqual(response.status_code, 401)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, "unpaid")
+        self.assertFalse(self.order.payment_transactions.exists())
+
+    def test_sepay_webhook_is_disabled_without_an_api_key(self):
+        with override_settings(SEPAY_WEBHOOK_API_KEY=""):
+            response = self.client.post(reverse("sepay_webhook"))
+
+        self.assertEqual(response.status_code, 503)
+
+    def test_sepay_webhook_does_not_confirm_wrong_amount_or_outgoing_transfer(self):
+        payload = {
+            "id": 92707,
+            "transferType": "in",
+            "transferAmount": 539999,
+            "content": get_transfer_description(self.order.id),
+        }
+        with override_settings(SEPAY_WEBHOOK_API_KEY="test-sepay-key"):
+            wrong_amount_response = self.client.post(
+                reverse("sepay_webhook"),
+                data=json.dumps(payload),
+                content_type="application/json",
+                HTTP_AUTHORIZATION="Apikey test-sepay-key",
+            )
+            payload.update(id=92708, transferType="out", transferAmount=540000)
+            outgoing_response = self.client.post(
+                reverse("sepay_webhook"),
+                data=json.dumps(payload),
+                content_type="application/json",
+                HTTP_AUTHORIZATION="Apikey test-sepay-key",
+            )
+
+        self.assertEqual(wrong_amount_response.json()["result"], "ignored")
+        self.assertEqual(outgoing_response.json()["result"], "ignored")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, "unpaid")
+        self.assertFalse(self.order.payment_transactions.exists())
+
+    def test_vietqr_contains_account_amount_and_order_transfer_description(self):
         image_url = get_vietqr_image_url(self.order)
         parsed_url = urlsplit(image_url)
         parameters = parse_qs(parsed_url.query)
@@ -67,12 +280,33 @@ class VietQRPaymentTests(TestCase):
         self.assertEqual(parsed_url.netloc, "img.vietqr.io")
         self.assertEqual(
             parsed_url.path,
-            f"/image/{BANK_CODE}-{ACCOUNT_NUMBER}-qr_only.png",
+            f"/image/{BANK_CODE}-{ACCOUNT_NUMBER}-compact.png",
         )
         self.assertEqual(parameters["amount"], ["540000"])
+        self.assertEqual(
+            parameters["addInfo"],
+            [f"CKDHHUYPHATSTORE {self.order.id}"],
+        )
         self.assertEqual(parameters["accountName"], [ACCOUNT_NAME])
-        self.assertEqual(parameters["addInfo"], [f"HUYPHATSTORE {self.order.id}"])
-        self.assertTrue(get_transfer_description(self.order.id).startswith("HUYPHATSTORE"))
+        self.assertTrue(
+            get_transfer_description(self.order.id).startswith("CKDHHUYPHATSTORE")
+        )
+
+    def test_paid_vietqr_page_shows_success_popup_then_redirects_after_five_seconds(self):
+        self.order.payment_status = "paid"
+        self.order.paid_at = timezone.now()
+        self.order.save(update_fields=["payment_status", "paid_at", "updated_at"])
+
+        response = self.client.get(reverse("order_payment", args=[self.order.id]))
+
+        self.assertContains(response, 'id="paymentSuccessOverlay"')
+        self.assertContains(response, "Giao dịch thành công!")
+        self.assertContains(response, "}, 5000);")
+        self.assertContains(
+            response,
+            f'window.location.replace("{reverse("order_status", args=[self.order.id])}")',
+        )
+        self.assertNotContains(response, 'id="paymentSuccessOverlay" hidden')
 
     def test_checkout_offers_vietqr_by_default(self):
         product = Product.objects.create(name="Test Phone", price=540000, stock_quantity=10)
@@ -106,12 +340,13 @@ class VietQRPaymentTests(TestCase):
             fetch_redirect_response=False,
         )
         payment_page = self.client.get(reverse("order_payment", args=[order.id]))
-        self.assertContains(payment_page, "0016100024418008")
+        self.assertContains(payment_page, "SEPKITZAC123")
         self.assertContains(payment_page, "HUYNH GIA HUY")
-        self.assertContains(payment_page, f"HUYPHATSTORE {order.id}")
+        self.assertContains(payment_page, f"CKDHHUYPHATSTORE {order.id}")
         self.assertContains(payment_page, "img.vietqr.io")
-        self.assertContains(payment_page, 'name="proof_image"')
-        self.assertContains(payment_page, "bắt buộc")
+        self.assertNotContains(payment_page, "Tôi đã chuyển khoản")
+        self.assertNotContains(payment_page, 'name="proof_image"')
+        self.assertNotContains(payment_page, "Ảnh giao dịch")
 
     def test_single_product_checkout_uses_saved_address(self):
         product = Product.objects.create(name="Saved Address Phone", price=540000, stock_quantity=10)
@@ -283,9 +518,6 @@ class VietQRPaymentTests(TestCase):
     def test_customer_transfer_report_does_not_mark_order_paid(self):
         response = self.client.post(
             reverse("vietqr_report", args=[self.order.id]),
-            {
-                "proof_image": payment_receipt_upload(),
-            },
         )
 
         self.assertRedirects(
@@ -297,29 +529,21 @@ class VietQRPaymentTests(TestCase):
         payment = self.order.payment_transactions.get()
         self.assertEqual(self.order.payment_status, "unpaid")
         self.assertEqual(payment.status, "reported")
-        self.assertTrue(payment.proof_image.name.startswith("payment_proofs/"))
-        self.assertTrue(payment.proof_image.storage.exists(payment.proof_image.name))
-        with payment.proof_image.open("rb") as stored_image:
-            self.assertTrue(stored_image.read())
+        self.assertFalse(payment.proof_image)
         self.assertIsNotNone(payment.created_at)
         self.assertIsNotNone(payment.reported_at)
 
-    def test_customer_transfer_report_requires_a_valid_image(self):
-        for upload in (
-            None,
-            SimpleUploadedFile("not-an-image.txt", b"not an image", content_type="text/plain"),
-        ):
-            data = {}
-            if upload:
-                data["proof_image"] = upload
-            response = self.client.post(reverse("vietqr_report", args=[self.order.id]), data)
-            self.assertRedirects(
-                response,
-                reverse("order_payment", args=[self.order.id]),
-                fetch_redirect_response=False,
-            )
+    def test_customer_transfer_report_does_not_require_an_image(self):
+        response = self.client.post(reverse("vietqr_report", args=[self.order.id]))
 
-        self.assertFalse(self.order.payment_transactions.exists())
+        self.assertRedirects(
+            response,
+            reverse("order_payment", args=[self.order.id]),
+            fetch_redirect_response=False,
+        )
+        payment = self.order.payment_transactions.get()
+        self.assertEqual(payment.status, "reported")
+        self.assertFalse(payment.proof_image)
         self.order.refresh_from_db()
         self.assertEqual(self.order.payment_status, "unpaid")
 
@@ -365,7 +589,7 @@ class VietQRPaymentTests(TestCase):
         self.assertEqual(self.order.paid_at, now)
         self.assertIsNone(self.order.transaction_id)
 
-    def test_admin_queue_shows_payment_receipt_without_removed_fields(self):
+    def test_payment_transactions_are_kept_but_removed_from_admin(self):
         payment = PaymentTransaction.objects.create(
             order=self.order,
             request_id="reported-admin",
@@ -373,7 +597,6 @@ class VietQRPaymentTests(TestCase):
             amount=self.order.total_amount,
             status="reported",
             reported_at=timezone.now(),
-            proof_image=payment_receipt_upload(),
         )
         admin_user = get_user_model().objects.create_superuser(
             username="payment-admin",
@@ -382,38 +605,13 @@ class VietQRPaymentTests(TestCase):
         )
         self.client.force_login(admin_user)
 
-        response = self.client.get(reverse("admin:store_paymenttransaction_changelist"))
+        index_response = self.client.get(reverse("admin:index"))
+        changelist_response = self.client.get("/admin/store/paymenttransaction/")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "QUẢN LÝ THANH TOÁN")
-        self.assertContains(response, "Chờ xác nhận thanh toán")
-        self.assertContains(response, "1")
-        self.assertContains(response, self.order.customer_phone)
-        self.assertContains(response, self.order.customer_email)
-        self.assertContains(response, self.order.customer_address)
-        self.assertContains(response, "Ảnh chứng từ giao dịch")
-        self.assertNotContains(response, "Mã giao dịch khách cung cấp")
-        self.assertNotContains(response, "Thời gian giao dịch ngân hàng")
-        self.assertContains(response, payment.reported_at.strftime("%Y"))
-        self.assertContains(response, "Giao dịch mới nhất")
-        self.assertNotContains(response, "Bất kỳ ngày nào")
-        self.assertNotContains(response, "Any date")
-        self.assertContains(response, "Xác nhận giao dịch đã nhận tiền")
-
-        action_response = self.client.post(
-            reverse("admin:store_paymenttransaction_changelist"),
-            {
-                "action": "confirm_reported_payments",
-                "_selected_action": [payment.pk],
-                "index": "0",
-            },
-        )
-
-        self.assertEqual(action_response.status_code, 302)
-        payment.refresh_from_db()
-        self.order.refresh_from_db()
-        self.assertEqual(payment.status, "successful")
-        self.assertEqual(self.order.payment_status, "paid")
+        self.assertEqual(index_response.status_code, 200)
+        self.assertNotContains(index_response, "Chờ xác nhận thanh toán")
+        self.assertEqual(changelist_response.status_code, 404)
+        self.assertTrue(PaymentTransaction.objects.filter(pk=payment.pk).exists())
 
     def test_admin_can_view_saved_delivery_addresses(self):
         saved_address = UserAddress.objects.create(
@@ -467,7 +665,7 @@ class VietQRPaymentTests(TestCase):
         retry = self.order.payment_transactions.latest("created_at")
         self.assertEqual(retry.status, "pending")
         payment_page = self.client.get(reverse("order_payment", args=[self.order.id]))
-        self.assertContains(payment_page, "Tôi đã chuyển khoản")
+        self.assertNotContains(payment_page, "Tôi đã chuyển khoản")
 
     def test_order_history_shows_retry_button_for_failed_payment(self):
         PaymentTransaction.objects.create(

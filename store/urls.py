@@ -28,6 +28,7 @@ urlpatterns = [
     path('checkout-cart/', views.checkout_cart, name='checkout_cart'),
     path('checkout/benefit-preview/', views.checkout_benefit_preview, name='checkout_benefit_preview'),
     path('orders/', views.order_list, name='order_list'),
+    path('webhooks/sepay/', views.sepay_webhook, name='sepay_webhook'),
     path('order/<int:order_id>/payment/', views.order_payment, name='order_payment'),
     path('order/<int:order_id>/payment-status/', views.payment_status, name='payment_status'),
     path('order/<int:order_id>/vietqr/report/', views.report_vietqr_transfer, name='vietqr_report'),

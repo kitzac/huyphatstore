@@ -1,0 +1,392 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Lịch sử trao đổi AI | {{ site_title }}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<style>
+  .admin-ai-history {
+    max-width: 980px;
+    margin: 0 auto 32px;
+    color: #17243b;
+  }
+  .admin-ai-history__intro {
+    margin-bottom: 22px;
+    padding: 28px 24px;
+    border: 1px solid #e1e8ff;
+    border-radius: 20px;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(147, 197, 253, .28), transparent 34%),
+      linear-gradient(135deg, #f3f8ff 0%, #f7f3ff 58%, #fff5fb 100%);
+    box-shadow: 0 14px 36px rgba(58, 76, 130, .08);
+    text-align: center;
+  }
+  .admin-ai-history__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    margin: 0 0 10px;
+    padding: 6px 12px;
+    border: 1px solid rgba(99, 102, 241, .14);
+    border-radius: 999px;
+    background: linear-gradient(120deg, #e0f2fe, #ede9fe);
+    color: #5146a5;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .admin-ai-history__intro h1 {
+    margin: 0 0 10px;
+    background: linear-gradient(100deg, #2563eb 8%, #6953db 52%, #b044a4 95%);
+    background-clip: text;
+    color: transparent;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -.025em;
+  }
+  .admin-ai-history__intro p:last-child {
+    max-width: 680px;
+    margin: 0 auto;
+    color: #63718a;
+    line-height: 1.65;
+  }
+  .admin-ai-history__filter,
+  .admin-ai-history__conversation,
+  .admin-ai-history__empty {
+    border: 1px solid #e1e8f2;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(23, 36, 59, .05);
+  }
+  .admin-ai-history__filter {
+    position: relative;
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    margin: 0 auto 20px;
+    padding: 48px 24px 22px;
+    box-sizing: border-box;
+    border-color: #dce4ff;
+    border-radius: 18px;
+    background: linear-gradient(120deg, #edf6ff 0%, #f0edff 55%, #fff0f8 100%);
+    box-shadow: 0 12px 30px rgba(69, 76, 145, .1);
+  }
+  .admin-ai-history__filter-field {
+    display: grid;
+    gap: 7px;
+    width: 190px;
+    max-width: 100%;
+  }
+  .admin-ai-history__date-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 44px;
+    overflow: hidden;
+    border: 1px solid #c9d4f0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .92);
+    box-shadow: 0 2px 6px rgba(39, 57, 98, .04);
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  .admin-ai-history__date-control:focus-within {
+    border-color: #7c6de2;
+    box-shadow: 0 0 0 3px rgba(124, 109, 226, .16);
+  }
+  #content .admin-ai-history__filter label {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    width: max-content;
+    transform: translateX(-50%);
+    text-align: center;
+    color: #34445f;
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .admin-ai-history__filter input[type="text"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    flex: 1;
+    height: 100%;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #17243b;
+    font: inherit;
+    text-align: center;
+    box-shadow: none;
+  }
+  .admin-ai-history__filter input[type="text"]:focus {
+    outline: 0;
+    box-shadow: none;
+  }
+  .admin-ai-history__calendar-button {
+    display: grid;
+    flex: 0 0 44px;
+    place-items: center;
+    width: 44px;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid #dce3f3;
+    border-radius: 0;
+    background: transparent;
+    color: #5146a5;
+    cursor: pointer;
+    transition: background-color .18s ease;
+  }
+  .admin-ai-history__calendar-button:hover {
+    background: rgba(124, 109, 226, .08);
+  }
+  .admin-ai-history__calendar-button:focus-visible {
+    outline: 3px solid rgba(99, 102, 241, .3);
+    outline-offset: -3px;
+  }
+  .admin-ai-history__native-date {
+    position: absolute;
+    right: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .admin-ai-history__filter button[type="submit"] {
+    min-width: 126px;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(110deg, #3478f6 0%, #6155df 58%, #8d4dcc 100%);
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+    box-shadow: 0 7px 16px rgba(81, 91, 211, .24);
+    transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+  }
+  .admin-ai-history__filter button[type="submit"]:hover {
+    transform: translateY(-1px);
+    filter: saturate(1.12);
+    box-shadow: 0 10px 20px rgba(81, 91, 211, .3);
+  }
+  .admin-ai-history__filter button[type="submit"]:focus-visible {
+    outline: 3px solid rgba(99, 102, 241, .3);
+    outline-offset: 3px;
+  }
+  .admin-ai-history__count {
+    margin: 0 0 14px;
+    color: #63718a;
+    font-size: 13px;
+    text-align: center;
+  }
+  .admin-ai-history__conversation {
+    max-width: 820px;
+    margin: 0 auto 16px;
+    padding: 20px;
+    border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(23, 36, 59, .07);
+  }
+  .admin-ai-history__conversation-heading {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: center;
+    margin: -20px -20px 16px;
+    padding: 15px 20px;
+    border-bottom: 1px solid #e5e9fb;
+    border-radius: 16px 16px 0 0;
+    background: linear-gradient(110deg, #f1f7ff, #f5f0ff 65%, #fff5fa);
+  }
+  .admin-ai-history__conversation-heading h2 {
+    margin: 0;
+    color: #14213d;
+    font-size: 17px;
+  }
+  .admin-ai-history__conversation-heading time,
+  .admin-ai-history__turn time {
+    color: #78869d;
+    font-size: 12px;
+  }
+  .admin-ai-history__turn {
+    display: grid;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid #edf1f6;
+  }
+  .admin-ai-history__turn:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .admin-ai-history__message-label {
+    display: block;
+    margin-bottom: 5px;
+    color: #52627c;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .admin-ai-history__message {
+    margin: 0;
+    color: #24334d;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+  .admin-ai-history__answer {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: linear-gradient(120deg, #f1f7ff, #f6f2ff);
+  }
+  .admin-ai-history__empty {
+    max-width: 660px;
+    margin: 0 auto;
+    padding: 30px 20px;
+    border-color: #e4e6f5;
+    background: linear-gradient(120deg, #fbfdff, #f9f6ff);
+    color: #63718a;
+    text-align: center;
+  }
+  .admin-ai-history__error {
+    margin: 0 0 14px;
+    color: #b42318;
+    font-size: 13px;
+  }
+  @media (max-width: 640px) {
+    .admin-ai-history {
+      padding: 0 2px;
+    }
+    .admin-ai-history__intro {
+      padding: 22px 16px;
+    }
+    .admin-ai-history__intro h1 {
+      font-size: 26px;
+    }
+    .admin-ai-history__filter {
+      align-items: center;
+      flex-direction: column;
+      width: calc(100% - 24px);
+      max-width: 440px;
+      padding: 48px 18px 18px;
+    }
+    .admin-ai-history__filter-field {
+      min-width: 0;
+      width: 190px;
+      max-width: 100%;
+    }
+    .admin-ai-history__filter button[type="submit"] {
+      width: 126px;
+    }
+    .admin-ai-history__conversation {
+      padding: 16px;
+    }
+    .admin-ai-history__conversation-heading {
+      margin: -16px -16px 14px;
+      padding: 13px 16px;
+    }
+  }
+</style>
+
+<main class="admin-ai-history">
+  <header class="admin-ai-history__intro">
+    <p class="admin-ai-history__eyebrow">Trợ lý quản trị</p>
+    <h1>Lịch sử trao đổi AI</h1>
+    <p>Mỗi quản trị viên có một cuộc trò chuyện riêng cho từng ngày. AI tham khảo các trao đổi gần đây của chính người dùng đó để trả lời nhất quán hơn.</p>
+  </header>
+
+  <form class="admin-ai-history__filter" method="get">
+    <div class="admin-ai-history__filter-field">
+      <label for="{{ form.date.id_for_label }}">{{ form.date.label }}</label>
+      <div class="admin-ai-history__date-control">
+        {{ form.date }}
+        <button
+          class="admin-ai-history__calendar-button"
+          type="button"
+          aria-label="Mở lịch chọn ngày"
+          title="Mở lịch chọn ngày"
+        >
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+            <path d="M7.5 3.5v3M16.5 3.5v3M4 9.5h16M8 13h2M14 13h2M8 16.5h2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+        <input
+          class="admin-ai-history__native-date"
+          type="date"
+          tabindex="-1"
+          aria-hidden="true"
+        >
+      </div>
+      {% for error in form.date.errors %}
+        <span class="admin-ai-history__error" role="alert">{{ error }}</span>
+      {% endfor %}
+    </div>
+    <button type="submit">Áp dụng</button>
+  </form>
+
+  {% if form.is_bound and form.errors %}
+    <p class="admin-ai-history__error" role="alert">Ngày lọc không hợp lệ. Vui lòng chọn lại ngày.</p>
+  {% elif selected_date %}
+    <p class="admin-ai-history__count">
+      {{ total_turns }} lượt trao đổi trong ngày {{ selected_date|date:"d/m/Y" }}
+    </p>
+
+    {% for conversation in conversations %}
+      <section class="admin-ai-history__conversation">
+        <header class="admin-ai-history__conversation-heading">
+          <h2>{{ conversation.user.get_full_name|default:conversation.user.get_username }}</h2>
+          <time datetime="{{ selected_date|date:'Y-m-d' }}">{{ selected_date|date:"d/m/Y" }}</time>
+        </header>
+        {% for turn in conversation.turns.all %}
+          <article class="admin-ai-history__turn">
+            <div>
+              <span class="admin-ai-history__message-label">Câu hỏi</span>
+              <p class="admin-ai-history__message">{{ turn.question|linebreaksbr }}</p>
+            </div>
+            <div class="admin-ai-history__answer">
+              <span class="admin-ai-history__message-label">AI trả lời</span>
+              <p class="admin-ai-history__message">{{ turn.answer|linebreaksbr }}</p>
+            </div>
+            <time datetime="{{ turn.created_at|date:'c' }}">{{ turn.created_at|date:"H:i" }}</time>
+          </article>
+        {% endfor %}
+      </section>
+    {% empty %}
+      <div class="admin-ai-history__empty">Chưa có nội dung trao đổi AI trong ngày này.</div>
+    {% endfor %}
+  {% endif %}
+</main>
+<script>
+  (() => {
+    const textInput = document.getElementById("id_date");
+    const datePicker = document.querySelector(".admin-ai-history__native-date");
+    const calendarButton = document.querySelector(".admin-ai-history__calendar-button");
+    if (!textInput || !datePicker || !calendarButton) return;
+
+    calendarButton.addEventListener("click", () => {
+      const match = textInput.value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      datePicker.value = match ? `${match[3]}-${match[2]}-${match[1]}` : "";
+      if (typeof datePicker.showPicker === "function") {
+        datePicker.showPicker();
+      } else {
+        datePicker.click();
+      }
+    });
+
+    datePicker.addEventListener("change", () => {
+      if (!datePicker.value) return;
+      const [year, month, day] = datePicker.value.split("-");
+      textInput.value = `${day}/${month}/${year}`;
+    });
+  })();
+</script>
+{% endblock %}

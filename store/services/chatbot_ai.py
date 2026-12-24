@@ -22,11 +22,11 @@ except ImportError:  # pragma: no cover
 logger = logging.getLogger(__name__)
 
 _GEMINI_MODEL_FALLBACKS = (
-    'gemini-3.1-flash-lite-preview',
-    'gemini-3-flash-preview',
-    'gemini-3.7-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
 )
-_GEMINI_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+_GEMINI_RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 
 
 def _safe_json_loads(raw_text):
@@ -63,6 +63,23 @@ def get_ai_status():
     return 'active'
 
 
+def _create_gemini_client(api_key, timeout_ms=15000, attempts=3):
+    return genai.Client(
+        api_key=api_key,
+        http_options={
+            'timeout': timeout_ms,
+            'retry_options': {
+                'attempts': attempts,
+                'initial_delay': 1.0,
+                'max_delay': 4.0,
+                'exp_base': 2.0,
+                'jitter': 1.0,
+                'http_status_codes': sorted(_GEMINI_RETRYABLE_STATUS_CODES),
+            },
+        },
+    )
+
+
 def _generate_with_model_fallback(
     client,
     prompt,
@@ -92,9 +109,11 @@ def _generate_with_model_fallback(
                 raise
 
         if index + 1 < len(_GEMINI_MODEL_FALLBACKS):
+            failure = f'HTTP {error_code}' if error_code else type(last_error).__name__
             logger.warning(
-                'Gemini model %s failed or returned invalid content; retrying with %s.',
+                'Gemini model %s failed (%s); retrying with %s.',
                 model_name,
+                failure,
                 _GEMINI_MODEL_FALLBACKS[index + 1],
             )
             if progress_callback:
@@ -133,6 +152,25 @@ def get_quick_admin_reply(user_message):
     normalized = normalized.replace('đ', 'd')
     normalized = re.sub(r'[^\w\s]', '', normalized, flags=re.UNICODE)
     normalized = ' '.join(normalized.split())
+
+    if any(term in normalized for term in (
+        'doanh thu', 'doanh so', 'don hang', 'so don', 'bao nhieu don',
+        'don hoan thanh', 'san pham', 'ton kho', 'con hang', 'danh gia',
+        'review', 'bao cao', 'thong ke', 'tong hop', 'so luong',
+    )):
+        return None
+    payment_question = any(
+        term in normalized for term in ('thanh toan', 'cod', 'vietqr', 'quet ma qr')
+    )
+    date_or_count_question = any(
+        term in normalized
+        for term in (
+            'hom nay', 'hom qua', 'trong ngay', 'tuan nay', 'tuan truoc',
+            'thang nay', 'thang truoc', 'bao nhieu', 'so don',
+        )
+    )
+    if payment_question and date_or_count_question:
+        return None
 
     if normalized in {
         'hello', 'hi', 'hey', 'xin chao', 'chao', 'chao ban',
@@ -196,37 +234,138 @@ def get_local_admin_reply(user_message, performance_context):
             for item in products[:5]
         )
 
-    if any(term in normalized for term in ('tang doanh thu', 'tang thu nhap', 'tang doanh so', 'ban hang hieu qua')):
+    period = performance_context.get('reporting_period', {})
+    period_label = period.get('label', 'toàn thời gian')
+    is_date_scoped = period.get('is_date_scoped', False)
+
+    advice_request = any(term in normalized for term in (
+        'can lam gi', 'nen lam gi', 'lam the nao de', 'lam sao de',
+        'cach nao de', 'loi khuyen', 'goi y', 'de xuat', 'khuyen nghi',
+        'cai thien', 'tang doanh thu', 'tang thu nhap', 'tang doanh so',
+        'ban hang hieu qua', 'nen uu tien',
+    ))
+    if advice_request:
+        return None
+
+    if any(term in normalized for term in ('tong hop', 'bao cao', 'thong ke')):
+        statuses = performance_context.get('orders_by_status', {})
+        status_summary = ', '.join(
+            f'{status}: {count}' for status, count in statuses.items()
+        ) or 'chưa có đơn'
+        revenue = performance_context.get('completed_revenue')
+        revenue_summary = (
+            f'{revenue:,.0f} đ'
+            if revenue is not None
+            else 'chưa có đơn hoàn thành'
+        )
+        average_rating = performance_context.get('average_rating')
+        rating_summary = (
+            f"{average_rating:.2f}/5 từ {performance_context.get('total_reviews', 0)} lượt"
+            if average_rating is not None
+            else 'chưa có đánh giá'
+        )
+        new_products_summary = (
+            f" Có {performance_context.get('new_products_count', 0)} sản phẩm mới trong kỳ."
+            if is_date_scoped
+            else ''
+        )
         return (
-            'Bạn có thể thử 3 việc ít rủi ro: ưu tiên giới thiệu sản phẩm đang bán tốt theo dữ liệu đơn hoàn thành; '
-            'tư vấn phụ kiện phù hợp với nhu cầu thực tế của khách; theo dõi doanh thu và tỷ lệ đơn hoàn thành '
-            'hàng tuần để biết thay đổi nào có hiệu quả. Không nên giảm giá sâu trước khi tính biên lợi nhuận.'
+            f"Báo cáo {period_label}: {performance_context.get('total_orders', 0)} đơn được tạo "
+            f"({status_summary}); doanh thu đơn hiện hoàn thành là {revenue_summary}; "
+            f"đã bán {performance_context.get('products_sold', 0)} sản phẩm trong các đơn hoàn thành. "
+            f"Sản phẩm bán nhiều: {format_products(performance_context.get('best_selling_products', []))}. "
+            f"Đánh giá: {rating_summary}.{new_products_summary} "
+            "Doanh thu và số đơn được lọc theo ngày tạo đơn; hệ thống chưa lưu chính xác thời điểm "
+            "đổi trạng thái sang Hoàn thành."
         )
 
     if any(term in normalized for term in ('danh gia', 'review', 'bao nhieu sao', 'diem trung binh')):
         average = performance_context.get('average_rating')
         total = performance_context.get('total_reviews', 0)
         if average is None or not total:
-            return 'Hiện hệ thống chưa có đánh giá sản phẩm để tính điểm trung bình.'
+            return f'Không có đánh giá sản phẩm trong {period_label} để tính điểm trung bình.'
         return (
-            f"Điểm đánh giá trung bình hiện là {average:.2f}/5 từ {total} lượt. "
+            f"Điểm đánh giá trung bình trong {period_label} là {average:.2f}/5 từ {total} lượt. "
             f"Phân bố theo sao: {performance_context.get('rating_distribution', {})}."
         )
 
     if any(term in normalized for term in ('ban chay', 'nhieu nhat', 'san pham nao dang ban', 'san pham tot nhat')):
-        return f"Sản phẩm bán chạy theo số lượng đơn hoàn thành: {format_products(performance_context.get('best_selling_products', []))}."
+        return (
+            f"Sản phẩm bán chạy trong {period_label}, tính theo đơn hiện có trạng thái Hoàn thành: "
+            f"{format_products(performance_context.get('best_selling_products', []))}."
+        )
 
     if any(term in normalized for term in ('doanh thu', 'thu nhap', 'doanh so')):
-        revenue = performance_context.get('completed_revenue')
+        asks_paid_revenue = any(
+            term in normalized for term in ('da thu', 'thuc thu', 'tien da nhan', 'da thanh toan')
+        )
+        if asks_paid_revenue:
+            revenue = performance_context.get('paid_revenue')
+            order_count = performance_context.get('paid_order_count', 0)
+            revenue_basis = 'theo thời điểm thanh toán'
+            empty_message = f'Không có đơn thanh toán trong {period_label}.'
+        else:
+            revenue = performance_context.get('completed_revenue')
+            order_count = performance_context.get('completed_order_count', 0)
+            revenue_basis = 'theo ngày tạo đơn, chỉ tính đơn hiện có trạng thái Hoàn thành'
+            empty_message = f'Không có đơn hoàn thành trong {period_label} để ghi nhận doanh thu.'
         if revenue is None:
-            return 'Chưa có doanh thu đơn hoàn thành để thống kê.'
-        return f"Tổng doanh thu các đơn hoàn thành hiện là {revenue:,.0f} đ."
+            return empty_message
+        return (
+            f"Doanh thu {period_label} là {revenue:,.0f} đ từ {order_count} đơn "
+            f"({revenue_basis})."
+        )
 
-    if any(term in normalized for term in ('don hang', 'bao nhieu don', 'tinh trang don')):
+    if any(term in normalized for term in (
+        'don hang', 'bao nhieu don', 'tinh trang don', 'don hoan thanh', 'so don',
+    )) or ('thanh toan' in normalized and is_date_scoped):
+        if any(term in normalized for term in ('vietqr', 'cod', 'momo', 'vnpay', 'chuyen khoan')):
+            methods = performance_context.get('orders_by_payment_method', {})
+            selected_method = next(
+                (label for label in methods if (
+                    ('vietqr' in normalized and 'VietQR' in label)
+                    or (
+                        'cod' in normalized
+                        and ('COD' in label or 'Tiền mặt' in label)
+                    )
+                    or ('momo' in normalized and 'MoMo' in label)
+                    or ('vnpay' in normalized and 'VNPay' in label)
+                    or ('chuyen khoan' in normalized and 'Chuyển khoản' in label)
+                )),
+                None,
+            )
+            if selected_method:
+                return (
+                    f"Có {methods[selected_method]} đơn thanh toán bằng {selected_method} "
+                    f"được tạo trong {period_label}."
+                )
+            if 'thanh toan' in normalized:
+                methods_summary = ', '.join(
+                    f'{method}: {count}' for method, count in methods.items()
+                ) or 'chưa có đơn'
+                return f"Đơn theo phương thức thanh toán trong {period_label}: {methods_summary}."
+        if any(term in normalized for term in ('da thanh toan', 'thanh toan thanh cong')):
+            return (
+                f"Có {performance_context.get('paid_order_count', 0)} đơn được thanh toán "
+                f"trong {period_label}, tính theo thời điểm ghi nhận thanh toán."
+            )
         statuses = performance_context.get('orders_by_status', {})
+        completed_count = performance_context.get('completed_order_count', 0)
+        if any(term in normalized for term in ('hoan thanh', 'hoan tat')):
+            basis = (
+                'đơn được tạo trong kỳ và hiện đang ở trạng thái Hoàn thành'
+                if is_date_scoped
+                else 'đơn hiện đang ở trạng thái Hoàn thành'
+            )
+            note = (
+                ' Hệ thống chưa lưu riêng thời điểm chuyển trạng thái hoàn thành.'
+                if is_date_scoped
+                else ''
+            )
+            return f"Có {completed_count} {basis} trong {period_label}.{note}"
         if not statuses:
-            return 'Hiện hệ thống chưa có đơn hàng.'
-        return 'Số đơn theo trạng thái: ' + ', '.join(
+            return f'Không có đơn hàng trong {period_label}.'
+        return f"Tổng cộng {performance_context.get('total_orders', 0)} đơn trong {period_label}. " + ', '.join(
             f'{status}: {count}' for status, count in statuses.items()
         ) + '.'
 
@@ -236,12 +375,35 @@ def get_local_admin_reply(user_message, performance_context):
         category_summary = ', '.join(
             f'{category}: {count}' for category, count in categories.items()
         ) or 'chưa có sản phẩm'
-        stock_note = (
-            ' Hệ thống hiện không lưu số lượng tồn kho.'
-            if any(term in normalized for term in ('ton kho', 'con hang'))
-            else ''
-        )
-        return f"Hệ thống có {total} sản phẩm; theo danh mục: {category_summary}.{stock_note}"
+        if any(term in normalized for term in ('ton kho', 'con hang')):
+            inventory = performance_context.get('inventory', {})
+            return (
+                f"Tồn kho hiện tại: {total} sản phẩm, {inventory.get('total_units', 0)} đơn vị; "
+                f"{inventory.get('low_stock_products', 0)} sản phẩm sắp hết và "
+                f"{inventory.get('out_of_stock_products', 0)} sản phẩm hết hàng. "
+                "Đây là số liệu hiện tại, hệ thống không lưu ảnh chụp tồn kho theo ngày."
+            )
+        if any(term in normalized for term in ('san pham moi', 'moi them', 'dang san')):
+            names = performance_context.get('new_products', [])
+            name_summary = ', '.join(names) if names else 'không có sản phẩm mới'
+            return (
+                f"Có {performance_context.get('new_products_count', 0)} sản phẩm được tạo trong "
+                f"{period_label}. Danh sách gần nhất: {name_summary}."
+            )
+        if is_date_scoped:
+            products_sold = performance_context.get('products_sold', 0)
+            new_products_count = performance_context.get('new_products_count', 0)
+            best_selling = format_products(
+                performance_context.get('best_selling_products', [])
+            )
+            return (
+                f"Tổng hợp sản phẩm trong {period_label}: bán {products_sold} sản phẩm "
+                f"trong {performance_context.get('completed_order_count', 0)} đơn hiện có trạng thái "
+                f"Hoàn thành; có {new_products_count} sản phẩm mới được tạo. "
+                f"Sản phẩm bán nhiều nhất: {best_selling}. "
+                f"Danh mục hiện có {total} sản phẩm; tồn kho là số liệu hiện tại."
+            )
+        return f"Hệ thống có {total} sản phẩm; theo danh mục: {category_summary}."
 
     return None
 
@@ -263,7 +425,7 @@ def generate_admin_ai_reply(user_message, performance_context, conversation_hist
     history = conversation_history or []
     history_text = '\n'.join(
         f"{turn['role']}: {turn['text']}"
-        for turn in history[-8:]
+        for turn in history[-16:]
     )
     prompt = f"""
 Bạn là trợ lý vận hành của HUY PHAT STORE. Trả lời bằng tiếng Việt, thực tế,
@@ -282,6 +444,13 @@ Với câu hỏi ngoài lề khác, trả lời trực tiếp bằng kiến th�
 ví dụ ngắn nếu giúp dễ hiểu. Chỉ dùng dữ liệu cửa hàng khi câu hỏi liên quan; không bịa dữ liệu
 thời gian thực, dự báo thời tiết, tin tức mới hoặc chính sách chưa được xác nhận. Nêu rõ giới hạn
 nếu câu trả lời cần thông tin hiện thời hoặc chưa có trong ngữ cảnh.
+Khi câu hỏi có mốc ngày/tuần/tháng/năm, chỉ dùng số liệu đã lọc theo reporting_period trong
+ngữ cảnh; không thay bằng tổng toàn thời gian. Luôn ghi rõ kỳ và cơ sở tính. Doanh thu đơn hoàn
+thành được lọc theo ngày tạo đơn; số đơn hiện hoàn thành không cho biết chính xác ngày đổi trạng
+thái vì hệ thống chưa lưu mốc đó. Tiền thực thu được lọc theo paid_at. Tồn kho là ảnh chụp hiện
+tại, không suy luận tồn kho lịch sử. Nếu dữ liệu không có hoặc câu hỏi mơ hồ, nói rõ giới hạn
+hoặc hỏi lại, không tự đoán số liệu. Chỉ nhận dữ liệu tổng hợp dưới đây; không yêu cầu hay tiết
+lộ mã nguồn, thông tin đăng nhập, hoặc dữ liệu định danh khách hàng.
 
 Dữ liệu hiệu quả cửa hàng (đã tổng hợp):
 {json.dumps(performance_context, ensure_ascii=False)}
@@ -294,9 +463,10 @@ Tin nhắn mới:
 """
 
     try:
-        client = genai.Client(
-            api_key=os.getenv('GEMINI_API_KEY', '').strip(),
-            http_options={'timeout': 10000, 'retry_options': {'attempts': 1}},
+        client = _create_gemini_client(
+            os.getenv('GEMINI_API_KEY', '').strip(),
+            timeout_ms=12000,
+            attempts=2,
         )
         response = _generate_with_model_fallback(
             client,
@@ -447,7 +617,7 @@ def get_product_performance_recommendations(
         if total_reviews
         else 0
     )
-    cache_key = 'dashboard-product-ai-v5-' + hashlib.sha256(
+    cache_key = 'dashboard-product-ai-v7-' + hashlib.sha256(
         json.dumps(normalized_counts, sort_keys=True).encode('utf-8')
     ).hexdigest()
     fallback_analysis, fallback_items = _fallback_product_performance_recommendations(
@@ -558,10 +728,7 @@ def get_product_performance_recommendations(
 
     try:
         api_key = os.getenv('GEMINI_API_KEY', '').strip()
-        client = genai.Client(
-            api_key=api_key,
-            http_options={'timeout': 10000, 'retry_options': {'attempts': 1}},
-        )
+        client = _create_gemini_client(api_key, timeout_ms=30000, attempts=3)
         prompt = f"""
         Bạn là trợ lý phân tích chất lượng cho cửa hàng bán lẻ điện thoại, laptop, tablet và phụ kiện tại Việt Nam.
         Điểm trung bình tổng thể hiện tại là {average_rating:.2f}/5.
@@ -663,17 +830,32 @@ def get_product_performance_recommendations(
             )
         elif error_code == 401:
             error_message = 'Gemini không chấp nhận API key (HTTP 401). Hãy kiểm tra cấu hình GEMINI_API_KEY.'
+        elif error_code == 503:
+            error_message = (
+                'Các model Gemini hiện đang quá tải (HTTP 503). Hệ thống đã thử model dự phòng '
+                'nhưng chưa thành công; gợi ý dự phòng đã được hiển thị. Hãy thử lại sau ít phút.'
+            )
+        elif error_code == 504:
+            error_message = (
+                'Gemini phản hồi quá thời gian cho phép (HTTP 504). Hệ thống đã thử model dự phòng '
+                'nhưng chưa thành công; gợi ý dự phòng đã được hiển thị. Hãy thử lại sau.'
+            )
         else:
             error_message = (
                 f'Gemini trả về lỗi HTTP {error_code}. Bộ gợi ý đã được đổi bằng phương án dự phòng; hãy thử lại sau.'
                 if error_code
                 else 'Gemini chưa trả về gợi ý hợp lệ; bộ gợi ý đã được đổi bằng phương án dự phòng.'
             )
-        error_status_label = (
-            'Đã đổi gợi ý · quota Gemini' if error_code == 429
-            else 'Đã đổi gợi ý · kiểm tra API key' if error_code in {401, 403}
-            else 'Đã đổi gợi ý · Gemini lỗi'
-        )
+        if error_code == 429:
+            error_status_label = 'Đã đổi gợi ý · quota Gemini'
+        elif error_code in {401, 403}:
+            error_status_label = 'Đã đổi gợi ý · kiểm tra API key'
+        elif error_code == 503:
+            error_status_label = 'Đã đổi gợi ý · Gemini quá tải'
+        elif error_code == 504:
+            error_status_label = 'Đã đổi gợi ý · Gemini quá thời gian'
+        else:
+            error_status_label = 'Đã đổi gợi ý · Gemini lỗi'
         cache.set(
             cache_key,
             {
@@ -789,10 +971,7 @@ def generate_chatbot_reply(user_message, products, session_context=None, convers
     """
 
     try:
-        client = genai.Client(
-            api_key=api_key,
-            http_options={'timeout': 10000, 'retry_options': {'attempts': 1}},
-        )
+        client = _create_gemini_client(api_key, timeout_ms=12000, attempts=2)
         response = _generate_with_model_fallback(
             client,
             prompt,

@@ -19,6 +19,18 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
+SEPAY_WEBHOOK_API_KEY = os.environ.get('SEPAY_WEBHOOK_API_KEY', '').strip()
+SEPAY_BRIDGE_PULL_URL = os.environ.get(
+    'SEPAY_BRIDGE_PULL_URL',
+    'https://huyphatstore.x10.mx/sepay_bridge/pull.php',
+).strip()
+SEPAY_BRIDGE_ACK_URL = os.environ.get(
+    'SEPAY_BRIDGE_ACK_URL',
+    'https://huyphatstore.x10.mx/sepay_bridge/acknowledge.php',
+).strip()
+SEPAY_BRIDGE_TOKEN = os.environ.get('SEPAY_BRIDGE_TOKEN', '').strip()
+SEPAY_BRIDGE_POLL_INTERVAL = int(os.environ.get('SEPAY_BRIDGE_POLL_INTERVAL', '5'))
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
