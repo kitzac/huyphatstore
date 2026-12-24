@@ -4,15 +4,15 @@ import re
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.db import IntegrityError
-from django.db.models import Avg, Q, Min, Max
+from django.db.models import Avg, Count, F, Q, Min, Max
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
 
-from .models import Brand, ContactMessage, Order, OrderItem, Product, ProductImage, Review, User
-from .services.chatbot_ai import generate_chatbot_reply, is_gemini_available
+from .models import Brand, ContactMessage, Order, OrderItem, Product, Review, User
+from .services.chatbot_ai import generate_chatbot_reply
 
 
 def index(request):
@@ -294,6 +294,8 @@ def _infer_chatbot_context(message):
 
     if selected_brand:
         context['brand'] = selected_brand
+        if not selected_category and not matched_use_case:
+            context['category'] = 'smartphone'
     if excluded_brand:
         context['exclude_brand'] = excluded_brand
 
@@ -370,7 +372,7 @@ def _find_specific_product(message):
     return None
 
 
-def _get_recommendations(message, session_context=None):
+def _get_recommendations(message, session_context=None, return_reason=False):
     text = _normalize_chatbot_text(message)
     if not text:
         return []
@@ -468,16 +470,13 @@ def _get_recommendations(message, session_context=None):
         if 'triệu' in budget_match.group(2).lower() or 'tr' in budget_match.group(2).lower():
             budget = value * 1000000
 
-    queryset = Product.objects.all().order_by('price')
+    category_queryset = Product.objects.all()
     if selected_category:
-        queryset = queryset.filter(category=selected_category)
-    if selected_brand:
-        queryset = queryset.filter(brand__icontains=selected_brand)
-    if excluded_brand:
-        queryset = queryset.exclude(brand__icontains=excluded_brand)
+        category_queryset = category_queryset.filter(category=selected_category)
 
+    intent_queryset = category_queryset
     if matched_use_case == 'study':
-        queryset = queryset.filter(
+        intent_queryset = intent_queryset.filter(
             Q(name__icontains='học tập') |
             Q(name__icontains='hoc tap') |
             Q(description__icontains='học tập') |
@@ -488,14 +487,14 @@ def _get_recommendations(message, session_context=None):
             Q(description__icontains='van phong')
         )
     elif matched_use_case == 'gaming':
-        queryset = queryset.filter(
+        intent_queryset = intent_queryset.filter(
             Q(name__icontains='gaming') |
             Q(name__icontains='game') |
             Q(description__icontains='gaming') |
             Q(description__icontains='game')
         )
     elif matched_use_case == 'camera':
-        queryset = queryset.filter(
+        intent_queryset = intent_queryset.filter(
             Q(name__icontains='pro') |
             Q(name__icontains='ultra') |
             Q(description__icontains='camera') |
@@ -503,7 +502,7 @@ def _get_recommendations(message, session_context=None):
             Q(description__icontains='chup anh')
         )
     elif matched_use_case == 'office':
-        queryset = queryset.filter(
+        intent_queryset = intent_queryset.filter(
             Q(description__icontains='văn phòng') |
             Q(description__icontains='van phong') |
             Q(description__icontains='office') |
@@ -511,60 +510,60 @@ def _get_recommendations(message, session_context=None):
             Q(description__icontains='lam viec')
         )
 
-    if context.get('use_case') == 'study' and not matched_use_case:
-        queryset = queryset.filter(
-            Q(name__icontains='học tập') |
-            Q(name__icontains='hoc tap') |
-            Q(description__icontains='học tập') |
-            Q(description__icontains='hoc tap') |
-            Q(description__icontains='sinh viên') |
-            Q(description__icontains='student') |
-            Q(description__icontains='văn phòng') |
-            Q(description__icontains='van phong')
-        )
-    elif context.get('use_case') == 'gaming' and not matched_use_case:
-        queryset = queryset.filter(
-            Q(name__icontains='gaming') |
-            Q(name__icontains='game') |
-            Q(description__icontains='gaming') |
-            Q(description__icontains='game')
-        )
-    elif context.get('use_case') == 'camera' and not matched_use_case:
-        queryset = queryset.filter(
-            Q(name__icontains='pro') |
-            Q(name__icontains='ultra') |
-            Q(description__icontains='camera') |
-            Q(description__icontains='chụp ảnh') |
-            Q(description__icontains='chup anh')
-        )
-    elif context.get('use_case') == 'office' and not matched_use_case:
-        queryset = queryset.filter(
-            Q(description__icontains='văn phòng') |
-            Q(description__icontains='van phong') |
-            Q(description__icontains='office') |
-            Q(description__icontains='làm việc') |
-            Q(description__icontains='lam viec')
-        )
+    queryset = intent_queryset
+    if selected_brand:
+        queryset = queryset.filter(brand__icontains=selected_brand)
+    if excluded_brand:
+        queryset = queryset.exclude(brand__icontains=excluded_brand)
 
     if budget is not None:
         queryset = queryset.filter(price__lte=budget)
 
-    if 'giá rẻ' in text or 'gia re' in text or 'hợp lý' in text or 'hop ly' in text or 'phù hợp' in text:
-        queryset = queryset.order_by('price')
-    elif 'cao cấp' in text or 'high end' in text or 'premium' in text or 'sang' in text:
-        queryset = queryset.order_by('-price')
-    else:
-        queryset = queryset.order_by('-created_at')
+    reason = 'matched'
+    if not queryset.exists() and budget is not None:
+        alternatives = intent_queryset.exclude(brand__icontains=selected_brand) if selected_brand else intent_queryset
+        if excluded_brand:
+            alternatives = alternatives.exclude(brand__icontains=excluded_brand)
+        alternatives = alternatives.filter(price__lte=budget)
+        if alternatives.exists():
+            queryset = alternatives
+            reason = 'alternative_brands'
+        else:
+            in_budget = category_queryset.filter(price__lte=budget)
+            if selected_brand:
+                in_budget = in_budget.exclude(brand__icontains=selected_brand)
+            if excluded_brand:
+                in_budget = in_budget.exclude(brand__icontains=excluded_brand)
+            if in_budget.exists():
+                queryset = in_budget
+                reason = 'alternative_brands'
+            elif selected_brand:
+                same_brand = intent_queryset.filter(brand__icontains=selected_brand)
+                if same_brand.exists():
+                    queryset = same_brand
+                    reason = 'same_brand_over_budget'
+                else:
+                    same_brand = category_queryset.filter(brand__icontains=selected_brand)
+                    if same_brand.exists():
+                        queryset = same_brand
+                        reason = 'same_brand_over_budget'
+    elif not queryset.exists() and matched_use_case:
+        broader = category_queryset
+        if selected_brand:
+            broader = broader.filter(brand__icontains=selected_brand)
+        if excluded_brand:
+            broader = broader.exclude(brand__icontains=excluded_brand)
+        if broader.exists():
+            queryset = broader
+            reason = 'broader_use_case'
 
-    if not queryset.exists():
-        fallback = Product.objects.all().order_by('-created_at')
-        if selected_category:
-            fallback = fallback.filter(category=selected_category)
-        if budget is not None:
-            fallback = fallback.filter(price__lte=budget)
-        queryset = fallback[:3]
-
-    recommended = list(queryset[:3])
+    ranked = queryset.annotate(
+        average_rating=Avg('reviews__rating'),
+        review_count=Count('reviews'),
+    ).order_by(F('average_rating').desc(nulls_last=True), '-review_count', '-created_at')
+    recommended = list(ranked[:8])
+    if return_reason:
+        return recommended, reason
     return recommended
 
 
@@ -575,6 +574,14 @@ def _is_mostly_gibberish(message):
     if re.fullmatch(r'[a-z0-9\s]+', text) and len(re.findall(r'[a-z]', text)) <= 2:
         return True
     return False
+
+
+def _chatbot_json_response(request, message, payload):
+    history = request.session.get('chatbot_history', [])
+    history.append({'role': 'user', 'text': message[:500]})
+    history.append({'role': 'assistant', 'text': payload.get('reply', '')[:1000]})
+    request.session['chatbot_history'] = history[-16:]
+    return JsonResponse(payload)
 
 
 def chatbot_response(request):
@@ -597,6 +604,20 @@ def chatbot_response(request):
     session_context = request.session.get('chatbot_context', {})
     inferred_context = _infer_chatbot_context(message)
     lower_message = _normalize_chatbot_text(message)
+
+    is_brand_listing = (
+        inferred_context.get('brand')
+        and not inferred_context.get('budget')
+        and not inferred_context.get('use_case')
+        and (
+            lower_message == inferred_context['brand'].lower()
+            or any(marker in lower_message for marker in ['cửa hàng có', 'có những', 'có mẫu nào', 'liệt kê', 'nào đang bán'])
+        )
+    )
+    if is_brand_listing:
+        session_context.pop('budget', None)
+        session_context.pop('use_case', None)
+        session_context.pop('exclude_brand', None)
 
     if 'không cần iphone' in lower_message or 'khong can iphone' in lower_message or 'không thích iphone' in lower_message or 'khong thich iphone' in lower_message:
         session_context = {k: v for k, v in session_context.items() if k not in {'brand', 'exclude_brand', 'use_case', 'category'}}
@@ -628,7 +649,7 @@ def chatbot_response(request):
             f"Bạn có thể xem chi tiết và đặt hàng ngay tại đây: {product_url}"
         )
         request.session['chatbot_context'] = {**session_context, **_infer_chatbot_context(message)}
-        return JsonResponse({
+        return _chatbot_json_response(request, message, {
             'success': True,
             'reply': reply,
             'product_url': product_url,
@@ -641,23 +662,44 @@ def chatbot_response(request):
             }],
         })
 
-    recommended_products = _get_recommendations(context_merged_message, session_context)
+    recommended_products, recommendation_reason = _get_recommendations(
+        context_merged_message,
+        session_context,
+        return_reason=True,
+    )
     if recommended_products:
+        card_products = recommended_products[:3]
         cards = [{
             'id': product.id,
             'name': product.name,
             'price': int(product.price),
             'url': request.build_absolute_uri(reverse('product_detail', kwargs={'product_id': product.id})),
             'image': product.image.url if product.image else '',
-        } for product in recommended_products]
+        } for product in card_products]
 
         next_context = {**session_context, **_infer_chatbot_context(message)}
         request.session['chatbot_context'] = next_context
+        conversation_history = request.session.get('chatbot_history', [])[-8:]
+        product_names = ", ".join(product.name for product in card_products)
+
+        if is_brand_listing and recommendation_reason == 'matched':
+            reply = (
+                f"Cửa hàng hiện có các mẫu điện thoại {next_context['brand']} sau, "
+                f"được ưu tiên theo đánh giá khách hàng và độ mới: {product_names}. "
+                "Bạn thường dùng điện thoại để làm gì, có yêu cầu nào cần ưu tiên "
+                "như camera, pin hay chơi game không, và ngân sách dự kiến khoảng bao nhiêu?"
+            )
+            return _chatbot_json_response(request, message, {'success': True, 'reply': reply, 'product_cards': cards})
 
         try:
-            ai_result = generate_chatbot_reply(message, recommended_products, next_context)
+            ai_result = generate_chatbot_reply(
+                message,
+                recommended_products,
+                next_context,
+                conversation_history,
+            )
             if ai_result and isinstance(ai_result, dict) and ai_result.get('reply'):
-                return JsonResponse({
+                return _chatbot_json_response(request, message, {
                     'success': True,
                     'reply': ai_result.get('reply'),
                     'product_cards': ai_result.get('product_cards') or cards,
@@ -675,6 +717,22 @@ def chatbot_response(request):
             brand_text = f" theo thương hiệu {matched_brand}"
 
         product_names = ", ".join(product.name for product in recommended_products)
+        if recommendation_reason == 'alternative_brands':
+            requested_brand = next_context.get('brand', 'yêu cầu')
+            budget_value = next_context.get('budget')
+            budget_text = f" dưới {budget_value:,}đ" if budget_value else ''
+            reply = (
+                f"Hiện cửa hàng chưa có sản phẩm {requested_brand}{budget_text} phù hợp. "
+                f"Trong ngân sách đó, các lựa chọn thay thế được ưu tiên theo đánh giá và độ mới là: {product_names}."
+            )
+            return _chatbot_json_response(request, message, {'success': True, 'reply': reply, 'product_cards': cards})
+        if recommendation_reason == 'same_brand_over_budget':
+            requested_brand = next_context.get('brand', 'hãng bạn chọn')
+            reply = (
+                f"Chưa có mẫu {requested_brand} trong ngân sách bạn nêu. "
+                f"Các mẫu {requested_brand} phù hợp nhất theo đánh giá và độ mới hiện có là: {product_names}."
+            )
+            return _chatbot_json_response(request, message, {'success': True, 'reply': reply, 'product_cards': cards})
         need_context = 'sản phẩm phù hợp với nhu cầu của bạn'
         if 'sinh viên' in lower_message or 'sinh vien' in lower_message or 'student' in lower_message:
             if 'điện thoại' in lower_message or 'smartphone' in lower_message or 'phone' in lower_message or next_context.get('category') == 'smartphone':
@@ -701,9 +759,34 @@ def chatbot_response(request):
             f"Nếu bạn đang tìm {need_context}{budget_note}, tôi gợi ý bạn một số lựa chọn phù hợp{brand_text}: {product_names}. "
             "Bạn có thể xem chi tiết qua các sản phẩm dưới đây để chọn mẫu phù hợp nhất."
         )
-        return JsonResponse({'success': True, 'reply': reply, 'product_cards': cards})
+        return _chatbot_json_response(request, message, {'success': True, 'reply': reply, 'product_cards': cards})
 
-    if not lower_message or _is_mostly_gibberish(lower_message):
+    if inferred_context.get('brand') and not inferred_context.get('budget'):
+        requested_brand = inferred_context['brand']
+        available_brands = list(
+            Product.objects.filter(category='smartphone')
+            .exclude(brand__iexact=requested_brand)
+            .exclude(brand='')
+            .order_by('brand')
+            .values_list('brand', flat=True)
+            .distinct()[:4]
+        )
+        brand_suggestions = ', '.join(available_brands)
+        alternative_note = (
+            f" Hiện cửa hàng có các hãng khác như {brand_suggestions}."
+            if brand_suggestions else ''
+        )
+        response_reply = (
+            f"Hiện cửa hàng chưa có điện thoại {requested_brand}.{alternative_note} "
+            "Bạn muốn tìm máy trong khoảng ngân sách bao nhiêu và ưu tiên camera, pin, chơi game hay nhu cầu khác?"
+        )
+    elif inferred_context.get('brand') and inferred_context.get('budget'):
+        response_reply = (
+            f"Tôi chưa tìm thấy sản phẩm {inferred_context['brand']} phù hợp với ngân sách "
+            f"dưới {inferred_context['budget']:,}đ. Bạn có thể tăng ngân sách hoặc cho phép "
+            "tôi gợi ý thêm thương hiệu khác."
+        )
+    elif not lower_message or _is_mostly_gibberish(lower_message):
         response_reply = 'Tôi không hiểu rõ ý bạn. Bạn muốn tìm laptop, điện thoại, tablet hay phụ kiện? Nếu có ngân sách hoặc mục đích sử dụng, tôi sẽ gợi ý nhanh hơn.'
     elif any(keyword in lower_message for keyword in ['xin chào', 'hello', 'hi', 'chào', 'hey']):
         response_reply = 'Xin chào! Tôi là trợ lý hỗ trợ của HUY PHAT STORE. Tôi có thể giúp bạn tìm sản phẩm, giải đáp về đặt hàng và thanh toán.'
@@ -731,37 +814,7 @@ def chatbot_response(request):
         response_reply = 'Tôi có thể hỗ trợ bạn về sản phẩm, chương trình khuyến mãi, thanh toán, vận chuyển và liên hệ của HUY PHAT STORE. Bạn có thể hỏi theo cách ngắn gọn hơn hoặc chọn danh mục sản phẩm cần tìm.'
 
     request.session['chatbot_context'] = {**session_context, **_infer_chatbot_context(message)}
-    return JsonResponse({'success': True, 'reply': response_reply})
-
-    if any(keyword in lower_message for keyword in ['xin chào', 'hello', 'hi', 'chào', 'hey']):
-        reply = 'Xin chào! Tôi là trợ lý hỗ trợ của HUY PHAT STORE. Tôi có thể giúp bạn tìm sản phẩm, giải đáp về đặt hàng và thanh toán.'
-    elif any(keyword in lower_message for keyword in ['ngoài điện thoại', 'ngoài smartphone', 'ngoài phone', 'khác ngoài điện thoại', 'ngoài điện thoại thì', 'không phải điện thoại', 'không phải smartphone']):
-        reply = 'Ngoài điện thoại, chúng tôi còn có nhiều lựa chọn khác như Laptop, Tablet và các Phụ kiện di động. Bạn có thể xem danh mục Laptop, Tablet hoặc Phụ kiện để tìm sản phẩm phù hợp với nhu cầu của mình.'
-    elif any(keyword in lower_message for keyword in ['điện thoại', 'smartphone', 'phone']):
-        reply = 'Chúng tôi có đa dạng điện thoại từ các thương hiệu nổi tiếng như Samsung, Apple, Xiaomi, OPPO, Vivo... Bạn có thể xem danh mục điện thoại trong cửa hàng để chọn mẫu phù hợp với nhu cầu.'
-    elif any(keyword in lower_message for keyword in ['laptop', 'máy tính', 'pc']):
-        reply = 'Cửa hàng hiện có nhiều mẫu laptop cho học tập, làm việc và gaming với mức giá đa dạng. Bạn có thể truy cập danh mục Laptop để xem các sản phẩm tốt nhất.'
-    elif any(keyword in lower_message for keyword in ['tablet', 'ipad', 'máy tính bảng']):
-        reply = 'Chúng tôi cung cấp tablet cho học tập, làm việc và giải trí với nhiều dung lượng và thương hiệu khác nhau.'
-    elif any(keyword in lower_message for keyword in ['phụ kiện', 'tai nghe', 'cáp', 'sạc', 'accessory', 'ốp lưng']):
-        reply = 'Cửa hàng có các phụ kiện di động như tai nghe, ốp lưng, sạc, cáp và nhiều tiện ích khác để nâng cấp trải nghiệm sử dụng.'
-    elif any(keyword in lower_message for keyword in ['sale', 'khuyến mãi', 'giảm giá', 'mua giá rẻ']):
-        reply = 'Bạn có thể xem chương trình Sale Sốc của cửa hàng để tìm những sản phẩm đang giảm giá mạnh và ưu đãi hấp dẫn.'
-    elif any(keyword in lower_message for keyword in ['đặt hàng', 'mua hàng', 'thanh toán', 'checkout', 'giỏ hàng']):
-        reply = 'Quy trình đặt hàng rất đơn giản: chọn sản phẩm, thêm vào giỏ hàng, điền thông tin nhận hàng, chọn phương thức thanh toán và xác nhận đơn hàng. Nếu cần, tôi có thể hướng dẫn từng bước.'
-    elif any(keyword in lower_message for keyword in ['giao hàng', 'ship', 'vận chuyển', 'đơn hàng']):
-        reply = 'Sau khi đặt hàng, đơn sẽ được xử lý và vận chuyển theo thời gian quy định. Bạn có thể xem trạng thái đơn hàng trong phần Lịch sử đơn hàng.'
-    elif any(keyword in lower_message for keyword in ['liên hệ', 'hỗ trợ', 'hotline', 'zalo', 'call']):
-        reply = 'Bạn có thể liên hệ trực tiếp qua trang Liên Hệ hoặc gửi thông tin cần hỗ trợ để nhân viên của HUY PHAT STORE phản hồi nhanh nhất.'
-    elif any(keyword in lower_message for keyword in ['đăng nhập', 'tài khoản', 'account']):
-        reply = 'Để đăng nhập, bạn cần nhập email và mật khẩu đã đăng ký. Nếu chưa có tài khoản, hãy chọn Đăng Ký để tạo tài khoản mới.'
-    elif _is_mostly_gibberish(lower_message):
-        reply = 'Tôi không hiểu rõ câu hỏi của bạn. Bạn có thể hỏi về điện thoại, laptop, tablet, phụ kiện, khuyến mãi, đặt hàng hoặc liên hệ hỗ trợ.'
-    else:
-        reply = 'Tôi có thể hỗ trợ bạn về sản phẩm, chương trình khuyến mãi, thanh toán, vận chuyển và liên hệ của HUY PHAT STORE. Bạn có thể hỏi theo cách ngắn gọn hơn hoặc chọn danh mục sản phẩm cần tìm.'
-
-    return JsonResponse({'success': True, 'reply': reply})
-
+    return _chatbot_json_response(request, message, {'success': True, 'reply': response_reply})
 
 def logout(request):
     if 'user_id' in request.session:

@@ -13,6 +13,11 @@
                 <a href="{% url 'product_detail' hero_product.id %}" class="hero-banner-link">
                     <div class="hero-banner-card">
                         <div class="hero-banner-label">GIẢM HẾT CỠ</div>
+                        {% if hero_product.image %}
+                        <div class="hero-banner-product-image">
+                            <img src="{{ hero_product.image.url }}" alt="{{ hero_product.name }}">
+                        </div>
+                        {% endif %}
                         <h1>{{ hero_product.name }}</h1>
                         <p>Tầm nhìn cực đại, giải trí cực đỉnh. Giảm giá trực tiếp đến 500k và thêm đến 5% ưu đãi.</p>
                         <div class="hero-banner-price">

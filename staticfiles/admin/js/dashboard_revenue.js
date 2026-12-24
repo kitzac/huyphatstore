@@ -9,7 +9,12 @@ class DashboardDonutChart {
         this.container = container;
         this.chartData = chartData;
         this.selectedMode = selectedMode;
+        this.selectedDate = null;
         this.svg = null;
+        this.init();
+    }
+
+    init() {
         this.render();
     }
 
@@ -35,10 +40,31 @@ class DashboardDonutChart {
     }
 
     render() {
-        const data = this.chartData[this.selectedMode];
+        let data = this.chartData[this.selectedMode];
         if (!data || !data.segments || data.segments.length === 0) {
             this.container.innerHTML = '<div class="chart-empty-state"><div class="chart-empty-icon">📊</div><div class="chart-empty-text">Chưa có dữ liệu để hiển thị.</div></div>';
             return;
+        }
+
+        // Nếu ở mode completed_revenue và có selectedDate, lấy dữ liệu ngày đó
+        if (this.selectedMode === 'completed_revenue' && this.selectedDate && data.daily_breakdown && data.daily_breakdown[this.selectedDate]) {
+            const dailyData = data.daily_breakdown[this.selectedDate];
+            data = {
+                ...data,
+                segments: [
+                    {
+                        label: "Doanh thu hoàn thành",
+                        value: 100,
+                        color: "#22C55E",
+                        count: dailyData.orders,
+                    }
+                ],
+                center: {
+                    value: `${dailyData.revenue.toLocaleString('vi-VN')} đ`,
+                    label: `${dailyData.orders} đơn hoàn thành`,
+                    note: `Ngày ${dailyData.date}`,
+                },
+            };
         }
 
         this.container.innerHTML = '';
@@ -152,7 +178,7 @@ class DashboardDonutChart {
         wrapper.appendChild(this.svg);
         this.container.appendChild(wrapper);
 
-        this.renderLegend(data);
+        this.renderLegend(this.chartData[this.selectedMode]);
     }
 
     renderLegend(data) {
@@ -160,6 +186,46 @@ class DashboardDonutChart {
         if (!legend) return;
         legend.innerHTML = '';
 
+        // Nếu ở mode completed_revenue và có daily_breakdown, hiển thị danh sách ngày
+        if (this.selectedMode === 'completed_revenue' && data.daily_breakdown) {
+            const dailyEntries = Object.entries(data.daily_breakdown);
+            if (dailyEntries.length > 1) {
+                const daysContainer = document.createElement('div');
+                daysContainer.className = 'daily-revenue-selector';
+
+                const title = document.createElement('div');
+                title.className = 'daily-revenue-title';
+                title.textContent = 'Chọn ngày để xem chi tiết:';
+                daysContainer.appendChild(title);
+
+                const buttonContainer = document.createElement('div');
+                buttonContainer.className = 'daily-revenue-buttons';
+
+                dailyEntries.forEach(([dateKey, dayData]) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'daily-revenue-btn';
+                    if (this.selectedDate === dateKey) {
+                        btn.classList.add('active');
+                    }
+                    btn.textContent = dayData.date;
+                    btn.dataset.date = dateKey;
+                    btn.addEventListener('click', () => {
+                        this.selectedDate = dateKey;
+                        this.render();
+                    });
+                    buttonContainer.appendChild(btn);
+                });
+
+                daysContainer.appendChild(buttonContainer);
+                legend.appendChild(daysContainer);
+            } else if (dailyEntries.length === 1) {
+                // Chỉ có 1 ngày, tự động chọn
+                this.selectedDate = dailyEntries[0][0];
+            }
+            return;
+        }
+
+        // Hiển thị legend bình thường cho các mode khác
         data.segments.filter((segment) => segment.value > 0).forEach((segment) => {
             const item = document.createElement('div');
             item.className = 'legend-item';
@@ -171,7 +237,8 @@ class DashboardDonutChart {
 
             const text = document.createElement('div');
             text.className = 'legend-text';
-            const countText = segment.count !== undefined ? `${segment.count} mục` : `${segment.value}%`;
+            const unit = (this.selectedMode === 'users') ? 'tài khoản' : 'mục';
+            const countText = segment.count !== undefined ? `${segment.count} ${unit}` : `${segment.value}%`;
             text.innerHTML = `<strong>${segment.label}</strong><span>${countText}</span>`;
             item.appendChild(text);
             legend.appendChild(item);
@@ -186,7 +253,8 @@ class DashboardDonutChart {
             this.container.appendChild(tooltip);
         }
 
-        const countText = segment.count !== undefined ? `${segment.count} mục` : `${segment.value}%`;
+        const unit = (this.selectedMode === 'users') ? 'tài khoản' : 'mục';
+        const countText = segment.count !== undefined ? `${segment.count} ${unit}` : `${segment.value}%`;
         tooltip.innerHTML = `
             <div class="chart-tooltip-header">${segment.label}</div>
             <div class="chart-tooltip-value">${countText}</div>
@@ -209,9 +277,13 @@ class DashboardDonutChart {
 
     updateMode(mode) {
         this.selectedMode = mode;
+        this.selectedDate = null;
         this.render();
     }
 }
+
+window.DashboardDonutChart = DashboardDonutChart;
+console.log('[Dashboard] dashboard_revenue.js loaded, DashboardDonutChart defined:', typeof DashboardDonutChart);
 
 function parseChartData(container) {
     try {
@@ -231,19 +303,38 @@ function setModeButtons(selectedMode) {
     const subtitle = document.getElementById('chart-mode-subtitle');
     if (!title || !subtitle) return;
 
+    // Show/hide revenue date picker based on mode
+    const datePickerElement = document.getElementById('revenue-date-picker');
+    if (datePickerElement) {
+        if (selectedMode === 'revenue') {
+            datePickerElement.classList.add('show');
+        } else {
+            datePickerElement.classList.remove('show');
+        }
+    }
+
     if (selectedMode === 'users') {
         title.textContent = 'Người dùng';
         subtitle.textContent = 'Số tài khoản đăng ký hiện tại.';
     } else if (selectedMode === 'products') {
         title.textContent = 'Sản phẩm';
         subtitle.textContent = 'Phân bố sản phẩm theo danh mục hiện có.';
+    } else if (selectedMode === 'orders') {
+        title.textContent = 'Số đơn hoàn thành';
+        subtitle.textContent = 'Số đơn đã hoàn thành trong ngày.';
+    } else if (selectedMode === 'phones') {
+        title.textContent = 'Số điện thoại bán';
+        subtitle.textContent = 'Số điện thoại đã bán trong ngày.';
+    } else if (selectedMode === 'completed_revenue') {
+        title.textContent = 'Doanh thu đơn hoàn thành';
+        subtitle.textContent = 'Chọn ngày bên dưới để xem doanh thu chi tiết.';
     } else {
         title.textContent = 'Doanh thu';
         subtitle.textContent = 'Doanh thu chỉ tính đơn hoàn thành trong ngày.';
     }
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+function initializeDashboardChart() {
     const chartContainer = document.querySelector('.dashboard-chart-container');
     if (!chartContainer) return;
 
@@ -261,6 +352,68 @@ document.addEventListener('DOMContentLoaded', function() {
             if (modeInput) modeInput.value = mode;
             chart.updateMode(mode);
             setModeButtons(mode);
+            document.querySelectorAll('.kpi-card').forEach((card) => {
+                card.classList.toggle('active', card.dataset.chartMode === mode);
+            });
         });
     });
-});
+
+    document.querySelectorAll('.kpi-card[data-chart-mode]').forEach((card) => {
+        card.addEventListener('click', function() {
+            const mode = this.dataset.chartMode;
+            if (!mode) return;
+            const modeInput = document.querySelector('#dashboard-date-filter-form input[name="mode"]');
+            if (modeInput) modeInput.value = mode;
+            chart.updateMode(mode);
+            setModeButtons(mode);
+            document.querySelectorAll('.kpi-card').forEach((cardItem) => {
+                cardItem.classList.toggle('active', cardItem.dataset.chartMode === mode);
+            });
+        });
+    });
+
+    // Handle revenue date picker
+    const searchBtn = document.getElementById('revenue-search-btn');
+    const dateInput = document.getElementById('revenue-single-date');
+    
+    if (searchBtn && dateInput) {
+        if (!dateInput.value) {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            dateInput.value = `${year}-${month}-${day}`;
+        }
+
+        searchBtn.addEventListener('click', function() {
+            const selectedDateStr = dateInput.value;
+            if (!selectedDateStr) {
+                alert('Vui lòng chọn ngày');
+                return;
+            }
+
+            const statsDateInput = document.getElementById('stats_date');
+            const dashboardForm = document.getElementById('dashboard-date-filter-form');
+            if (statsDateInput) {
+                statsDateInput.value = selectedDateStr;
+            }
+            if (dashboardForm) {
+                dashboardForm.submit();
+            }
+        });
+
+        // Also allow Enter key in date input
+        dateInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                searchBtn.click();
+            }
+        });
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeDashboardChart);
+} else {
+    initializeDashboardChart();
+}

@@ -16,7 +16,7 @@
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
     --shadow-md: 0 18px 40px rgba(15, 23, 42, 0.14);
     --radius: 12px;
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --font: "Roboto", sans-serif;
 }
 
 * {
@@ -168,7 +168,7 @@ div.breadcrumbs a:focus {
 }
 
 #content h2 {
-    color: #FFFFFF;
+    color: #000000;
     font-size: 19px;
     font-weight: 750;
     letter-spacing: 0;
@@ -2260,6 +2260,82 @@ ul.messagelist li.error,
     border: 1px dashed rgba(15, 23, 42, 0.12);
     color: var(--muted);
     padding: 20px;
+}
+
+/* Admin typography scale */
+body,
+body input,
+body select,
+body textarea,
+body button {
+    font-family: "Roboto", sans-serif;
+}
+
+body {
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+body input,
+body select,
+body textarea {
+    font-size: 16px;
+}
+
+body button,
+body .button,
+body .submit-row input,
+body .submit-row button {
+    font-size: 15px;
+}
+
+#user-tools,
+div.breadcrumbs,
+#content p,
+#content li,
+#content td,
+#content th,
+#content label,
+#content .quiet,
+#content .small {
+    font-size: 15px;
+}
+
+#user-tools {
+    font-size: 14px;
+}
+
+#content h1 {
+    font-size: 28px;
+}
+
+#content h2 {
+    font-size: 23px;
+}
+
+#changelist table thead th,
+#changelist table tbody th,
+#changelist table tbody td,
+.results table thead th,
+.results table tbody th,
+.results table tbody td {
+    font-size: 15px;
+}
+
+.help,
+.helptext,
+p.help,
+.paginator,
+.pagination,
+.object-tools a,
+.messagelist li,
+.errornote {
+    font-size: 14px;
+}
+
+#content :is(p, li, td, th, label, a, button, input, select, textarea, small, .badge, .quiet, .small, .help, .helptext),
+#nav-sidebar :is(a, button) {
+    font-size: 15px;
 }
 
 /* Responsive */

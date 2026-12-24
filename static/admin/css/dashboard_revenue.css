@@ -207,6 +207,74 @@
     text-decoration: none;
 }
 
+.product-rankings-section {
+    margin: 0 0 var(--spacing-xl);
+}
+
+.product-rankings-caption {
+    color: var(--color-text-secondary);
+    font-size: 13px;
+}
+
+.product-rankings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-md);
+}
+
+.product-ranking-panel {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-background);
+}
+
+.product-ranking-panel h3 {
+    margin: 0;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-primary);
+    font-size: 15px;
+}
+
+.product-ranking-panel table {
+    width: 100%;
+    margin: 0;
+}
+
+.product-ranking-panel th,
+.product-ranking-panel td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--color-border);
+    text-align: left;
+}
+
+.product-ranking-panel thead th {
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+
+.product-ranking-panel tbody tr:last-child th,
+.product-ranking-panel tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.product-ranking-empty {
+    color: var(--color-text-secondary);
+    text-align: center !important;
+}
+
+@media (max-width: 720px) {
+    .product-rankings-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .product-rankings-caption {
+        display: none;
+    }
+}
+
 /* ===== FILTER BUTTONS ===== */
 .revenue-filter-buttons {
     display: flex;
@@ -930,6 +998,75 @@
     }
 }
 
+/* Admin dashboard typography */
+.dashboard-revenue-container,
+.dashboard-revenue-container button,
+.dashboard-revenue-container input,
+.dashboard-revenue-container select,
+.dashboard-revenue-container table {
+    font-family: "Roboto", sans-serif;
+}
+
+.dashboard-revenue-container {
+    font-size: 15px;
+}
+
+.revenue-dashboard-title h2 {
+    font-size: 30px;
+    line-height: 1.25;
+    letter-spacing: 0;
+}
+
+.revenue-dashboard-subtitle {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.dashboard-mode-button,
+.export-report-btn,
+.dashboard-date-filter .date-submit {
+    font-size: 15px;
+}
+
+.dashboard-date-filter .date-input-group label,
+.kpi-card-label,
+.legend-text,
+.daily-revenue-title,
+.daily-revenue-btn,
+.chart-panel-header p {
+    font-size: 14px;
+}
+
+.dashboard-date-filter .date-input-group input[type="date"] {
+    font-size: 15px;
+}
+
+.kpi-card-value {
+    font-size: clamp(26px, 2vw, 34px);
+}
+
+.chart-y-axis,
+.chart-x-labels,
+.chart-tooltip,
+.kpi-card-change {
+    font-size: 13px;
+}
+
+@media (max-width: 768px) {
+    .revenue-dashboard-title h2 {
+        font-size: 25px;
+    }
+
+    .revenue-dashboard-subtitle {
+        font-size: 15px;
+    }
+
+    .chart-y-axis,
+    .chart-x-labels {
+        font-size: 12px;
+    }
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
     * {
@@ -953,4 +1090,12 @@
         break-inside: avoid;
         page-break-inside: avoid;
     }
+}
+
+.dashboard-revenue-container :is(.kpi-card-label, .legend-text, .daily-revenue-title, .daily-revenue-btn, .chart-panel-header p, .kpi-card-change) {
+    font-size: 14px;
+}
+
+.dashboard-revenue-container :is(.chart-y-axis, .chart-x-labels, .chart-tooltip) {
+    font-size: 13px;
 }

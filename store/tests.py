@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Order, Product, User
+from .models import Order, OrderItem, Product, Review, User
 
 
 class AdminExportReportTests(TestCase):
@@ -22,6 +22,83 @@ class AdminExportReportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response["Content-Type"])
         self.assertIn("attachment; filename=", response["Content-Disposition"])
+
+
+class AdminDashboardProductStatsTests(TestCase):
+    def test_dashboard_ranks_rated_products_and_only_counts_completed_sales(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_dashboard",
+            password="adminpass123",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username="admin_dashboard", password="adminpass123")
+
+        top_rated = Product.objects.create(name="Top Rated", price=100000)
+        lower_rated = Product.objects.create(name="Lower Rated", price=100000)
+        best_seller = Product.objects.create(name="Best Seller", price=100000)
+        cancelled_only = Product.objects.create(name="Cancelled Only", price=100000)
+        Review.objects.create(product=top_rated, rating=5, comment="Excellent")
+        Review.objects.create(product=lower_rated, rating=4, comment="Good")
+
+        customer = User.objects.create(
+            name="Customer",
+            email="dashboard-customer@example.com",
+            password="password",
+            phone="0123456789",
+        )
+        completed_order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Test address",
+            total_amount=600000,
+            status="completed",
+        )
+        cancelled_order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Test address",
+            total_amount=700000,
+            status="cancelled",
+        )
+        OrderItem.objects.create(
+            order=completed_order,
+            product=best_seller,
+            product_name=best_seller.name,
+            price=100000,
+            quantity=6,
+            subtotal=600000,
+        )
+        OrderItem.objects.create(
+            order=completed_order,
+            product=top_rated,
+            product_name=top_rated.name,
+            price=100000,
+            quantity=2,
+            subtotal=200000,
+        )
+        OrderItem.objects.create(
+            order=cancelled_order,
+            product=cancelled_only,
+            product_name=cancelled_only.name,
+            price=100000,
+            quantity=20,
+            subtotal=2000000,
+        )
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["top_rated_products"]), [top_rated, lower_rated])
+        self.assertEqual(
+            [(product.name, product.units_sold) for product in response.context["best_selling_products"]],
+            [(best_seller.name, 6), (top_rated.name, 2)],
+        )
+        self.assertNotContains(response, "Cancelled Only")
 
 
 class OrderReceiptConfirmationTests(TestCase):
@@ -68,6 +145,230 @@ class OrderReceiptConfirmationTests(TestCase):
 
 
 class ChatbotAPITests(TestCase):
+    def test_chatbot_falls_back_to_store_reply_when_ai_is_unavailable(self):
+        Product.objects.create(
+            name="Galaxy A35",
+            brand="Samsung",
+            category="smartphone",
+            price=6790000,
+            description="Điện thoại chụp ảnh tốt",
+        )
+
+        with patch("store.views.generate_chatbot_reply", return_value=None):
+            response = self.client.post(
+                reverse("chatbot_response"),
+                {"message": "Tôi cần điện thoại chụp ảnh tốt"},
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("gặp sự cố khi truy cập AI", response.json()["reply"])
+        self.assertIn("Galaxy A35", response.json()["reply"])
+
+    def test_chatbot_explains_and_recommends_other_brand_when_budget_has_no_match(self):
+        Product.objects.create(
+            name="Samsung Galaxy S24",
+            brand="Samsung",
+            category="smartphone",
+            price=15000000,
+        )
+        Product.objects.create(
+            name="Xiaomi Redmi Note",
+            brand="Xiaomi",
+            category="smartphone",
+            price=8000000,
+        )
+
+        with patch("store.views.generate_chatbot_reply", return_value=None):
+            response = self.client.post(
+                reverse("chatbot_response"),
+                {"message": "Tôi cần điện thoại Samsung dưới 10 triệu"},
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("chưa có sản phẩm Samsung", response.json()["reply"])
+        self.assertIn("Xiaomi Redmi Note", response.json()["reply"])
+        self.assertIn("Xiaomi Redmi Note", str(response.json().get("product_cards", [])))
+
+    def test_brand_only_query_defaults_to_latest_smartphones_from_that_brand(self):
+        Product.objects.create(
+            name="Samsung Galaxy A",
+            brand="Samsung",
+            category="smartphone",
+            price=8000000,
+        )
+        Product.objects.create(
+            name="Samsung Tablet B",
+            brand="Samsung",
+            category="tablet",
+            price=9000000,
+        )
+        Product.objects.create(
+            name="Xiaomi Phone C",
+            brand="Xiaomi",
+            category="smartphone",
+            price=7000000,
+        )
+
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Samsung"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        cards = response.json()["product_cards"]
+        self.assertEqual([card["name"] for card in cards], ["Samsung Galaxy A"])
+        reply = response.json()["reply"].lower()
+        self.assertIn("dùng điện thoại để làm gì", reply)
+        self.assertIn("camera", reply)
+        self.assertIn("ngân sách", reply)
+
+    def test_unavailable_brand_asks_for_budget_and_use_case(self):
+        Product.objects.create(
+            name="Samsung Galaxy A",
+            brand="Samsung",
+            category="smartphone",
+            price=8000000,
+        )
+        Product.objects.create(
+            name="Xiaomi Phone B",
+            brand="Xiaomi",
+            category="smartphone",
+            price=7000000,
+        )
+
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Nokia"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        reply = response.json()["reply"].lower()
+        self.assertIn("chưa có điện thoại nokia", reply)
+        self.assertIn("samsung", reply)
+        self.assertIn("xiaomi", reply)
+        self.assertIn("ngân sách", reply)
+        self.assertIn("camera", reply)
+        self.assertEqual(response.json().get("product_cards", []), [])
+
+    def test_new_brand_listing_clears_old_budget_and_camera_context(self):
+        Product.objects.create(
+            name="Samsung Galaxy Premium",
+            brand="Samsung",
+            category="smartphone",
+            price=20000000,
+        )
+        self.client.session["chatbot_context"] = {
+            "brand": "Samsung",
+            "category": "smartphone",
+            "budget": 10000000,
+            "use_case": "camera",
+        }
+        self.client.session.save()
+
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Cửa hàng có những điện thoại Samsung nào?"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["product_cards"][0]["name"], "Samsung Galaxy Premium")
+
+    def test_new_brand_listing_clears_old_brand_exclusion(self):
+        Product.objects.create(
+            name="Samsung Galaxy Premium",
+            brand="Samsung",
+            category="smartphone",
+            price=20000000,
+        )
+        Product.objects.create(
+            name="Xiaomi Phone Alternative",
+            brand="Xiaomi",
+            category="smartphone",
+            price=10000000,
+        )
+        session = self.client.session
+        session["chatbot_context"] = {
+            "exclude_brand": "Samsung",
+            "category": "smartphone",
+        }
+        session.save()
+
+        response = self.client.post(
+            reverse("chatbot_response"),
+            {"message": "Samsung"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [card["name"] for card in response.json()["product_cards"]],
+            ["Samsung Galaxy Premium"],
+        )
+
+    def test_recommendations_rank_by_customer_rating_before_recency(self):
+        lower_rated = Product.objects.create(
+            name="Samsung Galaxy New",
+            brand="Samsung",
+            category="smartphone",
+            price=8000000,
+        )
+        higher_rated = Product.objects.create(
+            name="Samsung Galaxy Favorite",
+            brand="Samsung",
+            category="smartphone",
+            price=9000000,
+        )
+        Review.objects.create(product=lower_rated, rating=3, comment="Tạm ổn")
+        Review.objects.create(product=higher_rated, rating=5, comment="Rất tốt")
+
+        with patch("store.views.generate_chatbot_reply", return_value=None):
+            response = self.client.post(
+                reverse("chatbot_response"),
+                {"message": "Samsung"},
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        names = [card["name"] for card in response.json()["product_cards"]]
+        self.assertEqual(names[0], "Samsung Galaxy Favorite")
+
+    def test_chatbot_passes_prior_turns_to_ai_for_follow_up_questions(self):
+        Product.objects.create(
+            name="Samsung Galaxy A",
+            brand="Samsung",
+            category="smartphone",
+            price=8000000,
+        )
+        with patch(
+            "store.views.generate_chatbot_reply",
+            return_value={"reply": "Tôi đang tìm điện thoại Samsung.", "product_cards": []},
+        ) as generate_reply:
+            self.client.post(
+                reverse("chatbot_response"),
+                {"message": "Tôi cần điện thoại Samsung"},
+                content_type="application/json",
+            )
+            self.client.post(
+                reverse("chatbot_response"),
+                {"message": "máy nào dưới 10 triệu"},
+                content_type="application/json",
+            )
+
+        conversation_history = generate_reply.call_args.args[3]
+        session_context = generate_reply.call_args.args[2]
+        self.assertEqual(session_context["brand"], "Samsung")
+        self.assertEqual(session_context["budget"], 10000000)
+        self.assertEqual(conversation_history[0], {"role": "user", "text": "Tôi cần điện thoại Samsung"})
+        self.assertEqual(
+            conversation_history[1],
+            {"role": "assistant", "text": "Tôi đang tìm điện thoại Samsung."},
+        )
+
     def test_chatbot_prefers_ai_response_when_available(self):
         Product.objects.create(
             name="Galaxy S24",
@@ -78,7 +379,7 @@ class ChatbotAPITests(TestCase):
             description="Điện thoại Samsung",
         )
 
-        with patch("store.views.is_gemini_available", return_value=True), patch(
+        with patch(
             "store.views.generate_chatbot_reply",
             return_value={
                 "reply": "AI ưu tiên trả lời: Có Galaxy S24 phù hợp cho bạn.",

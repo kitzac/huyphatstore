@@ -342,6 +342,20 @@ class HuyPhatAdminSite(AdminSite):
                 "color": category_colors.get(key, "#9CA3AF"),
             })
 
+        top_rated_products = (
+            Product.objects.annotate(
+                average_rating=Avg("reviews__rating"),
+                review_count=Count("reviews"),
+            )
+            .filter(review_count__gt=0)
+            .order_by("-average_rating", "-review_count", "name")[:5]
+        )
+        best_selling_products = (
+            Product.objects.filter(orderitem__order__status="completed")
+            .annotate(units_sold=Sum("orderitem__quantity"))
+            .order_by("-units_sold", "name")[:5]
+        )
+
         order_target = 20
         phone_target = 20
 
@@ -493,6 +507,8 @@ class HuyPhatAdminSite(AdminSite):
             "to_date_display": to_date.strftime('%d/%m/%Y'),
             "selected_mode": selected_mode,
             "product_categories": product_categories,
+            "top_rated_products": top_rated_products,
+            "best_selling_products": best_selling_products,
         })
         return super().index(request, extra_context=extra_context)
 

@@ -117,39 +117,94 @@
 }
 
 .dashboard-date-filter {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, auto));
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.dashboard-date-filter .date-range-wrapper {
+    display: flex;
     gap: var(--spacing-sm);
-    align-items: center;
+    align-items: flex-end;
 }
 
-.dashboard-date-filter label {
+.dashboard-date-filter .date-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dashboard-date-filter .date-input-group label {
     color: var(--color-text-secondary);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
 }
 
-.dashboard-date-filter input[type="date"] {
+.dashboard-date-filter .date-input-group input[type="date"] {
     padding: 10px 12px;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     background: var(--color-background);
     color: var(--color-text-primary);
+    font-size: 13px;
+    min-width: 140px;
+    transition: border-color var(--transition-fast);
+}
+
+.dashboard-date-filter .date-input-group input[type="date"]:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.dashboard-date-filter .date-separator {
+    color: var(--color-text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+    padding-bottom: 10px;
 }
 
 .dashboard-date-filter .date-submit {
-    padding: 10px 16px;
+    padding: 10px 20px;
     border: none;
     border-radius: var(--radius-md);
     background-color: var(--color-primary);
     color: white;
     cursor: pointer;
     font-weight: 600;
-    transition: background-color var(--transition-fast);
+    font-size: 13px;
+    transition: all var(--transition-fast);
+    white-space: nowrap;
 }
 
 .dashboard-date-filter .date-submit:hover {
     background-color: #2563eb;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.export-report-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 18px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, #22C55E 0%, #16A34A 100%);
+    color: #ffffff;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+    box-shadow: 0 6px 18px rgba(34, 197, 94, 0.28);
+    white-space: nowrap;
+}
+
+.export-report-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(34, 197, 94, 0.35);
+    color: #ffffff;
+    text-decoration: none;
 }
 
 /* ===== FILTER BUTTONS ===== */
@@ -205,12 +260,15 @@
     flex-direction: column;
     gap: var(--spacing-md);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    cursor: pointer;
 }
 
-.kpi-card:hover {
+.kpi-card:hover,
+.kpi-card.active {
     border-color: var(--color-primary);
-    box-shadow: 0 4px 16px rgba(59, 130, 246, 0.12);
+    box-shadow: 0 8px 28px rgba(59, 130, 246, 0.16);
     transform: translateY(-1px);
+    background-color: rgba(59, 130, 246, 0.06);
 }
 
 .kpi-card-label {
@@ -263,12 +321,13 @@
 
 /* ===== CHART SECTION ===== */
 .revenue-chart-section {
-    background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background-color: #ffffff;
+    color: #111827;
+    border: 1px solid #e5e7eb;
     border-radius: var(--radius-lg);
     padding: var(--spacing-lg);
     margin-bottom: var(--spacing-xl);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06);
     display: flex;
     flex-direction: column;
 }
@@ -276,7 +335,18 @@
 .chart-container-wrapper {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    min-height: 504px;
+    gap: var(--spacing-lg);
+}
+
+.dashboard-chart-container {
+    background-color: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 1rem;
+    min-height: 432px;
+    width: 100%;
+    padding: var(--spacing-lg);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 /* ===== AREA CHART ===== */
@@ -523,6 +593,7 @@
     stroke: #1F2937 !important;
 }
 
+.dashboard-donut-svg,
 .dashboard-donut-svg path {
     outline: none !important;
     user-select: none !important;
@@ -594,6 +665,132 @@
 
 .legend-text strong {
     font-size: 14px;
+}
+
+/* ===== DAILY REVENUE SELECTOR ===== */
+.daily-revenue-selector {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    width: 100%;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+}
+
+.daily-revenue-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    margin-bottom: var(--spacing-md);
+}
+
+.daily-revenue-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+}
+
+.daily-revenue-btn {
+    padding: 8px 14px;
+    border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-base);
+}
+
+.daily-revenue-btn:hover {
+    border-color: var(--color-primary);
+    background-color: rgba(59, 130, 246, 0.05);
+}
+
+.daily-revenue-btn.active {
+    background-color: var(--color-primary);
+    color: #FFFFFF;
+    border-color: var(--color-primary);
+    font-weight: 600;
+}
+
+/* ===== REVENUE DATE PICKER ===== */
+.revenue-date-picker {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-lg);
+    margin-bottom: var(--spacing-lg);
+    display: none;
+}
+
+.revenue-date-picker.show {
+    display: block;
+}
+
+.revenue-date-picker-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+}
+
+.revenue-date-picker-content label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.revenue-date-picker-controls {
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: flex-end;
+}
+
+.date-input {
+    flex: 1;
+    max-width: 200px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-size: 14px;
+    font-family: inherit;
+    transition: all var(--transition-base);
+}
+
+.date-input:hover {
+    border-color: var(--color-primary);
+}
+
+.date-input:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.revenue-search-btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-base);
+}
+
+.revenue-search-btn:hover {
+    background-color: var(--color-primary-light);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.revenue-search-btn:active {
+    transform: translateY(0);
 }
 
 .status-chip {
@@ -733,6 +930,75 @@
     }
 }
 
+/* Admin dashboard typography */
+.dashboard-revenue-container,
+.dashboard-revenue-container button,
+.dashboard-revenue-container input,
+.dashboard-revenue-container select,
+.dashboard-revenue-container table {
+    font-family: "Roboto", sans-serif;
+}
+
+.dashboard-revenue-container {
+    font-size: 15px;
+}
+
+.revenue-dashboard-title h2 {
+    font-size: 30px;
+    line-height: 1.25;
+    letter-spacing: 0;
+}
+
+.revenue-dashboard-subtitle {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.dashboard-mode-button,
+.export-report-btn,
+.dashboard-date-filter .date-submit {
+    font-size: 15px;
+}
+
+.dashboard-date-filter .date-input-group label,
+.kpi-card-label,
+.legend-text,
+.daily-revenue-title,
+.daily-revenue-btn,
+.chart-panel-header p {
+    font-size: 14px;
+}
+
+.dashboard-date-filter .date-input-group input[type="date"] {
+    font-size: 15px;
+}
+
+.kpi-card-value {
+    font-size: clamp(26px, 2vw, 34px);
+}
+
+.chart-y-axis,
+.chart-x-labels,
+.chart-tooltip,
+.kpi-card-change {
+    font-size: 13px;
+}
+
+@media (max-width: 768px) {
+    .revenue-dashboard-title h2 {
+        font-size: 25px;
+    }
+
+    .revenue-dashboard-subtitle {
+        font-size: 15px;
+    }
+
+    .chart-y-axis,
+    .chart-x-labels {
+        font-size: 12px;
+    }
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
     * {
@@ -756,4 +1022,12 @@
         break-inside: avoid;
         page-break-inside: avoid;
     }
+}
+
+.dashboard-revenue-container :is(.kpi-card-label, .legend-text, .daily-revenue-title, .daily-revenue-btn, .chart-panel-header p, .kpi-card-change) {
+    font-size: 14px;
+}
+
+.dashboard-revenue-container :is(.chart-y-axis, .chart-x-labels, .chart-tooltip) {
+    font-size: 13px;
 }

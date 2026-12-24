@@ -5,7 +5,7 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20260928-roboto-scale">
 {% endblock %}
 
 {% block content %}
@@ -123,6 +123,64 @@
             </div>
         </div>
     </div>
+
+    <section class="dashboard-section product-rankings-section">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">Hiệu quả sản phẩm</p>
+                <h2>Sản phẩm nổi bật</h2>
+            </div>
+            <span class="product-rankings-caption">Đánh giá và đơn hàng hoàn thành</span>
+        </div>
+
+        <div class="product-rankings-grid">
+            <article class="product-ranking-panel">
+                <h3>Được đánh giá cao</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Sản phẩm</th>
+                            <th scope="col">Điểm</th>
+                            <th scope="col">Lượt đánh giá</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in top_rated_products %}
+                        <tr>
+                            <th scope="row"><a href="{% url 'admin:store_product_change' product.pk %}">{{ product.name }}</a></th>
+                            <td>{{ product.average_rating|floatformat:1 }} / 5</td>
+                            <td>{{ product.review_count }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="product-ranking-empty">Chưa có đánh giá sản phẩm.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </article>
+
+            <article class="product-ranking-panel">
+                <h3>Bán chạy nhất</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Sản phẩm</th>
+                            <th scope="col">Đã bán</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in best_selling_products %}
+                        <tr>
+                            <th scope="row"><a href="{% url 'admin:store_product_change' product.pk %}">{{ product.name }}</a></th>
+                            <td>{{ product.units_sold }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="2" class="product-ranking-empty">Chưa có sản phẩm trong đơn hoàn thành.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </article>
+        </div>
+    </section>
 
 
     {% block app_list %}

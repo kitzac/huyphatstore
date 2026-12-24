@@ -5,8 +5,11 @@
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://kit.fontawesome.com/c5c2296345.js" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260928-centered-categories">
     <link rel="stylesheet" href="{% static 'css/product_list.css' %}">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -16,7 +19,7 @@
 <body>
     {% block header %}
     <header>
-        <img src="{% static 'img/11.PNG' %}" width="1200" alt="">
+        <img src="{% static 'img/11.PNG' %}" alt="Khuyến mãi Huy Phát Store">
     </header>
     {% endblock %}
 
@@ -535,6 +538,7 @@
             const form = document.getElementById('chatbot-form');
             const input = document.getElementById('chatbot-input');
             const messages = document.getElementById('chatbot-messages');
+            const submitButton = form.querySelector('button[type="submit"]');
 
             if (!toggle || !panel || !form || !input || !messages) return;
 
@@ -629,6 +633,9 @@
 
                 addMessage(message, 'user');
                 input.value = '';
+                input.disabled = true;
+                submitButton.disabled = true;
+                submitButton.textContent = '...';
 
                 fetch('/api/chatbot/', {
                     method: 'POST',
@@ -649,6 +656,12 @@
                 })
                 .catch(() => {
                     addMessage('Xin lỗi, tôi đang gặp sự cố. Vui lòng thử lại sau.', 'bot');
+                })
+                .finally(() => {
+                    input.disabled = false;
+                    submitButton.disabled = false;
+                    submitButton.textContent = 'Gửi';
+                    input.focus();
                 });
             });
         });
