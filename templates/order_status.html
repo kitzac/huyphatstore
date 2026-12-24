@@ -30,8 +30,18 @@
                     <h3>Chi tiết đơn hàng</h3>
                     <p><strong>Sản phẩm:</strong> {{ order.product_names }}</p>
                     <p><strong>Tổng tiền:</strong> {{ order.total_amount|money }}</p>
-                    <p><strong>Thanh toán:</strong> {{ order.payment_method }}</p>
+                    <p><strong>Thanh toán:</strong> {{ order.get_payment_method_display_name }}</p>
                     <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
+                    <p><strong>Ngày tạo đơn:</strong> {{ order.created_at|date:'d/m/Y H:i:s' }}</p>
+                    {% if order.paid_at %}
+                    <p><strong>Thanh toán thành công lúc:</strong> {{ order.paid_at|date:'d/m/Y H:i:s' }}</p>
+                    {% endif %}
+                    {% if order.transaction_id %}
+                    <p><strong>Mã giao dịch:</strong> {{ order.transaction_id }}</p>
+                    {% endif %}
+                    {% if order.cancel_reason %}
+                    <p style="color:#b02a37;"><strong>Lý do hủy:</strong> {{ order.cancel_reason }}</p>
+                    {% endif %}
                 </div>
             </div>
 
@@ -47,4 +57,12 @@
         </div>
     </div>
 </section>
+{% endblock %}
+
+{% block extra_js %}
+{% if has_live_payment %}
+<script>
+window.setTimeout(() => window.location.reload(), 10000);
+</script>
+{% endif %}
 {% endblock %}

@@ -334,6 +334,60 @@ function setModeButtons(selectedMode) {
     }
 }
 
+function dateToDayFirst(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+}
+
+function dayFirstToDate(value) {
+    const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+    if (!match) return '';
+
+    const [, dayText, monthText, yearText] = match;
+    const day = Number(dayText);
+    const month = Number(monthText);
+    const year = Number(yearText);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+        date.getUTCFullYear() !== year ||
+        date.getUTCMonth() !== month - 1 ||
+        date.getUTCDate() !== day
+    ) return '';
+
+    return `${yearText}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function connectDayFirstDate(displayInput, dateValue, pickerButton) {
+    if (!displayInput || !dateValue) return null;
+
+    displayInput.value = dateToDayFirst(dateValue.value);
+
+    displayInput.addEventListener('input', () => {
+        const isoDate = dayFirstToDate(displayInput.value);
+        const valid = displayInput.value.trim() === '' || Boolean(isoDate);
+        displayInput.setAttribute('aria-invalid', String(!valid));
+        displayInput.setCustomValidity(valid ? '' : 'Vui lòng nhập ngày hợp lệ theo định dạng ngày/tháng/năm.');
+        dateValue.value = isoDate;
+    });
+
+    dateValue.addEventListener('change', () => {
+        displayInput.value = dateToDayFirst(dateValue.value);
+        displayInput.setAttribute('aria-invalid', 'false');
+        displayInput.setCustomValidity('');
+    });
+
+    pickerButton?.addEventListener('click', () => {
+        if (typeof dateValue.showPicker === 'function') {
+            dateValue.showPicker();
+        } else {
+            dateValue.focus();
+            dateValue.click();
+        }
+    });
+
+    return { dateValue, displayInput };
+}
+
 function initializeDashboardChart() {
     const chartContainer = document.querySelector('.dashboard-chart-container');
     if (!chartContainer) return;
@@ -341,9 +395,29 @@ function initializeDashboardChart() {
     const dashboardForm = document.getElementById('dashboard-date-filter-form');
     const statsScopeInput = document.getElementById('stats_scope');
     const timeUnitSelect = document.getElementById('time_unit');
+    const startDate = connectDayFirstDate(
+        document.getElementById('from_date_display'),
+        document.getElementById('from_date'),
+        document.querySelector('[data-date-picker="from_date"]')
+    );
+    connectDayFirstDate(
+        document.getElementById('to_date_display'),
+        document.getElementById('to_date'),
+        document.querySelector('[data-date-picker="to_date"]')
+    );
 
     if (dashboardForm && statsScopeInput) {
         dashboardForm.addEventListener('submit', (event) => {
+            if (!dashboardForm.reportValidity()) {
+                event.preventDefault();
+                return;
+            }
+            if (startDate?.displayInput.value.trim() && !startDate.dateValue.value) {
+                event.preventDefault();
+                startDate.displayInput.setCustomValidity('Vui lòng nhập ngày hợp lệ theo định dạng ngày/tháng/năm.');
+                startDate.displayInput.reportValidity();
+                return;
+            }
             statsScopeInput.value = event.submitter?.classList.contains('date-submit') ? 'custom' : 'quick';
         });
     }
@@ -392,22 +466,30 @@ function initializeDashboardChart() {
     // Handle revenue date picker
     const searchBtn = document.getElementById('revenue-search-btn');
     const dateInput = document.getElementById('revenue-single-date');
+    const revenueDate = connectDayFirstDate(
+        dateInput,
+        document.getElementById('revenue-single-date-value'),
+        document.querySelector('[data-date-picker="revenue-single-date-value"]')
+    );
     
-    if (searchBtn && dateInput) {
-        if (!dateInput.value) {
+    if (searchBtn && dateInput && revenueDate) {
+        if (!revenueDate.dateValue.value) {
             const today = new Date();
             const year = today.getFullYear();
             const month = String(today.getMonth() + 1).padStart(2, '0');
             const day = String(today.getDate()).padStart(2, '0');
-            dateInput.value = `${year}-${month}-${day}`;
+            revenueDate.dateValue.value = `${year}-${month}-${day}`;
+            dateInput.value = dateToDayFirst(revenueDate.dateValue.value);
         }
 
         searchBtn.addEventListener('click', function() {
-            const selectedDateStr = dateInput.value;
+            const selectedDateStr = dayFirstToDate(dateInput.value);
             if (!selectedDateStr) {
-                alert('Vui lòng chọn ngày');
+                dateInput.setCustomValidity('Vui lòng nhập ngày hợp lệ theo định dạng ngày/tháng/năm.');
+                dateInput.reportValidity();
                 return;
             }
+            dateInput.setCustomValidity('');
 
             const statsDateInput = document.getElementById('stats_date');
             const dashboardForm = document.getElementById('dashboard-date-filter-form');

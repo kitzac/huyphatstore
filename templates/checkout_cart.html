@@ -22,7 +22,7 @@
                     <strong>Tổng thanh toán:</strong>
                     <p style="font-size:1.5rem; color:#ff6600; margin:10px 0 0;">{{ total_amount|money }}</p>
                 </div>
-                <p id="payment_info" style="color:#555; margin-top:20px;">Sau khi nhấn "Xác nhận đặt hàng", bạn sẽ chuyển khoản theo mã QR, rồi xác nhận thanh toán trên trang tiếp theo.</p>
+                <p id="payment_info" style="color:#555; margin-top:20px;">Quét mã VietQR để chuyển khoản tới OCB. Nội dung chuyển khoản bắt đầu bằng HUYPHATSTORE và có mã đơn hàng.</p>
             </div>
             <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
                 <h2 style="margin-bottom:20px;">Thông tin thanh toán</h2>
@@ -42,12 +42,12 @@
                     </div>
                     <div style="margin-bottom:20px;">
                         <label for="address" style="display:block; margin-bottom:6px; font-weight:600;">Địa chỉ giao hàng</label>
-                        <textarea id="address" name="address" rows="5" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;"></textarea>
+                        <textarea id="address" name="address" rows="5" required style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">{{ user.address }}</textarea>
                     </div>
                     <div style="margin-bottom:20px;">
                         <label for="payment_method" style="display:block; margin-bottom:6px; font-weight:600;">Phương thức thanh toán</label>
                         <select id="payment_method" name="payment_method" onchange="updatePaymentInfo()" style="width:100%; padding:14px; border:1px solid #ddd; border-radius:10px;">
-                            <option value="transfer">Chuyển khoản</option>
+                            <option value="vietqr" selected>Chuyển khoản ngân hàng (Quét mã QR)</option>
                             <option value="COD">Thanh toán khi nhận hàng (COD)</option>
                         </select>
                     </div>
@@ -67,7 +67,7 @@ function updatePaymentInfo() {
     if (paymentMethod === 'COD') {
         paymentInfo.textContent = 'Bạn sẽ thanh toán khi nhận hàng. Nhấn "Xác nhận đặt hàng" để hoàn thành đơn hàng.';
     } else {
-        paymentInfo.textContent = 'Sau khi nhấn "Xác nhận đặt hàng", bạn sẽ chuyển khoản theo mã QR, rồi xác nhận thanh toán trên trang tiếp theo.';
+        paymentInfo.textContent = 'Quét mã VietQR để chuyển khoản tới OCB. Nội dung chuyển khoản bắt đầu bằng HUYPHATSTORE và có mã đơn hàng.';
     }
 }
 </script>

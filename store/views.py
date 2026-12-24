@@ -1,18 +1,33 @@
 import json
 import re
+import uuid
+from datetime import timedelta
 
 from django.contrib import messages
 from django.core.mail import send_mail
-from django.db import IntegrityError
-from django.db.models import Avg, Count, F, Q, Min, Max
+from django.db import IntegrityError, transaction
+from django.db.models import Avg, Count, F, Q, Min, Max, Prefetch
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.html import strip_tags
 
-from .models import Brand, ContactMessage, Order, OrderItem, Product, Review, User
+from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, Review, User
 from .services.chatbot_ai import generate_chatbot_reply
+from .services.vietqr import (
+    ACCOUNT_NAME,
+    ACCOUNT_NUMBER,
+    BANK_CODE,
+    get_transfer_description,
+    get_vietqr_image_url,
+)
+from .services.order_payments import (
+    PAYMENT_RETRY_TIMEOUT,
+    expire_order_if_due,
+    expire_unpaid_online_orders,
+)
 
 
 def index(request):
@@ -852,6 +867,7 @@ def edit_profile(request):
         name = request.POST.get('name', '').strip()
         email = request.POST.get('email', '').strip()
         phone = request.POST.get('phone', '').strip()
+        address = request.POST.get('address', '').strip()
 
         if not name or not email or not phone:
             messages.error(request, 'Vui lòng nhập đầy đủ họ tên, email và số điện thoại.')
@@ -861,6 +877,7 @@ def edit_profile(request):
             user.name = name
             user.email = email
             user.phone = phone
+            user.address = address
             user.save()
             request.session['user_name'] = user.name
             messages.success(request, 'Cập nhật thông tin thành công.')
@@ -1255,14 +1272,16 @@ def checkout(request, product_id):
         customer_email = request.POST.get('email', '').strip()
         customer_phone = request.POST.get('phone', '').strip()
         customer_address = request.POST.get('address', '').strip()
-        payment_method = request.POST.get('payment_method', 'transfer').strip()
+        payment_method = request.POST.get('payment_method', 'vietqr').strip()
 
         if not all([customer_name, customer_email, customer_phone, customer_address]):
             messages.error(request, 'Vui lòng điền đầy đủ thông tin thanh toán.')
+        elif payment_method not in {'vietqr', 'COD'}:
+            messages.error(request, 'Phương thức thanh toán không hợp lệ.')
         else:
             total_amount = int(product.price) * quantity
             status = 'processing'
-            payment_status = 'unpaid' if payment_method == 'COD' else 'paid'
+            payment_status = 'unpaid'
             
             order = Order.objects.create(
                 user=user,
@@ -1284,6 +1303,8 @@ def checkout(request, product_id):
                 quantity=quantity,
                 subtotal=total_amount,
             )
+            user.address = customer_address
+            user.save(update_fields=['address'])
 
             return redirect('order_payment', order_id=order.id)
 
@@ -1303,6 +1324,7 @@ def order_list(request):
         messages.error(request, 'Vui lòng đăng nhập để xem lịch sử đơn hàng.')
         return redirect('login')
 
+    expire_unpaid_online_orders()
     status_filter = request.GET.get('status', '').strip()
     all_orders = Order.objects.filter(user=user).order_by('-created_at')
     status_choices = list(Order.STATUS_CHOICES)
@@ -1312,15 +1334,52 @@ def order_list(request):
     if status_filter in status_choices_dict:
         filtered_orders = all_orders.filter(status=status_filter)
 
-    orders = filtered_orders if filtered_orders is not None else all_orders
+    payment_attempts = PaymentTransaction.objects.order_by("-created_at", "-pk")
+
+    def prepare_orders(queryset):
+        prepared_orders = list(queryset.prefetch_related(
+            Prefetch(
+                "payment_transactions",
+                queryset=payment_attempts,
+                to_attr="payment_attempts",
+            )
+        ))
+        now = timezone.now()
+        for order in prepared_orders:
+            order.latest_payment = (
+                order.payment_attempts[0] if order.payment_attempts else None
+            )
+            order.retry_deadline = (
+                order.latest_payment.completed_at + PAYMENT_RETRY_TIMEOUT
+                if order.latest_payment
+                and order.latest_payment.status == "failed"
+                and order.latest_payment.completed_at
+                else None
+            )
+            order.can_retry_payment = bool(
+                order.payment_method == "vietqr"
+                and order.payment_status == "unpaid"
+                and order.status == "processing"
+                and order.retry_deadline
+                and now < order.retry_deadline
+            )
+        return prepared_orders
+
+    orders = prepare_orders(filtered_orders) if filtered_orders is not None else all_orders
 
     pending_orders = all_orders.filter(status='processing')
+    has_live_online_orders = pending_orders.filter(
+        payment_method='vietqr',
+        payment_status='unpaid',
+    ).exists()
+    pending_orders = prepare_orders(pending_orders)
     paid_orders = all_orders.filter(payment_status='paid', status__in=['received_order', 'delivering', 'delivered_received_payment'])
     shipped_orders = all_orders.filter(status='delivering')
     paid_shipping_orders = all_orders.filter(
         Q(status__in=['delivering', 'delivered_received_payment']) |
         Q(payment_status='paid', status__in=['received_order', 'delivered_received_payment'])
     )
+    paid_shipping_orders = prepare_orders(paid_shipping_orders)
     completed_orders = all_orders.filter(status='completed')[:5]
     completed_orders_count = all_orders.filter(status='completed').count()
     cancelled_orders = all_orders.filter(status='cancelled')
@@ -1338,6 +1397,7 @@ def order_list(request):
         'status_choices': status_choices,
         'status_filter': status_filter,
         'status_choices_dict': status_choices_dict,
+        'has_live_online_orders': has_live_online_orders,
         'user_name': request.session.get('user_name', None),
     })
 
@@ -1374,13 +1434,15 @@ def checkout_cart(request):
         customer_email = request.POST.get('email', '').strip()
         customer_phone = request.POST.get('phone', '').strip()
         customer_address = request.POST.get('address', '').strip()
-        payment_method = request.POST.get('payment_method', 'transfer').strip()
+        payment_method = request.POST.get('payment_method', 'vietqr').strip()
 
         if not all([customer_name, customer_email, customer_phone, customer_address]):
             messages.error(request, 'Vui lòng điền đầy đủ thông tin thanh toán.')
+        elif payment_method not in {'vietqr', 'COD'}:
+            messages.error(request, 'Phương thức thanh toán không hợp lệ.')
         else:
             status = 'processing'
-            payment_status = 'unpaid' if payment_method == 'COD' else 'paid'
+            payment_status = 'unpaid'
             
             order = Order.objects.create(
                 user=user,
@@ -1405,6 +1467,8 @@ def checkout_cart(request):
                     subtotal=item['subtotal'],
                 )
 
+            user.address = customer_address
+            user.save(update_fields=['address'])
             request.session['cart'] = {}
             request.session.modified = True
             return redirect('order_payment', order_id=order.id)
@@ -1424,10 +1488,31 @@ def order_payment(request, order_id):
     if not user or order.user_id != user.id:
         return HttpResponseForbidden('Bạn không có quyền truy cập đơn hàng này.')
 
-    return render(request, 'order_payment.html', {
+    order = expire_order_if_due(order.id)
+    latest_payment = order.payment_transactions.order_by('-created_at').first()
+    context = {
         'order': order,
+        'latest_payment': latest_payment,
+        'payment_status_url': reverse('payment_status', args=[order.id]),
+        'retry_payment_url': reverse('retry_vietqr_payment', args=[order.id]),
+        'retry_deadline': (
+            latest_payment.completed_at + PAYMENT_RETRY_TIMEOUT
+            if latest_payment
+            and latest_payment.status == 'failed'
+            and latest_payment.completed_at
+            else None
+        ),
         'user_name': request.session.get('user_name', None),
-    })
+    }
+    if order.payment_method == 'vietqr':
+        context.update({
+            'vietqr_image_url': get_vietqr_image_url(order),
+            'vietqr_bank_code': BANK_CODE,
+            'vietqr_account_number': ACCOUNT_NUMBER,
+            'vietqr_account_name': ACCOUNT_NAME,
+            'vietqr_transfer_description': get_transfer_description(order.id),
+        })
+    return render(request, 'order_payment.html', context)
 
 
 def order_status(request, order_id):
@@ -1437,6 +1522,7 @@ def order_status(request, order_id):
     if not user or order.user_id != user.id:
         return HttpResponseForbidden('Bạn không có quyền truy cập đơn hàng này.')
 
+    order = expire_order_if_due(order.id)
     steps = get_order_status_steps()
     status_keys = [key for key, _ in steps]
     status_index = status_keys.index(order.status) if order.status in status_keys else 0
@@ -1445,6 +1531,8 @@ def order_status(request, order_id):
         'steps': steps,
         'status_index': status_index,
         'can_confirm_received': order.status == 'delivered_received_payment' and not order.customer_confirmed,
+        'has_live_payment': order.payment_method == 'vietqr' and order.payment_status == 'unpaid' and order.status == 'processing',
+        'payment_status_url': reverse('payment_status', args=[order.id]),
         'user_name': request.session.get('user_name', None),
     })
 
@@ -1470,79 +1558,155 @@ def confirm_order_received(request, order_id):
     return redirect('order_status', order_id=order.id)
 
 
-def confirm_payment_api(request):
-    if request.method != 'POST':
-        return JsonResponse({'success': False, 'message': 'Invalid request'})
+def payment_status(request, order_id):
+    if request.method != 'GET':
+        return JsonResponse({'success': False, 'message': 'Phương thức không hợp lệ.'}, status=405)
 
-    import json
-    data = json.loads(request.body)
-    order_id = data.get('order_id')
     user = get_logged_in_user(request)
+    order = get_object_or_404(Order, pk=order_id)
+    if not user or order.user_id != user.id:
+        return JsonResponse({'success': False, 'message': 'Không có quyền truy cập.'}, status=403)
 
-    if not user:
-        return JsonResponse({'success': False, 'message': 'Vui lòng đăng nhập.'})
-
-    try:
-        order = Order.objects.get(id=int(order_id), user=user)
-    except (Order.DoesNotExist, TypeError, ValueError):
-        return JsonResponse({'success': False, 'message': 'Đơn hàng không tồn tại.'})
-
-    if order.payment_method != 'transfer' or order.payment_status == 'paid':
-        return JsonResponse({
-            'success': True,
-            'message': 'Đơn hàng đã được xác nhận.',
-            'status': order.status,
-            'redirect_url': reverse('order_status', args=[order.id])
-        })
-
-    order.payment_status = 'paid'  # Mark as paid for transfer
-    order.transaction_id = data.get('transaction_id', f'QR-{order.id}-{timezone.now().strftime("%Y%m%d%H%M%S")}')
-    order.save()
-
-    product_names = order.product_names()
-    customer_message = (
-        f"Chào {order.customer_name},\n\n"
-        f"Đơn hàng của bạn đã thanh toán thành công.\n"
-        f"Sản phẩm: {product_names}\n"
-        f"Tổng tiền: {order.total_amount:,.0f} đ\n"
-        f"Trạng thái hiện tại: {order.get_status_display()}\n\n"
-        "Cảm ơn bạn đã đặt hàng tại Huy Phát Store!"
-    )
-
-    admin_message = (
-        f"Đã có đơn hàng mới được chuyển khoản thành công.\n\n"
-        f"Khách hàng: {order.customer_name}\n"
-        f"Email: {order.customer_email}\n"
-        f"Số điện thoại: {order.customer_phone}\n"
-        f"Địa chỉ: {order.customer_address}\n"
-        f"Sản phẩm: {product_names}\n"
-        f"Tổng tiền: {order.total_amount:,.0f} đ\n"
-        f"Mã đơn hàng: {order.id}\n"
-        f"Trạng thái: {order.get_status_display()}\n"
-    )
-
-    send_mail(
-        subject=f"[Huy Phát Store] Thanh toán đơn hàng #{order.id} thành công",
-        message=customer_message,
-        from_email=None,
-        recipient_list=[order.customer_email],
-        fail_silently=True,
-    )
-
-    send_mail(
-        subject=f"[Huy Phát Store] Khách đã thanh toán đơn hàng #{order.id}",
-        message=admin_message,
-        from_email=None,
-        recipient_list=['kitzachuy@gmail.com'],
-        fail_silently=True,
-    )
-
+    order = expire_order_if_due(order.id)
+    latest_payment = order.payment_transactions.order_by('-created_at').first()
     return JsonResponse({
         'success': True,
-        'message': 'Thanh toán thành công. Đơn hàng đang được xử lý.',
-        'status': order.status,
-        'redirect_url': reverse('order_status', args=[order.id])
+        'payment_status': order.payment_status,
+        'order_status': order.status,
+        'cancel_reason': order.cancel_reason,
+        'paid_at': timezone.localtime(order.paid_at).strftime('%d/%m/%Y %H:%M:%S') if order.paid_at else '',
+        'payment_attempt_status': latest_payment.status if latest_payment else '',
+        'payment_failure_reason': latest_payment.failure_reason if latest_payment else '',
+        'payment_reported_at': (
+            timezone.localtime(latest_payment.reported_at).strftime('%d/%m/%Y %H:%M:%S')
+            if latest_payment and latest_payment.reported_at
+            else ''
+        ),
     })
+
+
+def report_vietqr_transfer(request, order_id):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Phương thức không hợp lệ.'}, status=405)
+
+    user = get_logged_in_user(request)
+    order = get_object_or_404(Order, pk=order_id)
+    if not user or order.user_id != user.id:
+        return HttpResponseForbidden('Bạn không có quyền cập nhật đơn hàng này.')
+    if order.payment_method != 'vietqr':
+        messages.error(request, 'Đơn hàng này không sử dụng thanh toán VietQR.')
+        return redirect('order_payment', order_id=order.id)
+
+    expire_order_if_due(order.id)
+    reference = request.POST.get('transaction_reference', '').strip()[:100]
+    transaction_time_value = request.POST.get('customer_transaction_at', '').strip()
+    customer_transaction_at = (
+        parse_datetime(transaction_time_value) if transaction_time_value else None
+    )
+    if transaction_time_value and not customer_transaction_at:
+        messages.error(request, 'Thời gian giao dịch không hợp lệ.')
+        return redirect('order_payment', order_id=order.id)
+    if customer_transaction_at and timezone.is_naive(customer_transaction_at):
+        customer_transaction_at = timezone.make_aware(customer_transaction_at)
+
+    now = timezone.now()
+    if customer_transaction_at and customer_transaction_at > now + timedelta(minutes=5):
+        messages.error(request, 'Thời gian giao dịch không được ở trong tương lai.')
+        return redirect('order_payment', order_id=order.id)
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order.id)
+        if order.payment_status == 'paid':
+            messages.success(request, 'Đơn hàng đã được xác nhận thanh toán.')
+            return redirect('order_payment', order_id=order.id)
+        if order.status != 'processing':
+            messages.error(request, 'Đơn hàng này không còn ở trạng thái chờ thanh toán.')
+            return redirect('order_payment', order_id=order.id)
+
+        latest_payment = order.payment_transactions.order_by('-created_at', '-pk').first()
+        if latest_payment and latest_payment.status == 'reported':
+            messages.info(request, 'Cửa hàng đang đối soát giao dịch chuyển khoản của bạn.')
+            return redirect('order_payment', order_id=order.id)
+
+        if latest_payment and latest_payment.status not in {'pending'}:
+            messages.error(request, 'Vui lòng bấm thanh toán lại trước khi gửi xác nhận mới.')
+            return redirect('order_payment', order_id=order.id)
+
+        if latest_payment:
+            latest_payment.customer_reference = reference
+            latest_payment.customer_transaction_at = customer_transaction_at
+            latest_payment.status = 'reported'
+            latest_payment.reported_at = now
+            latest_payment.result_code = 'CUSTOMER_REPORTED'
+            latest_payment.failure_reason = 'Khách hàng báo đã chuyển khoản; chờ cửa hàng đối soát.'
+            latest_payment.save(update_fields=[
+                'customer_reference',
+                'customer_transaction_at',
+                'status',
+                'reported_at',
+                'result_code',
+                'failure_reason',
+            ])
+        else:
+            PaymentTransaction.objects.create(
+                order=order,
+                request_id=f"VQ-{uuid.uuid4().hex}",
+                order_reference=f"VQ{order.id}-{uuid.uuid4().hex[:12].upper()}",
+                customer_reference=reference,
+                customer_transaction_at=customer_transaction_at,
+                amount=order.total_amount,
+                status='reported',
+                reported_at=now,
+                result_code='CUSTOMER_REPORTED',
+                failure_reason='Khách hàng báo đã chuyển khoản; chờ cửa hàng đối soát.',
+            )
+
+    messages.success(request, 'Đã ghi nhận xác nhận chuyển khoản. Cửa hàng sẽ đối soát trong vòng 5 phút.')
+    return redirect('order_payment', order_id=order.id)
+
+
+def retry_vietqr_payment(request, order_id):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Phương thức không hợp lệ.'}, status=405)
+
+    user = get_logged_in_user(request)
+    order = get_object_or_404(Order, pk=order_id)
+    if not user or order.user_id != user.id:
+        return HttpResponseForbidden('Bạn không có quyền cập nhật đơn hàng này.')
+    if order.payment_method != 'vietqr':
+        messages.error(request, 'Đơn hàng này không sử dụng thanh toán VietQR.')
+        return redirect('order_payment', order_id=order.id)
+
+    expire_order_if_due(order.id)
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order.id)
+        if order.status != 'processing' or order.payment_status != 'unpaid':
+            messages.error(request, 'Đơn hàng này không còn ở trạng thái có thể thanh toán.')
+            return redirect('order_payment', order_id=order.id)
+
+        latest_payment = order.payment_transactions.order_by('-created_at', '-pk').first()
+        retry_deadline = (
+            latest_payment.completed_at + PAYMENT_RETRY_TIMEOUT
+            if latest_payment
+            and latest_payment.status == 'failed'
+            and latest_payment.completed_at
+            else None
+        )
+        if not retry_deadline or timezone.now() >= retry_deadline:
+            messages.error(request, 'Đã hết thời gian thanh toán lại cho đơn hàng này.')
+            return redirect('order_payment', order_id=order.id)
+
+        PaymentTransaction.objects.create(
+            order=order,
+            request_id=f"VQ-{uuid.uuid4().hex}",
+            order_reference=f"VQ{order.id}-{uuid.uuid4().hex[:12].upper()}",
+            amount=order.total_amount,
+            status='pending',
+            result_code='RETRY_REQUESTED',
+        )
+
+    messages.success(request, 'Bạn có 15 phút để hoàn tất và báo giao dịch thanh toán lại.')
+    return redirect('order_payment', order_id=order.id)
 
 
 # SHOPPING CART FUNCTIONS

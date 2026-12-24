@@ -5,7 +5,7 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261030-dashboard-controls-final">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261103-time-unit-larger-1">
 {% endblock %}
 
 {% block content %}
@@ -40,28 +40,38 @@
                     <input type="hidden" name="stats_scope" id="stats_scope" value="quick">
                     <div class="date-range-wrapper">
                         <div class="date-input-group">
-                            <label for="from_date">Từ ngày</label>
-                            <input type="date" id="from_date" name="from_date" lang="vi" value="{{ from_date_str }}" aria-label="Từ ngày thống kê">
+                            <label for="from_date_display">Từ ngày</label>
+                            <div class="day-first-date-control">
+                                <input type="text" id="from_date_display" class="day-first-date-display" placeholder="dd/mm/yyyy" inputmode="numeric" autocomplete="off" aria-label="Từ ngày thống kê, ngày/tháng/năm">
+                                <input type="date" id="from_date" name="from_date" class="day-first-date-value" value="{{ from_date_str }}" aria-hidden="true" tabindex="-1">
+                                <button type="button" class="day-first-date-picker" data-date-picker="from_date" aria-label="Mở lịch chọn ngày bắt đầu"></button>
+                            </div>
                         </div>
                         <span class="date-separator">→</span>
                         <div class="date-input-group">
-                            <label for="to_date">Đến ngày</label>
-                            <input type="date" id="to_date" name="to_date" lang="vi" value="{{ to_date_str }}" aria-label="Đến ngày thống kê">
+                            <label for="to_date_display">Đến ngày</label>
+                            <div class="day-first-date-control">
+                                <input type="text" id="to_date_display" class="day-first-date-display" placeholder="dd/mm/yyyy" inputmode="numeric" autocomplete="off" aria-label="Đến ngày thống kê, ngày/tháng/năm">
+                                <input type="date" id="to_date" name="to_date" class="day-first-date-value" value="{{ to_date_str }}" aria-hidden="true" tabindex="-1">
+                                <button type="button" class="day-first-date-picker" data-date-picker="to_date" aria-label="Mở lịch chọn ngày kết thúc"></button>
+                            </div>
                         </div>
                         <button type="submit" class="date-submit">Áp dụng</button>
                     </div>
-                    <div class="date-input-group time-unit-group">
-                        <label for="time_unit">Phân loại thời gian</label>
-                        <select id="time_unit" name="time_unit" aria-label="Phân loại thời gian thống kê">
-                            <option value="day"{% if selected_time_unit == 'day' %} selected{% endif %}>Hôm nay</option>
-                            <option value="week"{% if selected_time_unit == 'week' %} selected{% endif %}>Tuần này</option>
-                            <option value="month"{% if selected_time_unit == 'month' %} selected{% endif %}>Tháng này</option>
-                        </select>
+                    <div class="dashboard-filter-bottom">
+                        <div class="date-input-group time-unit-group">
+                            <label for="time_unit">Phân loại thời gian</label>
+                            <select id="time_unit" name="time_unit" aria-label="Phân loại thời gian thống kê">
+                                <option value="day"{% if selected_time_unit == 'day' %} selected{% endif %}>Hôm nay</option>
+                                <option value="week"{% if selected_time_unit == 'week' %} selected{% endif %}>Tuần này</option>
+                                <option value="month"{% if selected_time_unit == 'month' %} selected{% endif %}>Tháng này</option>
+                            </select>
+                        </div>
+                        <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
+                            Xuất báo cáo Excel
+                        </a>
                     </div>
                 </form>
-                <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
-                    Xuất báo cáo Excel
-                </a>
             </div>
         </div>
 
@@ -114,7 +124,11 @@
                     <div class="revenue-date-picker-content">
                         <label for="revenue-single-date">Chọn ngày để xem doanh thu:</label>
                         <div class="revenue-date-picker-controls">
-                            <input type="date" id="revenue-single-date" class="date-input" value="{{ selected_date_str }}">
+                            <div class="day-first-date-control">
+                                <input type="text" id="revenue-single-date" class="date-input day-first-date-display" placeholder="dd/mm/yyyy" inputmode="numeric" autocomplete="off" aria-label="Ngày xem doanh thu, ngày/tháng/năm">
+                                <input type="date" id="revenue-single-date-value" class="day-first-date-value" value="{{ selected_date_str }}" aria-hidden="true" tabindex="-1">
+                                <button type="button" class="day-first-date-picker" data-date-picker="revenue-single-date-value" aria-label="Mở lịch chọn ngày xem doanh thu"></button>
+                            </div>
                             <button type="button" id="revenue-search-btn" class="revenue-search-btn">Tìm kiếm</button>
                         </div>
                     </div>
@@ -340,7 +354,7 @@
     {% endblock %}
 </div>
 
-<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=3"></script>
+<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=4"></script>
 <script>
 // Debug: Check if external script loads
 document.addEventListener('DOMContentLoaded', function() {

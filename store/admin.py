@@ -8,6 +8,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from django import forms
 from django.contrib import admin
 from django.contrib.admin import AdminSite
+from django.contrib.admin.filters import DateFieldListFilter
 from django.db.models import Avg, Count, Sum
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
 from django.http import HttpResponse
@@ -18,7 +19,13 @@ from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from urllib.parse import urlencode
 
-from .models import CATEGORY_CHOICES, Brand, ContactMessage, Product, ProductImage, Review, User, Order, OrderItem
+from .models import CATEGORY_CHOICES, Brand, ContactMessage, Product, ProductImage, Review, User, Order, OrderItem, PaymentTransaction
+from .services.order_payments import (
+    PAYMENT_TIMEOUT_REASON,
+    VIETQR_RETRY_EXPIRED_REASON,
+    confirm_reported_payment,
+    expire_unpaid_online_orders,
+)
 
 
 class HuyPhatAdminSite(AdminSite):
@@ -1478,11 +1485,11 @@ class ReviewAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
-    def has_change_permission(self, request, obj=None):
-        return False
-
     def has_view_permission(self, request, obj=None):
         return True
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
     def render_change_form(self, request, context, add=False, change=False, form_url='', obj=None):
         if change:
@@ -1518,6 +1525,136 @@ class OrderItemInline(admin.TabularInline):
     show_change_link = True
 
 
+class PaymentTransactionInline(admin.TabularInline):
+    model = PaymentTransaction
+    extra = 0
+    can_delete = False
+    readonly_fields = (
+        "request_id",
+        "order_reference",
+        "transaction_id",
+        "customer_reference",
+        "amount",
+        "status",
+        "result_code",
+        "failure_reason",
+        "created_at",
+        "reported_at",
+        "customer_transaction_at",
+        "completed_at",
+    )
+
+
+class LatestPaymentDateFieldListFilter(DateFieldListFilter):
+    def choices(self, changelist):
+        for index, choice in enumerate(super().choices(changelist)):
+            if index == 0:
+                choice["display"] = "Giao dịch mới nhất"
+            yield choice
+
+
+@admin.register(PaymentTransaction, site=admin_site)
+class PaymentTransactionAdmin(admin.ModelAdmin):
+    list_display = (
+        "order",
+        "customer_details",
+        "amount_display",
+        "customer_reference",
+        "created_at",
+        "reported_at",
+        "customer_transaction_at",
+        "status",
+        "completed_at",
+    )
+    list_filter = (
+        ("created_at", LatestPaymentDateFieldListFilter),
+        ("reported_at", LatestPaymentDateFieldListFilter),
+    )
+    search_fields = (
+        "order__id",
+        "order__customer_name",
+        "order__customer_email",
+        "order__customer_phone",
+        "customer_reference",
+        "order_reference",
+    )
+    readonly_fields = (
+        "order",
+        "customer_details",
+        "request_id",
+        "order_reference",
+        "transaction_id",
+        "customer_reference",
+        "amount",
+        "checkout_url",
+        "status",
+        "result_code",
+        "failure_reason",
+        "created_at",
+        "reported_at",
+        "customer_transaction_at",
+        "completed_at",
+    )
+    fields = readonly_fields
+    actions = ("confirm_reported_payments", "fail_reported_payments")
+
+    def get_queryset(self, request):
+        expire_unpaid_online_orders()
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("order")
+            .filter(status="reported")
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return True
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Số tiền")
+    def amount_display(self, obj):
+        return f"{obj.amount:,.0f} đ"
+
+    @admin.display(description="Thông tin khách hàng")
+    def customer_details(self, obj):
+        return format_html(
+            "{}<br>{}<br>{}<br>{}",
+            obj.order.customer_name,
+            obj.order.customer_email,
+            obj.order.customer_phone,
+            obj.order.customer_address,
+        )
+
+    @admin.action(description="Xác nhận giao dịch đã nhận tiền", permissions=["view"])
+    def confirm_reported_payments(self, request, queryset):
+        expire_unpaid_online_orders()
+        confirmed = sum(
+            confirm_reported_payment(payment_id)
+            for payment_id in queryset.filter(status="reported").values_list("pk", flat=True)
+        )
+        self.message_user(request, f"Đã xác nhận {confirmed} giao dịch thanh toán.")
+
+    @admin.action(description="Đánh dấu giao dịch chờ xác nhận là thất bại", permissions=["view"])
+    def fail_reported_payments(self, request, queryset):
+        expire_unpaid_online_orders()
+        now = timezone.now()
+        failed = queryset.filter(status="reported").update(
+            status="failed",
+            result_code="MANUAL_REJECT",
+            failure_reason="Giao dịch không khớp khi cửa hàng đối soát.",
+            completed_at=now,
+        )
+        self.message_user(request, f"Đã đánh dấu {failed} giao dịch là thất bại.")
+
+
 @admin.register(Order, site=admin_site)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
@@ -1540,11 +1677,13 @@ class OrderAdmin(admin.ModelAdmin):
         "customer_phone",
         "customer_address",
         "customer_confirmation_status",
+        "paid_at",
         "created_at",
         "updated_at",
     )
     list_per_page = 25
     actions = ['mark_payment_paid', 'mark_payment_unpaid']
+    inlines = [OrderItemInline, PaymentTransactionInline]
 
     def has_add_permission(self, request):
         return False
@@ -1554,7 +1693,7 @@ class OrderAdmin(admin.ModelAdmin):
             "fields": ("user", "customer_name", "customer_email", "customer_phone", "customer_address"),
         }),
         ("Thanh toán và trạng thái", {
-            "fields": ("payment_method", "payment_status", "status", "customer_confirmation_status", "total_amount"),
+            "fields": ("payment_method", "payment_status", "status", "customer_confirmation_status", "total_amount", "paid_at", "cancel_reason"),
         }),
         ("Thông tin thời gian", {
             "fields": ("created_at", "updated_at"),
@@ -1569,6 +1708,9 @@ class OrderAdmin(admin.ModelAdmin):
     def payment_method_display(self, obj):
         colors = {
             "COD": "#FF9800",      # Cam - COD
+            "vietqr": "#005baa",
+            "momo": "#999999",
+            "vnpay": "#999999",
             "transfer": "#2196F3",  # Xanh dương - Transfer
         }
         color = colors.get(obj.payment_method, "#999999")
@@ -1606,16 +1748,45 @@ class OrderAdmin(admin.ModelAdmin):
     customer_confirmation_status.short_description = "Xác nhận nhận hàng"
 
     def mark_payment_paid(self, request, queryset):
-        updated = queryset.update(payment_status='paid')
+        expire_unpaid_online_orders()
+        updated = 0
+        now = timezone.now()
+        for order in queryset.filter(payment_status='unpaid'):
+            order.payment_status = 'paid'
+            order.paid_at = now
+            update_fields = {'payment_status', 'paid_at', 'updated_at'}
+            if order.status == 'cancelled' and order.cancel_reason in {
+                PAYMENT_TIMEOUT_REASON,
+                VIETQR_RETRY_EXPIRED_REASON,
+            }:
+                order.status = 'processing'
+                order.cancel_reason = ''
+                update_fields.update({'status', 'cancel_reason'})
+            order.save(update_fields=update_fields)
+            latest_payment = order.payment_transactions.order_by('-created_at', '-pk').first()
+            if latest_payment and latest_payment.status != 'successful':
+                latest_payment.status = 'successful'
+                latest_payment.failure_reason = 'Đã được cửa hàng đối soát và xác nhận.'
+                latest_payment.result_code = 'MANUAL'
+                latest_payment.completed_at = now
+                latest_payment.save(update_fields=[
+                    'status',
+                    'failure_reason',
+                    'result_code',
+                    'completed_at',
+                ])
+            updated += 1
         self.message_user(request, f'{updated} đơn hàng đã được đánh dấu là đã thanh toán.')
     mark_payment_paid.short_description = "Đánh dấu: Đã thanh toán"
 
     def mark_payment_unpaid(self, request, queryset):
-        updated = queryset.update(payment_status='unpaid')
+        updated = queryset.filter(payment_status='paid').update(
+            payment_status='unpaid',
+            paid_at=None,
+        )
         self.message_user(request, f'{updated} đơn hàng đã được đánh dấu là chưa thanh toán.')
     mark_payment_unpaid.short_description = "Đánh dấu: Chưa thanh toán"
 
     def created_at_formatted(self, obj):
         return obj.created_at.strftime("%d/%m/%Y %H:%M") if obj.created_at else ""
     created_at_formatted.short_description = "Ngày tạo"
-

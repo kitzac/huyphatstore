@@ -133,6 +133,10 @@
                     <span>{{ user.phone }}</span>
                 </div>
                 <div class="info-item">
+                    <label>Địa chỉ:</label>
+                    <span>{{ user.address|default:"Chưa cập nhật" }}</span>
+                </div>
+                <div class="info-item">
                     <label>Ngày đăng ký:</label>
                     <span>{{ user.created_at|date:"d/m/Y H:i" }}</span>
                 </div>

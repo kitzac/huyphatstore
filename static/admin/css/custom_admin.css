@@ -1552,6 +1552,63 @@ tbody tr:hover {
     width: 24px;
 }
 
+/* Keep payment transaction columns readable instead of compressing them into the page width. */
+#payment_transactions-group .tabular table {
+    min-width: 2200px !important;
+    table-layout: auto !important;
+}
+
+#payment_transactions-group .tabular th,
+#payment_transactions-group .tabular td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+#payment_transactions-group .tabular th.column-request_id,
+#payment_transactions-group .tabular td.field-request_id {
+    min-width: 210px;
+}
+
+#payment_transactions-group .tabular th.column-order_reference,
+#payment_transactions-group .tabular td.field-order_reference,
+#payment_transactions-group .tabular th.column-transaction_id,
+#payment_transactions-group .tabular td.field-transaction_id,
+#payment_transactions-group .tabular th.column-customer_reference,
+#payment_transactions-group .tabular td.field-customer_reference {
+    min-width: 190px;
+}
+
+#payment_transactions-group .tabular th.column-amount,
+#payment_transactions-group .tabular td.field-amount {
+    min-width: 110px;
+}
+
+#payment_transactions-group .tabular th.column-status,
+#payment_transactions-group .tabular td.field-status {
+    min-width: 220px;
+}
+
+#payment_transactions-group .tabular th.column-result_code,
+#payment_transactions-group .tabular td.field-result_code {
+    min-width: 140px;
+}
+
+#payment_transactions-group .tabular th.column-failure_reason,
+#payment_transactions-group .tabular td.field-failure_reason {
+    min-width: 240px;
+}
+
+#payment_transactions-group .tabular th.column-created_at,
+#payment_transactions-group .tabular td.field-created_at,
+#payment_transactions-group .tabular th.column-reported_at,
+#payment_transactions-group .tabular td.field-reported_at,
+#payment_transactions-group .tabular th.column-customer_transaction_at,
+#payment_transactions-group .tabular td.field-customer_transaction_at,
+#payment_transactions-group .tabular th.column-completed_at,
+#payment_transactions-group .tabular td.field-completed_at {
+    min-width: 180px;
+}
+
 /* Product image inline needs full-width rows, not the browser's compact table sizing. */
 #images-group.inline-group,
 #images-group .tabular,

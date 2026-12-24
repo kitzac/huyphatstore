@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 CATEGORY_CHOICES = (
     ("smartphone", "Điện thoại"),
@@ -40,6 +41,7 @@ class User(models.Model):
     email = models.EmailField(unique=True, verbose_name="Email")
     password = models.CharField(max_length=128, verbose_name="M\u1eadt kh\u1ea9u")
     phone = models.CharField(max_length=20, verbose_name="\u0110i\u1ec7n tho\u1ea1i")
+    address = models.TextField(blank=True, default="", verbose_name="\u0110\u1ecba ch\u1ec9")
     role = models.CharField(max_length=50, default="user", verbose_name="Vai tr\u00f2")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ng\u00e0y t\u1ea1o")
 
@@ -168,7 +170,10 @@ class Order(models.Model):
     )
     PAYMENT_METHOD_CHOICES = (
         ("COD", "Tiền mặt khi nhận hàng"),
-        ("transfer", "Chuyển khoản"),
+        ("vietqr", "Chuyển khoản ngân hàng (Quét mã QR)"),
+        ("momo", "MoMo (đơn hàng cũ)"),
+        ("vnpay", "VNPay (đơn hàng cũ)"),
+        ("transfer", "Chuyển khoản (đơn hàng cũ)"),
     )
     PAYMENT_STATUS_CHOICES = (
         ("unpaid", "Chưa thanh toán"),
@@ -181,11 +186,13 @@ class Order(models.Model):
     customer_phone = models.CharField(max_length=20, verbose_name="Số điện thoại")
     customer_address = models.TextField(verbose_name="Địa chỉ giao hàng")
     total_amount = models.DecimalField(max_digits=14, decimal_places=0, verbose_name="Tổng tiền")
-    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default="transfer", verbose_name="Phương thức thanh toán")
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default="vietqr", verbose_name="Phương thức thanh toán")
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default="unpaid", verbose_name="Trạng thái thanh toán")
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default="processing", verbose_name="Trạng thái đơn hàng")
     customer_confirmed = models.BooleanField(default=False, verbose_name="Khách hàng xác nhận đã nhận hàng")
     transaction_id = models.CharField(max_length=100, blank=True, null=True, verbose_name="Mã giao dịch")
+    paid_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian thanh toán")
+    cancel_reason = models.TextField(blank=True, verbose_name="Lý do hủy đơn hàng")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Cập nhật")
 
@@ -196,8 +203,14 @@ class Order(models.Model):
         """Return display name for payment method"""
         if self.payment_method == "COD":
             return "Tiền mặt khi nhận hàng"
+        elif self.payment_method == "vietqr":
+            return "Chuyển khoản ngân hàng (VietQR)"
+        elif self.payment_method == "momo":
+            return "MoMo (đơn hàng cũ)"
         elif self.payment_method == "transfer":
             return "Chuyển khoản"
+        elif self.payment_method == "vnpay":
+            return "VNPay (đơn hàng cũ)"
         return self.payment_method
 
     def get_payment_status_display_name(self):
@@ -209,13 +222,36 @@ class Order(models.Model):
         return self.payment_status
 
     def save(self, *args, **kwargs):
+        old_order = None
+        if self.pk:
+            old_order = Order.objects.filter(pk=self.pk).only(
+                "payment_status", "status"
+            ).first()
+
         if self.status == 'delivered_received_payment':
             self.payment_status = 'paid'
 
-        if self.pk:
-            old_order = Order.objects.filter(pk=self.pk).first()
-            if old_order and old_order.status == 'completed' and self.status != 'completed':
-                raise ValueError("Không thể chuyển trạng thái đơn hàng từ Hoàn thành về trạng thái khác.")
+        if old_order and old_order.status == 'completed' and self.status != 'completed':
+            raise ValueError("Không thể chuyển trạng thái đơn hàng từ Hoàn thành về trạng thái khác.")
+        if (
+            self.payment_status == 'paid'
+            and self.paid_at is None
+            and (old_order is None or old_order.payment_status != 'paid')
+        ):
+            self.paid_at = timezone.now()
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            update_fields = set(update_fields)
+            if self.status == 'delivered_received_payment':
+                update_fields.update({"payment_status", "paid_at"})
+            elif (
+                self.payment_status == 'paid'
+                and self.paid_at is not None
+                and (old_order is None or old_order.payment_status != 'paid')
+            ):
+                update_fields.add("paid_at")
+            kwargs["update_fields"] = update_fields
         super().save(*args, **kwargs)
 
     def product_names(self):
@@ -224,6 +260,49 @@ class Order(models.Model):
     class Meta:
         verbose_name = "Đơn hàng"
         verbose_name_plural = "Đơn hàng"
+        ordering = ["-created_at"]
+
+
+class PaymentTransaction(models.Model):
+    STATUS_CHOICES = (
+        ("pending", "Đang chờ thanh toán"),
+        ("reported", "Khách báo đã chuyển - chờ đối soát"),
+        ("successful", "Thanh toán thành công"),
+        ("failed", "Thanh toán thất bại"),
+        ("expired", "Hết hạn"),
+    )
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="payment_transactions",
+        verbose_name="Đơn hàng",
+    )
+    request_id = models.CharField(max_length=100, unique=True, verbose_name="Mã yêu cầu")
+    order_reference = models.CharField(max_length=100, unique=True, verbose_name="Mã đơn tại cổng thanh toán")
+    transaction_id = models.CharField(max_length=100, blank=True, verbose_name="Mã giao dịch tại cổng thanh toán")
+    customer_reference = models.CharField(max_length=100, blank=True, verbose_name="Mã giao dịch khách cung cấp")
+    amount = models.DecimalField(max_digits=14, decimal_places=0, verbose_name="Số tiền")
+    checkout_url = models.URLField(max_length=1000, blank=True, verbose_name="Liên kết thanh toán")
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending",
+        verbose_name="Trạng thái giao dịch",
+    )
+    result_code = models.CharField(max_length=20, blank=True, verbose_name="Mã kết quả")
+    failure_reason = models.TextField(blank=True, verbose_name="Lý do thất bại")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Thời gian tạo")
+    reported_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian khách báo đã chuyển")
+    customer_transaction_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian giao dịch ngân hàng")
+    completed_at = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian hoàn tất")
+
+    def __str__(self):
+        return f"{self.order_reference} - {self.get_status_display()}"
+
+    class Meta:
+        verbose_name = "Giao dịch thanh toán"
+        verbose_name_plural = "Chờ xác nhận thanh toán"
         ordering = ["-created_at"]
 
 
@@ -247,4 +326,3 @@ class OrderItem(models.Model):
         verbose_name = "Sản phẩm đơn hàng"
         verbose_name_plural = "Sản phẩm đơn hàng"
         ordering = ["created_at"]
-

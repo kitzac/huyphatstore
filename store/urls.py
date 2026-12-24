@@ -25,9 +25,11 @@ urlpatterns = [
     path('checkout-cart/', views.checkout_cart, name='checkout_cart'),
     path('orders/', views.order_list, name='order_list'),
     path('order/<int:order_id>/payment/', views.order_payment, name='order_payment'),
+    path('order/<int:order_id>/payment-status/', views.payment_status, name='payment_status'),
+    path('order/<int:order_id>/vietqr/report/', views.report_vietqr_transfer, name='vietqr_report'),
+    path('order/<int:order_id>/vietqr/retry/', views.retry_vietqr_payment, name='retry_vietqr_payment'),
     path('order/<int:order_id>/status/', views.order_status, name='order_status'),
     path('order/<int:order_id>/confirm-received/', views.confirm_order_received, name='confirm_order_received'),
-    path('api/confirm-payment/', views.confirm_payment_api, name='confirm_payment_api'),
     # Cart URLs
     path('cart/', views.view_cart, name='view_cart'),
     path('add-to-cart/', views.add_to_cart, name='add_to_cart'),

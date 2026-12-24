@@ -74,7 +74,8 @@
         color: #4b5563;
         font-size: 14px;
     }
-    .form-row input {
+    .form-row input,
+    .form-row textarea {
         width: 100%;
         padding: 15px 18px;
         border-radius: 12px;
@@ -84,7 +85,8 @@
         box-sizing: border-box;
         transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    .form-row input:focus {
+    .form-row input:focus,
+    .form-row textarea:focus {
         outline: none;
         border-color: #f97e0e;
         box-shadow: 0 0 0 4px rgba(249,126,14,0.1);
@@ -155,6 +157,10 @@
                 <div class="form-row">
                     <label for="phone">Số điện thoại</label>
                     <input type="text" id="phone" name="phone" value="{{ user.phone }}" required>
+                </div>
+                <div class="form-row">
+                    <label for="address">Địa chỉ giao hàng</label>
+                    <textarea id="address" name="address" rows="4">{{ user.address }}</textarea>
                 </div>
                 <div class="form-actions">
                     <button type="submit" class="btn-primary">Lưu thay đổi</button>

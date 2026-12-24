@@ -101,7 +101,7 @@
         "filters"
         "export";
     gap: var(--spacing-md) var(--spacing-lg);
-    align-content: space-between;
+    align-content: start;
     align-items: start;
     min-width: 0;
 }
@@ -113,7 +113,7 @@
 .dashboard-top-actions > .export-report-btn {
     grid-area: export;
     justify-self: end;
-    align-self: end;
+    align-self: start;
 }
 
 .dashboard-tabs {
@@ -171,21 +171,75 @@
     letter-spacing: 0.3px;
 }
 
-.dashboard-date-filter .date-input-group input[type="date"] {
+.dashboard-date-filter .date-input-group .day-first-date-display {
     padding: 10px 12px;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     background: var(--color-background);
     color: var(--color-text-primary);
     font-size: 13px;
-    min-width: 140px;
+    min-width: 0;
+    width: 100%;
     transition: border-color var(--transition-fast);
 }
 
-.dashboard-date-filter .date-input-group input[type="date"]:focus {
+.dashboard-date-filter .date-input-group .day-first-date-display:focus {
     outline: none;
     border-color: var(--color-primary);
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.day-first-date-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+}
+
+.day-first-date-value {
+    clip-path: inset(50%);
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    position: absolute;
+    width: 1px;
+    white-space: nowrap;
+}
+
+.day-first-date-picker {
+    align-items: center;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    height: 42px;
+    justify-content: center;
+    padding: 0;
+    width: 40px;
+}
+
+.day-first-date-picker::before {
+    background: linear-gradient(to bottom, var(--color-primary) 0 3px, transparent 3px);
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    content: "";
+    height: 13px;
+    width: 14px;
+}
+
+.day-first-date-picker:hover,
+.day-first-date-picker:focus-visible {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    outline: none;
+}
+
+.day-first-date-display[aria-invalid="true"] {
+    border-color: var(--color-danger);
 }
 
 .dashboard-date-filter .date-separator {
@@ -887,6 +941,16 @@
     align-items: flex-end;
 }
 
+.revenue-date-picker-controls .day-first-date-control {
+    width: min(100%, 290px);
+}
+
+.revenue-date-picker-controls .day-first-date-display {
+    box-sizing: border-box;
+    max-width: none;
+    width: 100%;
+}
+
 .date-input {
     flex: 1;
     max-width: 200px;
@@ -1078,6 +1142,12 @@
     font-family: "Roboto", sans-serif;
 }
 
+.dashboard-revenue-container input:not([type="hidden"]):not(.day-first-date-value),
+.dashboard-revenue-container select,
+.dashboard-revenue-container button {
+    text-align: center;
+}
+
 .dashboard-revenue-container {
     font-size: 15px;
 }
@@ -1108,7 +1178,7 @@
     font-size: 14px;
 }
 
-.dashboard-date-filter .date-input-group input[type="date"] {
+.dashboard-date-filter .date-input-group .day-first-date-display {
     font-size: 15px;
 }
 
@@ -1201,9 +1271,9 @@
         flex-wrap: nowrap;
     }
 
-    .dashboard-date-filter .date-input-group input[type="date"] {
+    .dashboard-date-filter .date-input-group .day-first-date-display {
         box-sizing: border-box;
-        width: 158px;
+        width: 100%;
         min-width: 0;
         height: 42px;
     }
@@ -1226,7 +1296,7 @@
         align-items: end;
     }
 
-    .dashboard-date-filter .date-input-group input[type="date"] {
+    .dashboard-date-filter .date-input-group .day-first-date-display {
         box-sizing: border-box;
         width: 100%;
         min-width: 0;
@@ -1324,4 +1394,176 @@
 
 .dashboard-revenue-container :is(.chart-y-axis, .chart-x-labels, .chart-tooltip) {
     font-size: 13px;
+}
+
+#content .dashboard-revenue-container .dashboard-date-filter .date-input-group .day-first-date-display,
+#content .dashboard-revenue-container .revenue-date-picker .day-first-date-display {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+/* Center dashboard content within its containing panels. */
+.revenue-dashboard-header {
+    align-items: center;
+}
+
+.revenue-dashboard-title {
+    align-items: center;
+    text-align: center;
+}
+
+.revenue-dashboard-title .dashboard-tabs {
+    justify-content: center;
+}
+
+.dashboard-top-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.dashboard-top-actions > .dashboard-date-filter {
+    width: 100%;
+}
+
+.dashboard-date-filter {
+    align-items: center;
+    width: 100%;
+}
+
+.dashboard-date-filter .date-range-wrapper {
+    justify-content: center;
+}
+
+.dashboard-date-filter .date-input-group {
+    align-items: center;
+}
+
+.dashboard-date-filter .date-range-wrapper > .date-input-group > label {
+    align-self: flex-start;
+    box-sizing: border-box;
+    width: calc(100% - 46px);
+    text-align: center;
+}
+
+.dashboard-date-filter .time-unit-group {
+    align-self: center;
+}
+
+.dashboard-date-filter .date-submit {
+    justify-self: center;
+}
+
+.dashboard-filter-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: center;
+    gap: var(--spacing-md);
+}
+
+.dashboard-filter-bottom .time-unit-group {
+    align-items: center;
+}
+
+.dashboard-filter-bottom #time_unit {
+    margin-bottom: 0;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.dashboard-filter-bottom .export-report-btn,
+.dashboard-filter-bottom .export-report-btn:link,
+.dashboard-filter-bottom .export-report-btn:visited,
+.dashboard-filter-bottom .export-report-btn:hover {
+    box-sizing: border-box;
+    height: 42px;
+    min-height: 42px;
+    padding: 0 16px;
+    line-height: 20px;
+    text-decoration: none !important;
+}
+
+.kpi-card {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.kpi-card-change {
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.chart-panel-header {
+    justify-content: center;
+    text-align: center;
+}
+
+.revenue-date-picker-content {
+    align-items: center;
+    text-align: center;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.revenue-date-picker-controls {
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.revenue-search-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+@container dashboard (max-width: 899px) {
+    .dashboard-top-actions {
+        width: 100%;
+    }
+
+    .dashboard-date-filter .date-range-wrapper {
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+    .dashboard-date-filter .date-range-wrapper .date-input-group {
+        min-width: 0;
+    }
+
+    .dashboard-date-filter .date-submit {
+        width: fit-content;
+        justify-self: center;
+    }
+
+    .dashboard-filter-bottom .time-unit-group {
+        width: auto;
+    }
+
+    .dashboard-filter-bottom .time-unit-group select {
+        width: auto;
+        min-width: 158px;
+    }
+}
+
+@container dashboard (min-width: 900px) {
+    .revenue-dashboard-header {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dashboard-top-actions {
+        box-sizing: border-box;
+        width: min(100%, 620px);
+        justify-self: center;
+    }
+
+    .dashboard-date-filter {
+        width: 100%;
+    }
+
+    .dashboard-date-filter .date-range-wrapper {
+        justify-content: center;
+    }
 }

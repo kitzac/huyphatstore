@@ -1,124 +1,761 @@
 {% extends 'base.html' %}
-{% load static money_filters %}
+{% load money_filters %}
 
 {% block title %}Thanh toán - Đơn hàng #{{ order.id }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .payment-page {
+        --payment-ink: #172033;
+        --payment-muted: #687386;
+        --payment-line: #e7ebf2;
+        --payment-blue: #0759a5;
+        --payment-orange: #f27822;
+        padding: 42px 0 64px;
+        color: var(--payment-ink);
+    }
+
+    .payment-container {
+        max-width: 1120px;
+    }
+
+    .payment-heading {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+        margin: 0 0 24px;
+    }
+
+    .payment-eyebrow {
+        margin-bottom: 8px;
+        color: var(--payment-blue);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: .12em;
+    }
+
+    .payment-heading h1 {
+        margin: 0;
+        color: var(--payment-ink);
+        font-size: clamp(25px, 3vw, 34px);
+        line-height: 1.2;
+        font-weight: 800;
+    }
+
+    .payment-heading p:last-child {
+        margin-top: 8px;
+        color: var(--payment-muted);
+        font-size: 15px;
+        line-height: 1.55;
+    }
+
+    .payment-status-pill {
+        flex: 0 0 auto;
+        padding: 9px 14px;
+        border: 1px solid #f4d6a0;
+        border-radius: 999px;
+        background: #fff8e9;
+        color: #96600a;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .payment-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.22fr) minmax(300px, .78fr);
+        align-items: stretch;
+        gap: 22px;
+    }
+
+    .payment-card {
+        min-width: 0;
+        padding: clamp(20px, 3vw, 30px);
+        border: 1px solid rgba(222, 228, 237, .9);
+        border-radius: 20px;
+        background: #fff;
+        box-shadow: 0 12px 35px rgba(27, 44, 76, .07);
+    }
+
+    .payment-card h2 {
+        margin: 0;
+        color: var(--payment-ink);
+        font-size: 23px;
+        font-weight: 750;
+        line-height: 1.35;
+    }
+
+    .payment-card-intro {
+        margin: 7px 0 22px;
+        color: var(--payment-muted);
+        font-size: 14px;
+        line-height: 1.55;
+    }
+
+    .payment-amount {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 0 22px;
+        padding: 16px 18px;
+        border: 1px solid #f7e5d5;
+        border-radius: 14px;
+        background: #fff9f4;
+    }
+
+    .payment-amount-label {
+        color: #586477;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .payment-amount-value {
+        color: var(--payment-orange);
+        font-size: clamp(21px, 3vw, 28px);
+        font-weight: 800;
+        letter-spacing: -.02em;
+        text-align: right;
+    }
+
+    .payment-qr-details {
+        display: grid;
+        grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
+        align-items: center;
+        gap: 24px;
+    }
+
+    .payment-qr-frame {
+        display: grid;
+        place-items: center;
+        min-height: 250px;
+        padding: 10px;
+        border: 1px solid var(--payment-line);
+        border-radius: 16px;
+        background: #fff;
+    }
+
+    .payment-qr-image {
+        display: block;
+        width: 100%;
+        max-width: 220px;
+        height: auto;
+        aspect-ratio: 1;
+        object-fit: contain;
+    }
+
+    .payment-bank-title {
+        margin-bottom: 12px;
+        color: var(--payment-ink);
+        font-size: 15px;
+        font-weight: 750;
+    }
+
+    .payment-bank-details {
+        display: grid;
+        gap: 11px;
+        margin: 0;
+    }
+
+    .payment-bank-details div {
+        display: grid;
+        gap: 3px;
+    }
+
+    .payment-bank-details dt,
+    .payment-detail-label {
+        color: var(--payment-muted);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .payment-bank-details dd {
+        margin: 0;
+        color: var(--payment-ink);
+        font-size: 14px;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+    }
+
+    .payment-transfer-code {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 5px;
+        padding: 11px 12px;
+        border: 1px dashed #b9c9dd;
+        border-radius: 10px;
+        background: #f5f8fc;
+    }
+
+    .payment-transfer-code strong {
+        color: var(--payment-blue);
+        font-size: 16px;
+        letter-spacing: .025em;
+        overflow-wrap: anywhere;
+    }
+
+    .payment-copy-button,
+    .payment-submit-button,
+    .payment-back-link {
+        min-height: 42px;
+        border: 0;
+        border-radius: 10px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .payment-copy-button {
+        flex: 0 0 auto;
+        padding: 0 12px;
+        background: #e9f1fb;
+        color: var(--payment-blue);
+    }
+
+    .payment-instructions,
+    .payment-notice,
+    .payment-success,
+    .payment-error {
+        margin-top: 18px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    .payment-instructions {
+        background: #f3f7fc;
+        color: #48566c;
+    }
+
+    .payment-notice {
+        border: 1px solid #f4dfa5;
+        background: #fff9e8;
+        color: #755413;
+    }
+
+    .payment-success {
+        border: 1px solid #b8e3cc;
+        background: #effaf3;
+        color: #17653b;
+    }
+
+    .payment-error {
+        border: 1px solid #f1c2c2;
+        background: #fff3f3;
+        color: #a52c2c;
+    }
+
+    .payment-report-form {
+        margin-top: 20px;
+        padding-top: 18px;
+        border-top: 1px solid var(--payment-line);
+    }
+
+    .payment-report-form label {
+        display: block;
+        margin-bottom: 7px;
+        color: #39465a;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .payment-report-form input {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid #d5dce7;
+        border-radius: 9px;
+        background: #fff;
+        color: var(--payment-ink);
+        font: inherit;
+        font-size: 14px;
+    }
+
+    .payment-report-form input:focus {
+        border-color: #5593ce;
+        outline: 3px solid rgba(7, 89, 165, .12);
+    }
+
+    .payment-date-time-control {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44px;
+        gap: 8px;
+        margin-bottom: 11px;
+    }
+
+    .payment-date-time-control .payment-date-time-value {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        overflow: hidden;
+        pointer-events: none;
+        white-space: nowrap;
+    }
+
+    .payment-date-time-picker {
+        display: grid;
+        place-items: center;
+        border: 1px solid #d5dce7;
+        border-radius: 9px;
+        background: #fff;
+        color: var(--payment-blue);
+        cursor: pointer;
+    }
+
+    .payment-date-time-picker::before {
+        width: 14px;
+        height: 13px;
+        border: 1px solid currentColor;
+        border-radius: 3px;
+        background: linear-gradient(to bottom, var(--payment-blue) 0 3px, transparent 3px);
+        content: "";
+    }
+
+    .payment-submit-button {
+        width: 100%;
+        margin-top: 11px;
+        padding: 0 18px;
+        background: var(--payment-blue);
+        color: #fff;
+        transition: background .18s ease, transform .18s ease;
+    }
+
+    .payment-submit-button:hover {
+        transform: translateY(-1px);
+        background: #06477f;
+    }
+
+    .payment-report-help {
+        margin-top: 10px;
+        color: var(--payment-muted);
+        font-size: 12px;
+        line-height: 1.55;
+    }
+
+    .payment-order-items {
+        display: grid;
+        gap: 12px;
+        margin: 18px 0;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--payment-line);
+    }
+
+    .payment-order-item {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        color: #3e4a5d;
+        font-size: 16px;
+        line-height: 1.5;
+    }
+
+    .payment-order-item strong {
+        color: var(--payment-ink);
+        text-align: right;
+    }
+
+    .payment-details-list {
+        display: grid;
+        flex: 1;
+        align-content: space-between;
+        gap: 16px;
+        margin: 0;
+    }
+
+    .payment-order-card {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .payment-order-card .payment-card-intro {
+        font-size: 15px;
+    }
+
+    .payment-details-list div {
+        display: grid;
+        gap: 5px;
+    }
+
+    .payment-details-list dt {
+        color: var(--payment-muted);
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    .payment-details-list dd {
+        margin: 0;
+        color: #344156;
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    .payment-order-total {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid var(--payment-line);
+        color: var(--payment-ink);
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    .payment-order-total strong {
+        color: var(--payment-orange);
+        font-size: 24px;
+        text-align: right;
+    }
+
+    .payment-back-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        margin-top: 20px;
+        padding: 0 14px;
+        background: #f0f3f8;
+        color: #3e4a5d;
+        text-decoration: none;
+        transition: background .18s ease;
+    }
+
+    .payment-back-link:hover {
+        background: #e4eaf3;
+    }
+
+    @media (max-width: 860px) {
+        .payment-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+    }
+
+    @media (max-width: 560px) {
+        .payment-page {
+            padding: 28px 0 42px;
+        }
+
+        .payment-heading {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .payment-layout {
+            gap: 14px;
+        }
+
+        .payment-card {
+            padding: 20px 17px;
+            border-radius: 16px;
+        }
+
+        .payment-qr-details {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 18px;
+        }
+
+        .payment-qr-frame {
+            min-height: 0;
+        }
+
+        .payment-qr-image {
+            max-width: 250px;
+        }
+
+        .payment-amount {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .payment-amount-value {
+            text-align: left;
+        }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<section style="padding: 40px 0;">
-    <div class="container" style="max-width: 1100px; margin:auto;">
-        <div style="display:flex; gap:24px; flex-wrap:wrap;">
-            {% if order.payment_method == 'COD' %}
-                <!-- COD Payment Section -->
-                <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
-                    <h2 style="margin-bottom:20px;">Thanh toán khi nhận hàng (COD)</h2>
-                    <div style="margin-top:20px; padding:20px; border-radius:18px; background:#c3e6cb; color:#155724; border:1px solid #b1dfbb;">
-                        <p style="margin:0 0 10px; font-weight:700; font-size:1.1rem;">✓ Đơn hàng đã được ghi nhận</p>
-                        <p style="margin:0;">Nhân viên sẽ liên hệ với bạn trong thời gian sớm nhất để xác nhận đơn hàng.</p>
-                        <p style="margin:10px 0 0;">Vui lòng chuẩn bị số tiền: <strong style="font-size:1.2rem;">{{ order.total_amount|money }}</strong></p>
-                    </div>
-                    <div style="margin-top:20px; padding:20px; background:#f8f9ff; border-radius:18px;">
-                        <p style="margin:0 0 10px; font-weight:700;">Số tiền cần thanh toán</p>
-                        <p style="font-size:2rem; color:#ff6600; font-weight:700; margin:0;">{{ order.total_amount|money }}</p>
-                    </div>
-                    <div style="margin-top:22px; color:#444;">
-                        <p><strong>Mã đơn hàng:</strong> #{{ order.id }}</p>
-                        <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
-                        <p><strong>Phương thức thanh toán:</strong> Thanh toán khi nhận hàng</p>
-                    </div>
-                </div>
-            {% else %}
-                <!-- Transfer Payment Section -->
-                <div style="flex:1 1 420px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
-                    <h2 style="margin-bottom:20px;">Thanh toán bằng QR</h2>
-                    <img src="/media/products/qr.png" alt="QR Thanh Toán" style="width:260px; max-width:100%; border-radius:20px; object-fit:cover; display:block; margin:0 auto;">
-                    <div style="margin-top:20px; padding:20px; background:#f8f9ff; border-radius:18px;">
-                        <p style="margin:0 0 10px; font-weight:700;">Số tiền cần thanh toán</p>
-                        <p style="font-size:2rem; color:#ff6600; font-weight:700; margin:0;">{{ order.total_amount|money }}</p>
-                    </div>
-                    <div style="margin-top:22px; color:#444;">
-                        <p><strong>Mã đơn hàng:</strong> #{{ order.id }}</p>
-                        <p><strong>Trạng thái:</strong> {{ order.get_status_display }}</p>
-                        <p><strong>Phương thức:</strong> {{ order.payment_method }}</p>
-                    </div>
-                    <button id="confirmPayment" style="width:100%; margin-top:20px; padding:16px; border:none; border-radius:14px; background:#007bff; color:#fff; font-weight:700; font-size:16px; cursor:pointer;">Xác nhận chuyển khoản thành công và xem trạng thái</button>
-                    <p style="margin-top:16px; color:#666;">Sau khi chuyển khoản, bấm nút xác nhận để gửi thông tin đến hệ thống và nhận mail xác nhận.</p>
-                    <p id="paymentMessage" style="margin-top:14px; color:#dc3545; display:none;"></p>
-                    <div id="transferSuccess" style="display:none; margin-top:24px; padding:20px; border-radius:18px; background:#c3e6cb; color:#155724; border:1px solid #b1dfbb;">
-                        <p style="margin:0 0 10px; font-weight:700; font-size:1.1rem;">✓ Thanh toán chuyển khoản thành công</p>
-                        <p style="margin:0;">Đơn hàng của bạn đã được xác nhận và đang được xử lý.</p>
-                    </div>
-                    <div id="viewStatusContainer" style="display:none; margin-top:20px;">
-                        <a id="viewStatusButton" href="{% url 'order_status' order.id %}" style="display:inline-block; padding:14px 24px; border-radius:12px; background:#007bff; color:#fff; text-decoration:none;">Xem trạng thái đơn hàng</a>
-                    </div>
-                </div>
-            {% endif %}
-            <div style="flex:1 1 520px; background:#fff; border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,0.08); padding:30px;">
-                <h2 style="margin-bottom:20px;">Chi tiết đơn hàng</h2>
-                <div style="margin-bottom:16px;"><strong>Khách hàng:</strong> {{ order.customer_name }}</div>
-                <div style="margin-bottom:16px;"><strong>Email:</strong> {{ order.customer_email }}</div>
-                <div style="margin-bottom:16px;"><strong>Điện thoại:</strong> {{ order.customer_phone }}</div>
-                <div style="margin-bottom:16px;"><strong>Địa chỉ:</strong> {{ order.customer_address }}</div>
-                <div style="margin-bottom:16px;"><strong>Sản phẩm:</strong> {{ order.product_names }}</div>
-                <div style="margin-bottom:16px;"><strong>Tổng tiền:</strong> {{ order.total_amount|money }}</div>
-                <div style="margin-bottom:16px;"><strong>Phương thức thanh toán:</strong> 
-                    {% if order.payment_method == 'COD' %}
-                        Thanh toán khi nhận hàng
-                    {% else %}
-                        Chuyển khoản
-                    {% endif %}
-                </div>
+<section class="payment-page">
+    <div class="container payment-container">
+        <div class="payment-heading">
+            <div>
+                <p class="payment-eyebrow">THANH TOÁN ĐƠN HÀNG</p>
+                <h1>Đơn hàng #{{ order.id }}</h1>
+                <p>Kiểm tra thông tin và hoàn tất thanh toán an toàn.</p>
             </div>
+            <span class="payment-status-pill">{{ order.get_payment_status_display_name }}</span>
+        </div>
+
+        <div class="payment-layout">
+            <section class="payment-card payment-method-card">
+                {% if order.payment_method == 'COD' %}
+                    <h2>Thanh toán khi nhận hàng</h2>
+                    <p class="payment-card-intro">Đơn hàng đã được ghi nhận. Bạn thanh toán khi nhận hàng.</p>
+                    <div class="payment-success">Số tiền cần thanh toán khi nhận hàng: <strong>{{ order.total_amount|money }}</strong></div>
+                {% elif order.payment_method == 'vietqr' %}
+                    <h2>Chuyển khoản ngân hàng</h2>
+                    <p class="payment-card-intro">Quét mã QR bằng ứng dụng ngân hàng bất kỳ để chuyển khoản nhanh chóng.</p>
+                    <div class="payment-amount">
+                        <span class="payment-amount-label">Số tiền cần chuyển</span>
+                        <strong class="payment-amount-value">{{ order.total_amount|money }}</strong>
+                    </div>
+
+                    {% if order.payment_status == 'paid' %}
+                    <div class="payment-success" role="status">
+                        Thanh toán đã được xác nhận{% if order.paid_at %} lúc {{ order.paid_at|date:'d/m/Y H:i:s' }}{% endif %}.
+                    </div>
+                    {% elif order.status == 'cancelled' %}
+                    <div class="payment-error" role="alert">Đơn hàng đã hủy: {{ order.cancel_reason }}</div>
+                    {% else %}
+                    <div class="payment-qr-details">
+                        <div class="payment-qr-frame">
+                            <img class="payment-qr-image" src="{{ vietqr_image_url }}" alt="Mã VietQR thanh toán đơn hàng {{ order.id }}" width="250" height="250">
+                        </div>
+                        <div>
+                            <p class="payment-bank-title">Thông tin nhận tiền</p>
+                            <dl class="payment-bank-details">
+                                <div>
+                                    <dt>Ngân hàng</dt>
+                                    <dd>{{ vietqr_bank_code }} · OCB</dd>
+                                </div>
+                                <div>
+                                    <dt>Số tài khoản</dt>
+                                    <dd>{{ vietqr_account_number }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Chủ tài khoản</dt>
+                                    <dd>{{ vietqr_account_name }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Nội dung chuyển khoản bắt buộc</dt>
+                                    <dd class="payment-transfer-code">
+                                        <strong id="vietqrTransferDescription">{{ vietqr_transfer_description }}</strong>
+                                        <button class="payment-copy-button" type="button" id="copyTransferDescription">Sao chép</button>
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    </div>
+
+                    <div class="payment-instructions">
+                        Mở ứng dụng ngân hàng, quét mã và kiểm tra đúng số tiền, tài khoản OCB và nội dung bắt đầu bằng <strong>HUYPHATSTORE</strong> trước khi chuyển khoản.
+                    </div>
+
+                    {% if latest_payment and latest_payment.status == 'reported' %}
+                    <div class="payment-notice" role="status">
+                        Cửa hàng đang đối soát giao dịch chuyển khoản trong vòng 5 phút.
+                        {% if latest_payment.reported_at %}<br>Bạn đã báo chuyển khoản lúc: <strong>{{ latest_payment.reported_at|date:'d/m/Y H:i:s' }}</strong>{% endif %}
+                        {% if latest_payment.customer_reference %}<br>Mã giao dịch bạn cung cấp: <strong>{{ latest_payment.customer_reference }}</strong>{% endif %}
+                        {% if latest_payment.customer_transaction_at %}<br>Thời gian giao dịch ngân hàng: <strong>{{ latest_payment.customer_transaction_at|date:'d/m/Y H:i:s' }}</strong>{% endif %}
+                    </div>
+                    {% elif latest_payment and latest_payment.status == 'failed' %}
+                    <div class="payment-error" role="alert">
+                        Giao dịch chưa được cửa hàng xác nhận trong 5 phút.
+                        {% if retry_deadline %}<br>Bạn có thể thanh toán lại trước {{ retry_deadline|date:'d/m/Y H:i:s' }}.{% endif %}
+                    </div>
+                    {% if retry_deadline %}
+                    <form method="post" action="{{ retry_payment_url }}">
+                        {% csrf_token %}
+                        <button class="payment-submit-button" type="submit">Thanh toán lại</button>
+                    </form>
+                    {% endif %}
+                    {% else %}
+                    <form class="payment-report-form" method="post" action="{% url 'vietqr_report' order.id %}">
+                        {% csrf_token %}
+                        <label for="transaction_reference">Mã giao dịch chuyển khoản <span style="font-weight:400;">(nếu có)</span></label>
+                        <input id="transaction_reference" name="transaction_reference" maxlength="100" autocomplete="off" placeholder="Ví dụ: mã giao dịch trên ứng dụng ngân hàng">
+                        <label for="customer_transaction_at_display">Thời gian giao dịch ngân hàng <span style="font-weight:400;">(nếu có)</span></label>
+                        <div class="payment-date-time-control">
+                            <input id="customer_transaction_at_display" type="text" placeholder="dd/mm/yyyy hh:mm" inputmode="numeric" autocomplete="off" aria-label="Thời gian giao dịch, ngày/tháng/năm và giờ">
+                            <input id="customer_transaction_at" class="payment-date-time-value" name="customer_transaction_at" type="datetime-local" aria-hidden="true" tabindex="-1">
+                            <button class="payment-date-time-picker" type="button" aria-label="Mở lịch chọn thời gian giao dịch"></button>
+                        </div>
+                        <button class="payment-submit-button" type="submit">Tôi đã chuyển khoản</button>
+                        <p class="payment-report-help">Thông báo đã chuyển khoản không tự xác nhận thanh toán. Cửa hàng sẽ đối soát trong vòng 5 phút trước khi cập nhật trạng thái đơn hàng.</p>
+                    </form>
+                    {% endif %}
+                    {% endif %}
+                {% else %}
+                    <h2>Phương thức thanh toán cũ</h2>
+                    <p class="payment-card-intro">Phương thức này không còn được hỗ trợ trực tuyến. Vui lòng liên hệ cửa hàng để được hỗ trợ.</p>
+                {% endif %}
+
+                <a class="payment-back-link" href="{% url 'order_status' order.id %}">Xem trạng thái đơn hàng</a>
+            </section>
+
+            <aside class="payment-card payment-order-card">
+                <h2>Chi tiết đơn hàng</h2>
+                <p class="payment-card-intro">Thông tin nhận hàng và sản phẩm trong đơn.</p>
+
+                <div class="payment-order-items">
+                    {% for item in order.items.all %}
+                    <div class="payment-order-item">
+                        <span>{{ item.product_name }} × {{ item.quantity }}</span>
+                        <strong>{{ item.subtotal|money }}</strong>
+                    </div>
+                    {% empty %}
+                    <div class="payment-order-item">
+                        <span>{{ order.product_names }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <dl class="payment-details-list">
+                    <div>
+                        <dt>Người nhận</dt>
+                        <dd>{{ order.customer_name }}</dd>
+                    </div>
+                    <div>
+                        <dt>Số điện thoại</dt>
+                        <dd>{{ order.customer_phone }}</dd>
+                    </div>
+                    <div>
+                        <dt>Email</dt>
+                        <dd>{{ order.customer_email }}</dd>
+                    </div>
+                    <div>
+                        <dt>Địa chỉ giao hàng</dt>
+                        <dd>{{ order.customer_address }}</dd>
+                    </div>
+                    <div>
+                        <dt>Ngày tạo đơn</dt>
+                        <dd>{{ order.created_at|date:'d/m/Y H:i' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Phương thức thanh toán</dt>
+                        <dd>{{ order.get_payment_method_display_name }}</dd>
+                    </div>
+                    {% if order.transaction_id %}
+                    <div>
+                        <dt>Mã giao dịch</dt>
+                        <dd>{{ order.transaction_id }}</dd>
+                    </div>
+                    {% endif %}
+                </dl>
+
+                <div class="payment-order-total">
+                    <span>Tổng thanh toán</span>
+                    <strong>{{ order.total_amount|money }}</strong>
+                </div>
+            </aside>
         </div>
     </div>
 </section>
 {% endblock %}
 
 {% block extra_js %}
+{% if order.payment_method == 'vietqr' and order.payment_status != 'paid' and order.status != 'cancelled' %}
 <script>
-    document.getElementById('confirmPayment').addEventListener('click', function() {
-        fetch('{% url "confirm_payment_api" %}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken')
-            },
-            body: JSON.stringify({ order_id: {{ order.id }} })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                document.getElementById('confirmPayment').style.display = 'none';
-                document.getElementById('transferSuccess').style.display = 'block';
-                document.getElementById('viewStatusContainer').style.display = 'block';
-                document.getElementById('viewStatusButton').href = data.redirect_url;
-                document.getElementById('paymentMessage').style.display = 'none';
-            } else {
-                const msg = document.getElementById('paymentMessage');
-                msg.textContent = data.message || 'Có lỗi khi xác nhận thanh toán.';
-                msg.style.display = 'block';
+(() => {
+    const currentPaymentAttemptStatus = '{{ latest_payment.status|default:"" }}';
+    const copyButton = document.getElementById('copyTransferDescription');
+    const transferDescription = document.getElementById('vietqrTransferDescription');
+    if (copyButton && transferDescription) {
+        copyButton.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(transferDescription.textContent.trim());
+                copyButton.textContent = 'Đã sao chép';
+                window.setTimeout(() => { copyButton.textContent = 'Sao chép'; }, 1800);
+            } catch (error) {
+                console.error('Không thể sao chép nội dung chuyển khoản.', error);
+                copyButton.textContent = 'Không sao chép được';
+                window.setTimeout(() => { copyButton.textContent = 'Sao chép'; }, 1800);
             }
-        })
-        .catch(error => {
-            console.error(error);
-            const msg = document.getElementById('paymentMessage');
-            msg.textContent = 'Không thể kết nối tới máy chủ. Vui lòng thử lại.';
-            msg.style.display = 'block';
         });
-    });
-
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                    break;
-                }
-            }
-        }
-        return cookieValue;
     }
+
+    const dateTimeDisplay = document.getElementById('customer_transaction_at_display');
+    const dateTimeValue = document.getElementById('customer_transaction_at');
+    const dateTimePicker = document.querySelector('.payment-date-time-picker');
+    const dateTimeForm = dateTimeDisplay?.form;
+    const formatDateTime = (value) => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+        return match ? `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}` : '';
+    };
+    const parseDateTime = (value) => {
+        const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/.exec(value.trim());
+        if (!match) return '';
+        const [, dayText, monthText, yearText, hourText, minuteText] = match;
+        const day = Number(dayText);
+        const month = Number(monthText);
+        const year = Number(yearText);
+        const hour = Number(hourText);
+        const minute = Number(minuteText);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        if (
+            date.getUTCFullYear() !== year ||
+            date.getUTCMonth() !== month - 1 ||
+            date.getUTCDate() !== day ||
+            hour > 23 ||
+            minute > 59
+        ) return '';
+        return `${yearText}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    };
+
+    if (dateTimeDisplay && dateTimeValue) {
+        dateTimeDisplay.value = formatDateTime(dateTimeValue.value);
+        dateTimeDisplay.addEventListener('input', () => {
+            const parsed = parseDateTime(dateTimeDisplay.value);
+            const valid = dateTimeDisplay.value.trim() === '' || Boolean(parsed);
+            dateTimeDisplay.setCustomValidity(valid ? '' : 'Vui lòng nhập ngày giờ theo định dạng ngày/tháng/năm giờ:phút.');
+            dateTimeValue.value = parsed;
+        });
+        dateTimeValue.addEventListener('change', () => {
+            dateTimeDisplay.value = formatDateTime(dateTimeValue.value);
+            dateTimeDisplay.setCustomValidity('');
+        });
+        dateTimePicker?.addEventListener('click', () => {
+            if (typeof dateTimeValue.showPicker === 'function') {
+                dateTimeValue.showPicker();
+            } else {
+                dateTimeValue.focus();
+                dateTimeValue.click();
+            }
+        });
+        dateTimeForm?.addEventListener('submit', (event) => {
+            dateTimeValue.value = parseDateTime(dateTimeDisplay.value);
+            if (!dateTimeDisplay.value.trim() || dateTimeValue.value) {
+                dateTimeDisplay.setCustomValidity('');
+                return;
+            }
+            dateTimeDisplay.setCustomValidity('Vui lòng nhập ngày giờ theo định dạng ngày/tháng/năm giờ:phút.');
+            event.preventDefault();
+            dateTimeDisplay.reportValidity();
+        });
+    }
+
+    window.setInterval(async () => {
+        try {
+            const response = await fetch('{{ payment_status_url }}', {
+                headers: {'Accept': 'application/json'}
+            });
+            if (!response.ok) throw new Error('Không thể cập nhật trạng thái thanh toán.');
+            const payment = await response.json();
+            if (
+                payment.payment_status === 'paid'
+                || payment.order_status === 'cancelled'
+                || payment.payment_attempt_status !== currentPaymentAttemptStatus
+            ) {
+                window.location.reload();
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    }, 10000);
+})();
 </script>
+{% endif %}
 {% endblock %}
