@@ -225,10 +225,24 @@ class AdminDashboardProductStatsTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(list(response.context["top_rated_products"]), [top_rated, lower_rated])
+        self.assertEqual([product.rating_percent for product in response.context["top_rated_products"]], [100, 80])
+        self.assertContains(response, "Biểu đồ cột điểm đánh giá trung bình của sản phẩm")
+        self.assertContains(response, "Điểm đánh giá của Top Rated")
+        self.assertEqual(response.context["total_review_count"], 2)
+        self.assertEqual(
+            [(item["rating"], item["count"], item["percent"]) for item in response.context["rating_distribution"]],
+            [(5, 1, 50), (4, 1, 50), (3, 0, 0), (2, 0, 0), (1, 0, 0)],
+        )
         self.assertEqual(
             [(product.name, product.units_sold) for product in response.context["best_selling_products"]],
             [(best_seller.name, 6), (top_rated.name, 2)],
         )
+        self.assertEqual(
+            [product.sales_percent for product in response.context["best_selling_products"]],
+            [100, 33],
+        )
+        self.assertContains(response, "Biểu đồ số lượng sản phẩm bán chạy")
+        self.assertContains(response, "Số lượng bán của Best Seller")
         self.assertNotContains(response, "Cancelled Only")
 
     def test_dashboard_groups_statistics_by_day_week_and_month(self):

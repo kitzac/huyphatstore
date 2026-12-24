@@ -836,7 +836,7 @@ class HuyPhatAdminSite(AdminSite):
                 "color": category_colors.get(key, "#9CA3AF"),
             })
 
-        top_rated_products = (
+        top_rated_products = list(
             Product.objects.annotate(
                 average_rating=Avg("reviews__rating"),
                 review_count=Count("reviews"),
@@ -844,11 +844,34 @@ class HuyPhatAdminSite(AdminSite):
             .filter(review_count__gt=0)
             .order_by("-average_rating", "-review_count", "name")[:5]
         )
-        best_selling_products = (
+        for product in top_rated_products:
+            product.rating_percent = round(float(product.average_rating) * 20)
+        rating_counts = {
+            item["rating"]: item["count"]
+            for item in Review.objects.values("rating").annotate(count=Count("id"))
+        }
+        total_review_count = sum(rating_counts.values())
+        rating_distribution = [
+            {
+                "rating": rating,
+                "count": rating_counts.get(rating, 0),
+                "percent": round(rating_counts.get(rating, 0) * 100 / total_review_count)
+                if total_review_count
+                else 0,
+            }
+            for rating in range(5, 0, -1)
+        ]
+        best_selling_products = list(
             Product.objects.filter(orderitem__order__status="completed")
             .annotate(units_sold=Sum("orderitem__quantity"))
             .order_by("-units_sold", "name")[:5]
         )
+        max_units_sold = max(
+            (product.units_sold for product in best_selling_products),
+            default=0,
+        )
+        for product in best_selling_products:
+            product.sales_percent = round(product.units_sold * 100 / max_units_sold) if max_units_sold else 0
 
         order_target = 20
         phone_target = 20
@@ -1004,6 +1027,8 @@ class HuyPhatAdminSite(AdminSite):
             "period_stats": period_stats,
             "product_categories": product_categories,
             "top_rated_products": top_rated_products,
+            "rating_distribution": rating_distribution,
+            "total_review_count": total_review_count,
             "best_selling_products": best_selling_products,
         })
         return super().index(request, extra_context=extra_context)
