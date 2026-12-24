@@ -3,15 +3,18 @@ from io import BytesIO
 from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 import json
+import tempfile
 import threading
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone
 from django.urls import reverse
 from openpyxl import load_workbook
+from PIL import Image
 
-from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, ProductImage, Review, User, UserAddress
+from .models import Brand, ContactMessage, Coupon, CustomerCoupon, LoyaltyPointTransaction, Order, OrderItem, PaymentTransaction, Product, ProductFavorite, ProductImage, Review, ReviewMedia, User, UserAddress
 from .services.chatbot_ai import (
     generate_admin_ai_reply,
     get_quick_admin_reply,
@@ -129,8 +132,8 @@ class AdminAiChatServiceTests(SimpleTestCase):
         self.assertEqual(result["status"], "active")
         self.assertIn("Ưu tiên", result["reply"])
         request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
-        self.assertEqual(request["model"], "gemini-3.7-flash")
-        self.assertEqual(request["config"]["max_output_tokens"], 220)
+        self.assertEqual(request["model"], "gemini-3.1-flash-lite-preview")
+        self.assertEqual(request["config"]["max_output_tokens"], 420)
         self.assertEqual(request["config"]["thinking_config"]["thinking_level"], "low")
         http_options = genai_mock.Client.call_args.kwargs["http_options"]
         self.assertEqual(http_options["timeout"], 10000)
@@ -138,6 +141,8 @@ class AdminAiChatServiceTests(SimpleTestCase):
         self.assertNotIn("tools", request)
         self.assertIn("Điểm đánh giá hiện tại thế nào?", request["contents"])
         self.assertIn('"average_rating": 3.5', request["contents"])
+        self.assertIn("trả lời đủ từng ý", request["contents"])
+        self.assertIn("Chỉ chào hỏi khi người dùng", request["contents"])
 
     @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
     def test_chat_reports_when_ai_is_not_configured(self, _get_ai_status):
@@ -248,8 +253,11 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
         self.assertEqual(result["status_label"], "AI đã cập nhật")
         self.assertEqual(result["sources"], [])
         request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
-        self.assertEqual(request["model"], "gemini-3.7-flash")
+        self.assertEqual(request["model"], "gemini-3.1-flash-lite-preview")
         self.assertIn("3.40/5", request["contents"])
+        self.assertIn("Không tự tạo số lượng khách", request["contents"])
+        self.assertIn("Không đề nghị tặng quà", request["contents"])
+        self.assertEqual(request["config"]["response_mime_type"], "application/json")
         self.assertNotIn("google_search", str(request))
         http_options = genai_mock.Client.call_args.kwargs["http_options"]
         self.assertEqual(http_options["timeout"], 10000)
@@ -356,7 +364,7 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
         )
 
         request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
-        self.assertEqual(request["model"], "gemini-3.7-flash")
+        self.assertEqual(request["model"], "gemini-3.1-flash-lite-preview")
         self.assertEqual(result["status"], "active")
         self.assertIn(10, [call.args[0] for call in progress_callback.call_args_list])
         self.assertIn(82, [call.args[0] for call in progress_callback.call_args_list])
@@ -411,6 +419,41 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
             genai_mock.Client.return_value.models.generate_content.call_count,
             2,
         )
+        requested_models = [
+            call.kwargs["model"]
+            for call in genai_mock.Client.return_value.models.generate_content.call_args_list
+        ]
+        self.assertEqual(requested_models, ["gemini-3.1-flash-lite-preview", "gemini-3-flash-preview"])
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_refresh_falls_back_when_primary_model_returns_invalid_json(
+        self,
+        _get_ai_status,
+        genai_mock,
+        _cache_mock,
+    ):
+        genai_mock.Client.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(text="Tôi chưa thể tạo JSON hợp lệ."),
+            SimpleNamespace(
+                text=(
+                    '{"analysis":"Phân tích mới.","recommendations":'
+                    '["Gợi ý thay thế một.","Gợi ý thay thế hai.","Gợi ý thay thế ba."]}'
+                )
+            ),
+        ]
+
+        result = get_product_performance_recommendations({5: 1}, force_refresh=True)
+
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(result["source"], "gemini")
+        self.assertEqual(result["items"], ["Gợi ý thay thế một.", "Gợi ý thay thế hai.", "Gợi ý thay thế ba."])
+        requested_models = [
+            call.kwargs["model"]
+            for call in genai_mock.Client.return_value.models.generate_content.call_args_list
+        ]
+        self.assertEqual(requested_models, ["gemini-3.1-flash-lite-preview", "gemini-3-flash-preview"])
 
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
@@ -555,6 +598,25 @@ class RegistrationAddressTests(TestCase):
 
 
 class BrandAdminPresentationTests(TestCase):
+    def test_brand_change_form_uses_styled_editable_fields(self):
+        admin_user = get_user_model().objects.create_user(
+            username="brand_detail_presentation",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        brand = Brand.objects.create(name="Detail Presentation Brand", categories="smartphone,laptop")
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_brand_change", args=[brand.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "brand_detail.css")
+        self.assertContains(response, 'id="id_name"')
+        self.assertContains(response, 'id="id_categories_0"')
+        self.assertContains(response, "Detail Presentation Brand")
+        self.assertContains(response, "Lưu lại")
+
     def test_brand_changelist_shows_brand_header_and_category_chips(self):
         admin_user = get_user_model().objects.create_user(
             username="brand_admin_presentation",
@@ -580,7 +642,191 @@ class BrandAdminPresentationTests(TestCase):
         self.assertContains(response, "1")
 
 
+class CouponAdminPresentationTests(TestCase):
+    def test_coupon_change_form_uses_styled_editable_fields(self):
+        admin_user = get_user_model().objects.create_user(
+            username="coupon_detail_presentation",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        coupon = Coupon.objects.create(code="DETAIL10", discount_value=10)
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_coupon_change", args=[coupon.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "coupon_detail.css")
+        self.assertContains(response, 'id="id_code"')
+        self.assertContains(response, 'id="id_discount_value"')
+        self.assertContains(response, 'id="id_starts_at_0"')
+        self.assertContains(response, 'id="id_is_active"')
+        self.assertContains(response, "Đã sử dụng")
+        self.assertContains(response, "Lưu lại")
+
+
+class CustomerCouponAdminPresentationTests(TestCase):
+    def test_customer_coupon_change_form_is_styled_and_remains_read_only(self):
+        admin_user = get_user_model().objects.create_user(
+            username="customer_coupon_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        customer = User.objects.create(
+            name="Coupon Customer",
+            email="coupon-customer@example.com",
+            phone="0123456789",
+            address="Home Street",
+            password="test-password",
+        )
+        coupon = Coupon.objects.create(code="DETAIL-GIFT", discount_value=10)
+        customer_coupon = CustomerCoupon.objects.create(
+            user=customer,
+            coupon=coupon,
+            status="expired",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:store_customercoupon_change", args=[customer_coupon.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "customercoupon_detail.css")
+        self.assertContains(response, "coupon-customer@example.com")
+        self.assertContains(response, "DETAIL-GIFT")
+        self.assertContains(response, "Hết hạn")
+        self.assertContains(response, "Ngày đổi")
+        self.assertContains(response, 'class="closelink"')
+        self.assertNotContains(response, 'id="id_status"')
+
+
+class AdminFeatureListPresentationTests(TestCase):
+    def setUp(self):
+        admin_user = get_user_model().objects.create_user(
+            username="admin_feature_pages",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin_user)
+
+    def test_loyalty_point_transaction_detail_uses_the_styled_read_only_view(self):
+        customer = User.objects.create(
+            name="Loyalty Detail Customer",
+            email="loyalty-detail@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        transaction = LoyaltyPointTransaction.objects.create(
+            user=customer,
+            transaction_type="exchange",
+            points=-100,
+            qualifying_amount=0,
+        )
+
+        response = self.client.get(
+            reverse("admin:store_loyaltypointtransaction_change", args=[transaction.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "loyaltypointtransaction_detail.css")
+        self.assertContains(response, "field-transaction_type")
+        self.assertContains(response, "field-points")
+        self.assertContains(response, "Đổi điểm lấy ưu đãi")
+        self.assertContains(response, "-100")
+        self.assertContains(response, "loyalty-detail@example.com")
+
+    def test_payment_transaction_detail_uses_the_styled_read_only_view(self):
+        customer = User.objects.create(
+            name="Payment Detail Customer",
+            email="payment-detail@example.com",
+            password="test-password",
+            phone="0123456789",
+        )
+        order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Test address",
+            total_amount=250000,
+            payment_method="vietqr",
+        )
+        payment = PaymentTransaction.objects.create(
+            order=order,
+            request_id="payment-detail-request",
+            order_reference="PAYMENT-DETAIL-ORDER",
+            amount=order.total_amount,
+            status="reported",
+        )
+
+        response = self.client.get(
+            reverse("admin:store_paymenttransaction_change", args=[payment.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "paymenttransaction_detail.css")
+        self.assertContains(response, "field-amount")
+        self.assertContains(response, "field-status")
+        self.assertContains(response, "250000")
+        self.assertContains(response, "PAYMENT-DETAIL-ORDER")
+
+    def test_feature_admin_lists_render_their_visual_headers(self):
+        pages = (
+            ("admin:store_coupon_changelist", "Quản lý mã giảm giá", "admin-feature-header--coupons"),
+            ("admin:store_customercoupon_changelist", "Ưu đãi của khách hàng", "admin-feature-header--customer-coupons"),
+            ("admin:store_loyaltypointtransaction_changelist", "Giao dịch điểm thưởng", "admin-feature-header--loyalty"),
+            ("admin:store_inventorymovement_changelist", "Lịch sử tồn kho", "admin-feature-header--inventory"),
+        )
+
+        for route_name, heading, style_class in pages:
+            with self.subTest(page=route_name):
+                response = self.client.get(reverse(route_name))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, heading)
+                self.assertContains(response, style_class)
+                self.assertContains(response, "admin-feature-count-value")
+                self.assertContains(response, 'class="product-ai-chat-widget"')
+                self.assertContains(response, "admin_ai_chat.css")
+
+    def test_inventory_adjustment_page_is_still_available_with_its_existing_overview(self):
+        response = self.client.get(reverse("admin:inventory_adjustment"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Quản lý tồn kho")
+        self.assertContains(response, "Tổng quan tồn kho")
+        self.assertContains(response, 'class="product-ai-chat-widget"')
+
+
 class UserAdminPresentationTests(TestCase):
+    def test_user_change_form_uses_styled_editable_fields(self):
+        admin_user = get_user_model().objects.create_user(
+            username="user_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        customer = User.objects.create(
+            name="Detail Presentation Customer",
+            email="detail-presentation@example.com",
+            password="unused",
+            phone="0123456789",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_user_change", args=[customer.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "user_detail.css")
+        self.assertContains(response, 'id="id_name"')
+        self.assertContains(response, 'id="id_email"')
+        self.assertContains(response, 'id="id_password"')
+        self.assertContains(response, 'id="id_role"')
+        self.assertContains(response, "Thông tin hệ thống")
+        self.assertContains(response, "Lưu lại")
+
     def test_user_changelist_shows_account_header_and_role_badges(self):
         admin_user = get_user_model().objects.create_user(
             username="user_list_admin",
@@ -607,6 +853,31 @@ class UserAdminPresentationTests(TestCase):
 
 
 class ProductAdminPresentationTests(TestCase):
+    def test_product_change_form_uses_styled_editable_fields_and_image_inline(self):
+        admin_user = get_user_model().objects.create_user(
+            username="product_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        product = Product.objects.create(
+            name="Detail Presentation Product",
+            brand="Apple",
+            category="smartphone",
+            price=500000,
+            original_price=600000,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_product_change", args=[product.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "product_detail.css")
+        self.assertContains(response, 'id="id_name"')
+        self.assertContains(response, 'id="id_category"')
+        self.assertContains(response, 'id="id_price"')
+        self.assertContains(response, "Ảnh sản phẩm")
+
     def test_product_changelist_shows_header_and_product_badges(self):
         admin_user = get_user_model().objects.create_user(
             username="product_list_admin",
@@ -636,6 +907,37 @@ class ProductAdminPresentationTests(TestCase):
 
 
 class ReviewAdminPresentationTests(TestCase):
+    def test_review_detail_uses_styled_read_only_fields_and_media_inline(self):
+        admin_user = get_user_model().objects.create_user(
+            username="review_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        product = Product.objects.create(name="Review Detail Product", price=500000)
+        customer = User.objects.create(
+            name="Review Detail Customer",
+            email="review-detail@example.com",
+            password="unused",
+            phone="0123456789",
+        )
+        review = Review.objects.create(
+            product=product,
+            user=customer,
+            rating=5,
+            comment="A detailed review.",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_review_change", args=[review.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "review_detail.css")
+        self.assertContains(response, "field-rating")
+        self.assertContains(response, "field-comment")
+        self.assertContains(response, "A detailed review.")
+        self.assertContains(response, "Ảnh/video đánh giá")
+
     def test_review_changelist_shows_header_and_star_badges(self):
         admin_user = get_user_model().objects.create_user(
             username="review_list_admin",
@@ -689,6 +991,35 @@ class ProductImageAdminPresentationTests(TestCase):
         self.assertContains(response, "product-image-status--available")
         self.assertContains(response, "Có ảnh")
 
+    def test_product_image_change_form_styles_preview_and_keeps_edit_actions(self):
+        admin_user = get_user_model().objects.create_user(
+            username="product_image_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        product = Product.objects.create(name="Image Detail Product", price=500000)
+        product_image = ProductImage.objects.create(
+            product=product,
+            image="products/product-detail-image.jpg",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:store_productimage_change", args=[product_image.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "productimage_detail.css")
+        self.assertContains(response, 'id="id_product"')
+        self.assertContains(response, 'id="id_image"')
+        self.assertContains(response, 'id="view_id_product"')
+        self.assertContains(response, "product-detail-image.jpg")
+        self.assertContains(response, "Xem trước")
+        self.assertContains(response, "Thông tin hệ thống")
+        self.assertContains(response, "Lưu lại")
+        self.assertContains(response, "Xóa")
+
 
 class OrderAdminPresentationTests(TestCase):
     def test_order_changelist_shows_header_and_status_badges(self):
@@ -727,8 +1058,113 @@ class OrderAdminPresentationTests(TestCase):
         self.assertContains(response, "order-status-badge--processing")
         self.assertContains(response, "order-customer@example.com")
 
+    def test_order_change_form_uses_styled_sections_and_preserves_controls(self):
+        admin_user = get_user_model().objects.create_user(
+            username="order_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        customer = User.objects.create(
+            name="Order Detail Customer",
+            email="order-detail@example.com",
+            password="unused",
+            phone="0123456789",
+        )
+        order = Order.objects.create(
+            user=customer,
+            customer_name=customer.name,
+            customer_email=customer.email,
+            customer_phone=customer.phone,
+            customer_address="Order detail address",
+            total_amount=750000,
+            payment_method="COD",
+            payment_status="unpaid",
+            status="processing",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:store_order_change", args=[order.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "order_detail.css")
+        self.assertContains(response, 'id="id_payment_method"')
+        self.assertContains(response, 'id="id_payment_status"')
+        self.assertContains(response, 'id="id_status"')
+        self.assertContains(response, 'id="id_total_amount"')
+        self.assertContains(response, 'id="id_cancel_reason"')
+        self.assertContains(response, "Sản phẩm đơn hàng")
+        self.assertContains(response, "Chờ xác nhận thanh toán")
+        self.assertContains(response, "Lưu lại")
+
+
+class UserAddressAdminPresentationTests(TestCase):
+    def test_user_address_change_form_uses_styled_fields_and_preserves_actions(self):
+        admin_user = get_user_model().objects.create_user(
+            username="user_address_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        customer = User.objects.create(
+            name="Address Detail Customer",
+            email="address-detail@example.com",
+            phone="0123456789",
+            address="Home Street",
+            password="test-password",
+        )
+        user_address = UserAddress.objects.create(
+            user=customer,
+            label="Nhà riêng",
+            address="123 Test Street",
+            is_default=True,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:store_useraddress_change", args=[user_address.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "useraddress_detail.css")
+        self.assertContains(response, 'id="id_user"')
+        self.assertContains(response, 'id="id_label"')
+        self.assertContains(response, 'id="id_address"')
+        self.assertContains(response, 'id="id_is_default"')
+        self.assertContains(response, 'id="change_id_user"')
+        self.assertContains(response, "123 Test Street")
+        self.assertContains(response, "Lưu và tiếp tục chỉnh sửa")
+        self.assertContains(response, "Xóa")
+
 
 class ContactMessageAdminPresentationTests(TestCase):
+    def test_contact_detail_uses_the_styled_view_and_keeps_status_controls(self):
+        admin_user = get_user_model().objects.create_user(
+            username="contact_detail_admin",
+            password="admin-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        contact = ContactMessage.objects.create(
+            name="Detail Customer",
+            email="detail@example.com",
+            phone="0123456789",
+            address="Test address",
+            message="Please call me about my order.",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:store_contactmessage_change", args=[contact.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "contactmessage_detail.css")
+        self.assertContains(response, "Please call me about my order.")
+        self.assertContains(response, 'name="is_read"')
+        self.assertContains(response, 'name="is_responded"')
+        self.assertContains(response, 'name="_save"')
+
     def test_contact_changelist_shows_inbox_header_and_status_badges(self):
         admin_user = get_user_model().objects.create_user(
             username="contact_inbox_admin",
@@ -995,9 +1431,17 @@ class AdminDashboardProductStatsTests(TestCase):
         self.assertContains(response, "product-ai-refresh-button")
         self.assertContains(response, reverse("admin:refresh_product_ai"))
         self.assertContains(response, reverse("admin:admin_ai_chat"))
+        self.assertContains(response, 'class="product-ai-chat-widget"')
+        self.assertContains(response, 'class="product-ai-chat-toggle"')
+        self.assertContains(response, 'id="product-ai-chat-panel"')
+        self.assertContains(response, 'aria-expanded="false"')
         self.assertContains(response, "product-insights-grid")
         self.assertNotContains(response, "product-rating-total")
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertEqual(response.context["selected_mode"], "completed_revenue")
+        self.assertContains(response, 'data-selected-mode="completed_revenue"')
+        self.assertNotContains(response, "revenue-date-picker")
+        self.assertNotContains(response, "Chọn ngày để xem doanh thu:")
         self.assertEqual(
             self.client.get(reverse("admin:refresh_product_ai")).status_code,
             405,
@@ -1016,6 +1460,22 @@ class AdminDashboardProductStatsTests(TestCase):
             fetch_redirect_response=False,
         )
         self.ai_recommendations_mock.assert_called_with({}, force_refresh=True)
+
+    def test_legacy_revenue_mode_defaults_to_completed_revenue_chart(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_legacy_revenue_mode",
+            password="admin-revenue-test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username=staff_user.username, password="admin-revenue-test-password")
+
+        response = self.client.get(reverse("admin:index"), {"mode": "revenue"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["selected_mode"], "completed_revenue")
+        self.assertContains(response, 'data-selected-mode="completed_revenue"')
+        self.assertNotContains(response, "revenue-date-picker")
 
     def test_dashboard_ai_refresh_returns_json_for_partial_update(self):
         staff_user = get_user_model().objects.create_user(
@@ -2333,3 +2793,348 @@ class ProductComparisonTests(TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, f'data-product-id="{self.phones[0].id}"')
+
+
+class ProductFavoriteAndRecentlyViewedTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(
+            name="Favorite User",
+            email="favorite@example.com",
+            password="password",
+            phone="0900000000",
+        )
+        self.product = Product.objects.create(
+            name="Favorite Phone",
+            price=1000000,
+            category="smartphone",
+        )
+        self.other_product = Product.objects.create(
+            name="Recently Viewed Tablet",
+            price=2000000,
+            category="tablet",
+        )
+        session = self.client.session
+        session["user_id"] = self.user.id
+        session["user_name"] = self.user.name
+        session.save()
+
+    def test_user_can_add_and_remove_favorite(self):
+        toggle_url = reverse("toggle_favorite", args=[self.product.id])
+
+        add_response = self.client.post(toggle_url, {"next": reverse("product_list")})
+        self.assertRedirects(add_response, reverse("product_list"))
+        self.assertTrue(
+            ProductFavorite.objects.filter(user=self.user, product=self.product).exists()
+        )
+
+        favorites_response = self.client.get(reverse("favorite_products"))
+        self.assertContains(favorites_response, self.product.name)
+        self.assertContains(favorites_response, "Đã yêu thích")
+
+        remove_response = self.client.post(toggle_url, {"next": reverse("favorite_products")})
+        self.assertRedirects(remove_response, reverse("favorite_products"))
+        self.assertFalse(
+            ProductFavorite.objects.filter(user=self.user, product=self.product).exists()
+        )
+
+    def test_favorite_toggle_requires_login(self):
+        self.client.cookies.clear()
+        session = self.client.session
+        session.flush()
+
+        response = self.client.post(reverse("toggle_favorite", args=[self.product.id]))
+
+        self.assertRedirects(response, reverse("login"))
+        self.assertFalse(ProductFavorite.objects.exists())
+
+    def test_product_detail_tracks_recently_viewed_products_in_session(self):
+        self.client.get(reverse("product_detail", args=[self.product.id]))
+        response = self.client.get(reverse("product_detail", args=[self.other_product.id]))
+
+        self.assertContains(response, "Sản phẩm đã xem gần đây")
+        self.assertContains(response, self.product.name)
+        self.assertEqual(
+            self.client.session["recently_viewed_product_ids"],
+            [self.other_product.id, self.product.id],
+        )
+
+
+class ProductListingSortTests(TestCase):
+    def test_best_selling_sort_uses_completed_order_quantities(self):
+        best_seller = Product.objects.create(
+            name="Best Seller",
+            price=1000000,
+            category="smartphone",
+        )
+        lower_seller = Product.objects.create(
+            name="Lower Seller",
+            price=1000000,
+            category="smartphone",
+        )
+        cancelled_order = Order.objects.create(
+            user=User.objects.create(
+                name="Sort Customer",
+                email="sort-customer@example.com",
+                password="password",
+                phone="0900000000",
+            ),
+            customer_name="Sort Customer",
+            customer_email="sort-customer@example.com",
+            customer_phone="0900000000",
+            customer_address="Test address",
+            total_amount=1000000,
+            status="cancelled",
+        )
+        completed_order = Order.objects.create(
+            user=cancelled_order.user,
+            customer_name="Sort Customer",
+            customer_email="sort-customer@example.com",
+            customer_phone="0900000000",
+            customer_address="Test address",
+            total_amount=1000000,
+            status="completed",
+        )
+        OrderItem.objects.create(
+            order=cancelled_order,
+            product=best_seller,
+            product_name=best_seller.name,
+            price=best_seller.price,
+            quantity=20,
+            subtotal=best_seller.price * 20,
+        )
+        OrderItem.objects.create(
+            order=completed_order,
+            product=best_seller,
+            product_name=best_seller.name,
+            price=best_seller.price,
+            quantity=4,
+            subtotal=best_seller.price * 4,
+        )
+        OrderItem.objects.create(
+            order=completed_order,
+            product=lower_seller,
+            product_name=lower_seller.name,
+            price=lower_seller.price,
+            quantity=2,
+            subtotal=lower_seller.price * 2,
+        )
+
+        response = self.client.get(
+            reverse("product_list"),
+            {"category": "smartphone", "sort": "best_selling"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context["products"].values_list("pk", flat=True))[:2],
+            [best_seller.pk, lower_seller.pk],
+        )
+
+
+class ProductReviewEligibilityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(
+            name="Review Customer",
+            email="review-customer@example.com",
+            password="password",
+            phone="0900000000",
+        )
+        self.product = Product.objects.create(
+            name="Review Phone",
+            price=1000000,
+            category="smartphone",
+        )
+        self.order = Order.objects.create(
+            user=self.user,
+            customer_name=self.user.name,
+            customer_email=self.user.email,
+            customer_phone=self.user.phone,
+            customer_address="Test address",
+            total_amount=self.product.price,
+        )
+        OrderItem.objects.create(
+            order=self.order,
+            product=self.product,
+            product_name=self.product.name,
+            price=self.product.price,
+            quantity=1,
+            subtotal=self.product.price,
+        )
+        session = self.client.session
+        session["user_id"] = self.user.pk
+        session["user_name"] = self.user.name
+        session.save()
+
+    def test_customer_cannot_review_before_delivery(self):
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {"rating": "5", "comment": "Good phone"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "sau khi đã nhận sản phẩm này")
+
+    def test_customer_can_review_after_delivery(self):
+        self.order.status = "delivered_received_payment"
+        self.order.save(update_fields=["status"])
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {"rating": "5", "comment": "Good phone"},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("product_detail", args=[self.product.pk]),
+        )
+        self.assertTrue(
+            Review.objects.filter(
+                product=self.product,
+                user=self.user,
+                rating=5,
+                comment="Good phone",
+            ).exists()
+        )
+
+
+class ReviewMediaUploadTests(TestCase):
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media_dir.cleanup)
+        self.settings(MEDIA_ROOT=self.media_dir.name)
+
+        self.user = User.objects.create(
+            name="Review Media Customer",
+            email="review-media@example.com",
+            password="password",
+            phone="0900000000",
+        )
+        self.product = Product.objects.create(
+            name="Review Media Phone",
+            price=1000000,
+            category="smartphone",
+        )
+        self.order = Order.objects.create(
+            user=self.user,
+            customer_name=self.user.name,
+            customer_email=self.user.email,
+            customer_phone=self.user.phone,
+            customer_address="Test address",
+            total_amount=self.product.price,
+            status="completed",
+        )
+        OrderItem.objects.create(
+            order=self.order,
+            product=self.product,
+            product_name=self.product.name,
+            price=self.product.price,
+            quantity=1,
+            subtotal=self.product.price,
+        )
+        session = self.client.session
+        session["user_id"] = self.user.pk
+        session["user_name"] = self.user.name
+        session.save()
+
+    @staticmethod
+    def make_image_upload(name="review.jpg"):
+        image_buffer = BytesIO()
+        Image.new("RGB", (4, 4), color="blue").save(image_buffer, format="JPEG")
+        return SimpleUploadedFile(
+            name,
+            image_buffer.getvalue(),
+            content_type="image/jpeg",
+        )
+
+    def test_customer_can_attach_images_and_video_to_review(self):
+        image = self.make_image_upload()
+        video = SimpleUploadedFile(
+            "review.mp4",
+            b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isom",
+            content_type="video/mp4",
+        )
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "images": [image],
+                "videos": [video],
+            },
+            follow=True,
+        )
+
+        review = Review.objects.get(product=self.product, user=self.user)
+        video_media = review.media_files.get(media_type="video")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(review.media_files.order_by("media_type").values_list("media_type", flat=True)),
+            ["image", "video"],
+        )
+        self.assertContains(response, "review-media-gallery")
+        self.assertContains(response, "review-media-trigger")
+        self.assertContains(response, 'data-review-media-kind="video"', html=False)
+        self.assertContains(response, "review-media-dialog")
+        self.assertContains(response, "review-media-dialog-stage")
+        self.assertContains(response, 'aria-label="Ảnh hoặc video trước"', html=False)
+        self.assertContains(response, 'aria-label="Ảnh hoặc video tiếp theo"', html=False)
+        self.assertContains(response, "data-review-video-duration")
+        self.assertContains(response, "<video", html=False)
+        self.assertTrue(video_media.file.name.endswith(".mp4"))
+        self.assertContains(response, ".mp4")
+
+    def test_review_rejects_non_image_upload(self):
+        invalid_image = SimpleUploadedFile(
+            "not-an-image.jpg",
+            b"not an image",
+            content_type="image/jpeg",
+        )
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "images": [invalid_image],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "Ảnh tải lên không hợp lệ hoặc đã bị hỏng.")
+
+    def test_review_rejects_video_with_invalid_file_signature(self):
+        invalid_video = SimpleUploadedFile(
+            "review.mp4",
+            b"not a real video",
+            content_type="video/mp4",
+        )
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "videos": [invalid_video],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "Video phải là tệp MP4 hoặc WebM hợp lệ.")
+
+    def test_review_rejects_more_than_five_images(self):
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "images": [self.make_image_upload(f"review-{index}.jpg") for index in range(6)],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "Bạn chỉ có thể tải lên tối đa 5 ảnh.")

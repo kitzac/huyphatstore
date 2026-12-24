@@ -1,0 +1,226 @@
+body.model-loyaltypointtransaction.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-loyaltypointtransaction.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(221, 214, 254, 0.85);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(196, 181, 253, 0.25), transparent 34%),
+        linear-gradient(120deg, #24164b 0%, #4c1d95 58%, #6d28d9 100%);
+    box-shadow: 0 16px 36px rgba(109, 40, 217, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border-radius: 10px;
+    background: #f3e8ff;
+    box-shadow: none;
+    color: #6b21a8;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main form {
+    overflow: hidden;
+    padding: 18px;
+    border: 1px solid #e4d8f6;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(243, 232, 255, 0.7), transparent 32%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(46, 16, 101, 0.08);
+}
+
+body.model-loyaltypointtransaction.change-form #content-main fieldset.module.aligned {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main fieldset.module.aligned > h2,
+body.model-loyaltypointtransaction.change-form #content-main fieldset.module.aligned > .description {
+    grid-column: 1 / -1;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main fieldset.module.aligned > h2 {
+    min-height: 52px;
+    padding: 15px 19px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(120deg, #6d28d9, #7c3aed);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main fieldset.module.aligned > .description {
+    margin: -4px 0 0;
+    color: #64748b;
+    font-size: 12px;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .form-row > div {
+    height: 100%;
+    padding: 15px 16px;
+    border: 1px solid #e9e3f2;
+    border-radius: 13px;
+    background: rgba(250, 248, 255, 0.94);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .form-row > div:hover {
+    transform: translateY(-1px);
+    border-color: #d8b4fe;
+    box-shadow: 0 8px 18px rgba(109, 40, 217, 0.07);
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .form-row .flex-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .form-row label {
+    width: auto;
+    padding: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .form-row .readonly {
+    min-width: 0;
+    padding: 0;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .field-transaction_type > div {
+    border-color: #ddd6fe;
+    background: linear-gradient(135deg, #f5f3ff, #faf5ff);
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .field-transaction_type .readonly {
+    color: #6d28d9;
+    font-weight: 800;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .field-user .readonly,
+body.model-loyaltypointtransaction.change-form #content-main .field-customer_coupon .readonly,
+body.model-loyaltypointtransaction.change-form #content-main .field-order .readonly {
+    color: #5b21b6;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .field-points > div {
+    border-color: #c4b5fd;
+    background: linear-gradient(135deg, #f5f3ff, #ede9fe);
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .field-points .readonly {
+    color: #5b21b6;
+    font-size: 24px;
+    font-weight: 850;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .field-qualifying_amount .readonly {
+    color: #047857;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .submit-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .submit-row a.closelink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 22px;
+    border: 1px solid #ddd6fe;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #5b21b6 !important;
+    font-size: 13px;
+    font-weight: 750;
+    text-decoration: none;
+    transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+body.model-loyaltypointtransaction.change-form #content-main .submit-row a.closelink:hover {
+    transform: translateY(-1px);
+    border-color: #c4b5fd;
+    background: #faf5ff;
+}
+
+@media (max-width: 760px) {
+    body.model-loyaltypointtransaction.change-form #content {
+        padding: 16px;
+    }
+
+    body.model-loyaltypointtransaction.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-loyaltypointtransaction.change-form #content-main form {
+        padding: 12px;
+    }
+
+    body.model-loyaltypointtransaction.change-form #content-main fieldset.module.aligned {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+}

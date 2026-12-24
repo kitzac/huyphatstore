@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="admin-feature-header admin-feature-header--coupons" aria-labelledby="admin-feature-title">
+    <div class="admin-feature-copy">
+        <span class="admin-feature-eyebrow">ƯU ĐÃI &amp; KHUYẾN MÃI</span>
+        <h1 id="admin-feature-title">Quản lý mã giảm giá</h1>
+        <p>Tạo mã, thiết lập điều kiện áp dụng và theo dõi lượt sử dụng.</p>
+    </div>
+    <div class="admin-feature-count" aria-live="polite">
+        <span class="admin-feature-count-value">{{ cl.result_count }}</span>
+        <span>mã giảm giá</span>
+    </div>
+</section>
+{% endblock %}

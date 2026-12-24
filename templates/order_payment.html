@@ -945,6 +945,33 @@
                     </div>
                 </dl>
 
+                {% if order.subtotal_amount %}
+                <div class="payment-order-items">
+                    <div class="payment-order-item">
+                        <span>Tiền hàng</span>
+                        <strong>{{ order.subtotal_amount|money }}</strong>
+                    </div>
+                    {% if order.rank_discount_amount %}
+                    <div class="payment-order-item">
+                        <span>Ưu đãi hạng {{ order.rank_discount_percent }}%</span>
+                        <strong>-{{ order.rank_discount_amount|money }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if order.coupon_discount_amount %}
+                    <div class="payment-order-item">
+                        <span>Mã {{ order.coupon.code }}</span>
+                        <strong>-{{ order.coupon_discount_amount|money }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if order.points_discount_amount %}
+                    <div class="payment-order-item">
+                        <span>Dùng {{ order.points_redeemed }} điểm</span>
+                        <strong>-{{ order.points_discount_amount|money }}</strong>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
                 <div class="payment-order-total">
                     <span>Tổng thanh toán</span>
                     <strong>{{ order.total_amount|money }}</strong>

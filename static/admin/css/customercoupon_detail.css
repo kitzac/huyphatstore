@@ -1,0 +1,207 @@
+body.model-customercoupon.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-customercoupon.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(199, 210, 254, 0.9);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(167, 139, 250, 0.23), transparent 34%),
+        linear-gradient(120deg, #312e81 0%, #4338ca 58%, #7c3aed 100%);
+    box-shadow: 0 16px 36px rgba(67, 56, 202, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-customercoupon.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-customercoupon.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-customercoupon.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    background: #eef2ff;
+    box-shadow: none;
+    color: #4338ca;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-customercoupon.change-form #content-main form {
+    overflow: hidden;
+    padding: 20px;
+    border: 1px solid #e0e7ff;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(238, 242, 255, 0.74), transparent 34%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(49, 46, 129, 0.08);
+}
+
+body.model-customercoupon.change-form #content-main fieldset.module.aligned {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-customercoupon.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-customercoupon.change-form #content-main .form-row > div {
+    height: 100%;
+    padding: 17px;
+    border: 1px solid #e0e7ff;
+    border-radius: 13px;
+    background: rgba(248, 250, 255, 0.96);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.model-customercoupon.change-form #content-main .form-row > div:hover {
+    transform: translateY(-1px);
+    border-color: #c7d2fe;
+    box-shadow: 0 8px 18px rgba(67, 56, 202, 0.07);
+}
+
+body.model-customercoupon.change-form #content-main .form-row .flex-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+body.model-customercoupon.change-form #content-main .form-row label {
+    width: auto;
+    padding: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.model-customercoupon.change-form #content-main .form-row .readonly {
+    min-width: 0;
+    color: #1e293b;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+body.model-customercoupon.change-form #content-main .field-user > div,
+body.model-customercoupon.change-form #content-main .field-coupon > div {
+    border-color: #c7d2fe;
+    background: linear-gradient(135deg, #eef2ff, #ffffff);
+}
+
+body.model-customercoupon.change-form #content-main .field-user a,
+body.model-customercoupon.change-form #content-main .field-coupon a {
+    color: #4338ca;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+body.model-customercoupon.change-form #content-main .field-user a:hover,
+body.model-customercoupon.change-form #content-main .field-coupon a:hover {
+    text-decoration: underline;
+}
+
+body.model-customercoupon.change-form #content-main .field-status > div {
+    border-color: #cbd5e1;
+    background: linear-gradient(135deg, #f1f5f9, #ffffff);
+}
+
+body.model-customercoupon.change-form #content-main .field-status .readonly {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+body.model-customercoupon.change-form #content-main .submit-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 18px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.model-customercoupon.change-form #content-main .submit-row a.closelink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 22px;
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    background: linear-gradient(120deg, #4338ca, #6d28d9);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 750;
+    text-decoration: none;
+    transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+body.model-customercoupon.change-form #content-main .submit-row a.closelink:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px rgba(67, 56, 202, 0.2);
+}
+
+@media (max-width: 760px) {
+    body.model-customercoupon.change-form #content {
+        padding: 16px;
+    }
+
+    body.model-customercoupon.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-customercoupon.change-form #content-main form {
+        padding: 12px;
+    }
+
+    body.model-customercoupon.change-form #content-main fieldset.module.aligned {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+}

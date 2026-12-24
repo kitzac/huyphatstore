@@ -7,15 +7,38 @@ from django import forms
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Count, F, Q, Min, Max, Prefetch
+from django.db.models import Avg, Count, F, Q, Min, Max, Prefetch, Sum, Value
+from django.db.models.functions import Coalesce
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
-from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, Review, User, UserAddress
+from .models import (
+    Brand,
+    ContactMessage,
+    Coupon,
+    CustomerCoupon,
+    Order,
+    OrderItem,
+    PaymentTransaction,
+    Product,
+    ProductFavorite,
+    Review,
+    ReviewMedia,
+    User,
+    UserAddress,
+)
 from .services.chatbot_ai import generate_chatbot_reply
+from .services.loyalty import (
+    RANK_TIERS,
+    exchange_points_for_coupon,
+    get_checkout_benefits,
+    get_loyalty_summary,
+)
 from .services.vietqr import (
     ACCOUNT_NAME,
     ACCOUNT_NUMBER,
@@ -28,8 +51,105 @@ from .services.order_payments import (
     expire_order_if_due,
     expire_unpaid_online_orders,
 )
+from .services.inventory import (
+    InsufficientStock,
+    create_order_with_stock,
+    preview_checkout_coupon,
+)
 
 MAX_PAYMENT_PROOF_SIZE = 5 * 1024 * 1024
+MAX_REVIEW_IMAGES = 5
+MAX_REVIEW_IMAGE_SIZE = 5 * 1024 * 1024
+MAX_REVIEW_VIDEOS = 1
+MAX_REVIEW_VIDEO_SIZE = 25 * 1024 * 1024
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.ImageField):
+    widget = MultipleFileInput
+
+    def __init__(self, *args, **kwargs):
+        error_messages = kwargs.pop("error_messages", {})
+        error_messages.setdefault(
+            "invalid_image",
+            "Ảnh tải lên không hợp lệ hoặc đã bị hỏng.",
+        )
+        super().__init__(*args, error_messages=error_messages, **kwargs)
+
+    def clean(self, data, initial=None):
+        files = data if isinstance(data, (list, tuple)) else [data] if data else []
+        if len(files) > MAX_REVIEW_IMAGES:
+            raise forms.ValidationError(
+                f"Bạn chỉ có thể tải lên tối đa {MAX_REVIEW_IMAGES} ảnh."
+            )
+
+        cleaned_files = []
+        for upload in files:
+            cleaned_file = super().clean(upload, initial)
+            if cleaned_file.size > MAX_REVIEW_IMAGE_SIZE:
+                raise forms.ValidationError("Mỗi ảnh không được vượt quá 5 MB.")
+
+            extension = cleaned_file.name.rsplit(".", 1)[-1].lower()
+            image_format = getattr(getattr(cleaned_file, "image", None), "format", "")
+            supported_formats = {
+                "jpg": "JPEG",
+                "jpeg": "JPEG",
+                "png": "PNG",
+                "webp": "WEBP",
+            }
+            if supported_formats.get(extension) != image_format:
+                raise forms.ValidationError(
+                    "Ảnh phải có định dạng JPG, PNG hoặc WebP hợp lệ."
+                )
+            cleaned_files.append(cleaned_file)
+        return cleaned_files
+
+
+class MultipleVideoField(forms.FileField):
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        files = data if isinstance(data, (list, tuple)) else [data] if data else []
+        if len(files) > MAX_REVIEW_VIDEOS:
+            raise forms.ValidationError(
+                f"Bạn chỉ có thể tải lên tối đa {MAX_REVIEW_VIDEOS} video."
+            )
+
+        cleaned_files = []
+        for upload in files:
+            cleaned_file = super().clean(upload, initial)
+            if cleaned_file.size > MAX_REVIEW_VIDEO_SIZE:
+                raise forms.ValidationError("Video không được vượt quá 25 MB.")
+
+            extension = cleaned_file.name.rsplit(".", 1)[-1].lower()
+            position = cleaned_file.tell()
+            header = cleaned_file.read(12)
+            cleaned_file.seek(position)
+            is_mp4 = extension == "mp4" and header[4:8] == b"ftyp"
+            is_webm = extension == "webm" and header.startswith(b"\x1aE\xdf\xa3")
+            if not (is_mp4 or is_webm):
+                raise forms.ValidationError(
+                    "Video phải là tệp MP4 hoặc WebM hợp lệ."
+                )
+            cleaned_files.append(cleaned_file)
+        return cleaned_files
+
+
+class ReviewSubmissionForm(forms.Form):
+    rating = forms.ChoiceField(
+        choices=[(str(value), f"{value} sao") for value in range(5, 0, -1)],
+        label="Số sao",
+    )
+    comment = forms.CharField(
+        strip=True,
+        widget=forms.Textarea,
+        label="Bình luận",
+    )
+    images = MultipleImageField(required=False, label="Ảnh")
+    videos = MultipleVideoField(required=False, label="Video")
 
 
 class VietQRTransferReportForm(forms.Form):
@@ -151,7 +271,17 @@ def product_list(request):
     if max_price.isdigit():
         products = products.filter(price__lte=int(max_price))
 
-    if sort_by == 'price_asc':
+    if sort_by == 'best_selling':
+        products = products.annotate(
+            units_sold=Coalesce(
+                Sum(
+                    'orderitem__quantity',
+                    filter=Q(orderitem__order__status='completed'),
+                ),
+                Value(0),
+            )
+        ).order_by('-units_sold', '-created_at')
+    elif sort_by == 'price_asc':
         products = products.order_by('price')
     elif sort_by == 'price_desc':
         products = products.order_by('-price')
@@ -874,12 +1004,169 @@ def info(request):
 
     user_name = request.session.get('user_name', None)
     reviews = Review.objects.filter(user=user).select_related('product').order_by('-created_at')
+    now = timezone.now()
+    reward_offers = Coupon.objects.filter(
+        is_active=True,
+        points_cost__gt=0,
+    ).filter(
+        Q(starts_at__isnull=True) | Q(starts_at__lte=now),
+    ).filter(
+        Q(ends_at__isnull=True) | Q(ends_at__gte=now),
+    ).annotate(
+        user_exchange_count=Count(
+            "customer_coupons",
+            filter=Q(customer_coupons__user=user),
+        ),
+        available_voucher_count=Count(
+            "customer_coupons",
+            filter=Q(customer_coupons__status="available"),
+        ),
+    ).order_by("points_cost", "code")
+    for offer in reward_offers:
+        offer.can_exchange = (
+            offer.user_exchange_count < offer.max_exchange_per_user
+            and (
+                offer.exchange_limit is None
+                or offer.exchanged_count < offer.exchange_limit
+            )
+            and (
+                offer.usage_limit is None
+                or offer.uses_count + offer.available_voucher_count < offer.usage_limit
+            )
+        )
+    customer_coupons = CustomerCoupon.objects.filter(
+        user=user,
+    ).select_related("coupon").order_by("-created_at", "-id")[:10]
+    for customer_coupon in customer_coupons:
+        coupon = customer_coupon.coupon
+        is_expired = (
+            not coupon.is_active
+            or (coupon.ends_at and now > coupon.ends_at)
+        )
+        customer_coupon.status_text = (
+            "Hết hạn"
+            if customer_coupon.status == "available" and is_expired
+            else customer_coupon.get_status_display()
+        )
 
     return render(request, 'info.html', {
         'user': user,
         'user_name': user_name,
         'reviews': reviews,
+        'loyalty': get_loyalty_summary(user),
+        'loyalty_tiers': RANK_TIERS,
+        'reward_offers': reward_offers,
+        'customer_coupons': customer_coupons,
     })
+
+
+@require_POST
+def checkout_benefit_preview(request):
+    user = get_logged_in_user(request)
+    if not user:
+        return JsonResponse({"error": "Vui lòng đăng nhập để xem ưu đãi."}, status=401)
+
+    coupon_code = request.POST.get("coupon_code", "").strip()
+    subtotal_raw = request.POST.get("subtotal_amount", "").strip()
+    if not subtotal_raw.isdigit():
+        return JsonResponse({"error": "Giá trị đơn hàng không hợp lệ."}, status=400)
+
+    checkout_items = None
+    items_raw = request.POST.get("items", "").strip()
+    if items_raw:
+        try:
+            raw_items = json.loads(items_raw)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Danh sách sản phẩm không hợp lệ."}, status=400)
+        if not isinstance(raw_items, list) or not raw_items:
+            return JsonResponse({"error": "Danh sách sản phẩm không hợp lệ."}, status=400)
+        checkout_items = []
+        for item in raw_items:
+            if (
+                not isinstance(item, list)
+                or len(item) != 2
+                or isinstance(item[0], bool)
+                or isinstance(item[1], bool)
+                or not isinstance(item[0], int)
+                or not isinstance(item[1], int)
+                or item[0] < 1
+                or item[1] < 1
+            ):
+                return JsonResponse({"error": "Danh sách sản phẩm không hợp lệ."}, status=400)
+            checkout_items.append((item[0], item[1]))
+
+    try:
+        discount_amount = preview_checkout_coupon(
+            user=user,
+            coupon_code=coupon_code,
+            subtotal_amount=int(subtotal_raw),
+            items=checkout_items,
+        )
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+
+    return JsonResponse({"discount_amount": discount_amount})
+
+
+def _available_checkout_vouchers(user, subtotal_amount, items):
+    now = timezone.now()
+    voucher_queryset = CustomerCoupon.objects.filter(
+        user=user,
+        status="available",
+        coupon__is_active=True,
+        coupon__points_cost__isnull=False,
+    ).filter(
+        Q(coupon__starts_at__isnull=True) | Q(coupon__starts_at__lte=now),
+        Q(coupon__ends_at__isnull=True) | Q(coupon__ends_at__gte=now),
+    ).filter(
+        Q(coupon__usage_limit__isnull=True)
+        | Q(coupon__uses_count__lt=F("coupon__usage_limit"))
+    ).select_related("coupon").order_by("-created_at", "-id")
+    requested_quantities = {}
+    for product_id, quantity in items:
+        requested_quantities[product_id] = (
+            requested_quantities.get(product_id, 0) + quantity
+        )
+    products = Product.objects.in_bulk(requested_quantities)
+
+    eligible_vouchers = []
+    for customer_coupon in voucher_queryset:
+        coupon = customer_coupon.coupon
+        eligible_subtotal = subtotal_amount
+        if coupon.applicable_category:
+            eligible_subtotal = sum(
+                product.price * requested_quantities[product.pk]
+                for product in products.values()
+                if product.category == coupon.applicable_category
+            )
+        if (
+            eligible_subtotal > 0
+            and eligible_subtotal >= coupon.minimum_order_amount
+        ):
+            eligible_vouchers.append(customer_coupon)
+    return eligible_vouchers
+
+
+@require_POST
+def exchange_reward_coupon(request, coupon_id):
+    user = get_logged_in_user(request)
+    if not user:
+        messages.error(request, "Vui lòng đăng nhập để đổi ưu đãi.")
+        return redirect("login")
+
+    try:
+        customer_coupon = exchange_points_for_coupon(user.pk, coupon_id)
+    except Coupon.DoesNotExist:
+        messages.error(request, "Ưu đãi không tồn tại.")
+    except ValueError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f"Đổi ưu đãi {customer_coupon.coupon.code} thành công. "
+            "Điểm đã đổi không được hoàn lại; voucher còn hiệu lực sẽ được trả vào kho nếu đơn bị hủy.",
+        )
+    return redirect("info")
 
 
 def edit_profile(request):
@@ -1054,16 +1341,29 @@ def product_detail(request, product_id):
     user_name = request.session.get('user_name', None)
     user = get_logged_in_user(request)
     rating_filter = request.GET.get('rating_filter')
+    review_form = ReviewSubmissionForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+    )
 
     try:
         product = Product.objects.get(id=product_id)
+        recent_product_ids = request.session.get("recently_viewed_product_ids", [])
+        if not isinstance(recent_product_ids, list):
+            recent_product_ids = []
+        recent_product_ids = [
+            viewed_id for viewed_id in recent_product_ids
+            if isinstance(viewed_id, int) and viewed_id != product.id
+        ]
+        request.session["recently_viewed_product_ids"] = [product.id, *recent_product_ids[:6]]
+        request.session.modified = True
 
         has_purchased_product = False
         if user:
             has_purchased_product = Order.objects.filter(
                 user=user,
                 items__product=product,
-                status__in=['processing', 'shipped', 'completed'],
+                status__in=['delivered_received_payment', 'completed'],
             ).exists()
 
         if request.method == 'POST':
@@ -1072,27 +1372,30 @@ def product_detail(request, product_id):
                 return redirect('login')
 
             if not has_purchased_product:
-                messages.error(request, 'Bạn chỉ có thể đánh giá sau khi đã mua sản phẩm này.')
+                messages.error(request, 'Bạn chỉ có thể đánh giá sau khi đã nhận sản phẩm này.')
+            elif review_form.is_valid():
+                review = Review.objects.create(
+                    product=product,
+                    user=user,
+                    rating=int(review_form.cleaned_data["rating"]),
+                    comment=review_form.cleaned_data["comment"],
+                )
+                media = [
+                    ReviewMedia(
+                        review=review,
+                        file=upload,
+                        media_type=media_type,
+                    )
+                    for media_type, field_name in (("image", "images"), ("video", "videos"))
+                    for upload in review_form.cleaned_data[field_name]
+                ]
+                ReviewMedia.objects.bulk_create(media)
+                messages.success(request, 'Cảm ơn bạn đã gửi đánh giá!')
+                return redirect(reverse('product_detail', kwargs={'product_id': product_id}))
             else:
-                rating = request.POST.get('rating')
-                comment = request.POST.get('comment', '').strip()
-                if not rating or not comment:
-                    messages.error(request, 'Vui lòng chọn số sao và nhập bình luận.')
-                else:
-                    try:
-                        rating_value = int(rating)
-                        if rating_value < 1 or rating_value > 5:
-                            raise ValueError
-                        Review.objects.create(
-                            product=product,
-                            user=user,
-                            rating=rating_value,
-                            comment=comment,
-                        )
-                        messages.success(request, 'Cảm ơn bạn đã gửi đánh giá!')
-                        return redirect(reverse('product_detail', kwargs={'product_id': product_id}))
-                    except ValueError:
-                        messages.error(request, 'Đánh giá không hợp lệ.')
+                for field_errors in review_form.errors.values():
+                    for error in field_errors:
+                        messages.error(request, error)
 
         # Lấy tất cả ảnh của sản phẩm
         images = product.images.all()
@@ -1100,7 +1403,9 @@ def product_detail(request, product_id):
         # Parse description thành danh sách (key, value)
         specs = _parse_product_specs(product)
 
-        reviews = product.reviews.select_related('user').order_by('-created_at')
+        reviews = product.reviews.select_related('user').prefetch_related(
+            "media_files"
+        ).order_by('-created_at')
         selected_rating_filter = None
         if rating_filter and rating_filter.isdigit():
             selected_rating_filter = int(rating_filter)
@@ -1119,6 +1424,12 @@ def product_detail(request, product_id):
 
         # Lấy sản phẩm liên quan: cùng category, loại bỏ sản phẩm hiện tại
         related_products = Product.objects.filter(category=product.category).exclude(id=product.id).order_by('-created_at')[:6]
+        viewed_products_by_id = Product.objects.in_bulk(recent_product_ids[:6])
+        recently_viewed_products = [
+            viewed_products_by_id[viewed_id]
+            for viewed_id in recent_product_ids[:6]
+            if viewed_id in viewed_products_by_id
+        ]
 
         return render(request, 'product_detail.html', {
             'product': product,
@@ -1131,7 +1442,9 @@ def product_detail(request, product_id):
             'average_rating': average_rating,
             'selected_rating_filter': selected_rating_filter,
             'related_products': related_products,
+            'recently_viewed_products': recently_viewed_products,
             'has_purchased_product': has_purchased_product,
+            'review_form': review_form,
         })
     except Product.DoesNotExist:
         messages.error(request, 'Sản phẩm không tồn tại!')
@@ -1319,6 +1632,49 @@ def get_logged_in_user(request):
     return User.objects.filter(id=user_id).first()
 
 
+def favorite_products(request):
+    user = get_logged_in_user(request)
+    if user is None:
+        messages.info(request, "Vui lòng đăng nhập để xem sản phẩm yêu thích.")
+        return redirect("login")
+
+    products = Product.objects.filter(favorited_by__user=user).order_by(
+        "-favorited_by__created_at"
+    )
+    return render(request, "favorite_products.html", {
+        "products": products,
+        "user_name": user.name,
+    })
+
+
+@require_POST
+def toggle_favorite(request, product_id):
+    user = get_logged_in_user(request)
+    if user is None:
+        messages.info(request, "Vui lòng đăng nhập để lưu sản phẩm yêu thích.")
+        return redirect("login")
+
+    product = get_object_or_404(Product, pk=product_id)
+    favorite, created = ProductFavorite.objects.get_or_create(
+        user=user,
+        product=product,
+    )
+    if created:
+        messages.success(request, "Đã thêm sản phẩm vào danh sách yêu thích.")
+    else:
+        favorite.delete()
+        messages.success(request, "Đã bỏ sản phẩm khỏi danh sách yêu thích.")
+
+    next_url = request.POST.get("next", "")
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect("favorite_products")
+
+
 def save_user_address(user, address, label="", make_default=False):
     address = address.strip()
     saved_address = user.saved_addresses.filter(address__iexact=address).first()
@@ -1373,7 +1729,10 @@ def checkout(request, product_id):
         return redirect('login')
 
     product = get_object_or_404(Product, id=product_id)
-    quantity = int(request.GET.get('quantity', 1))
+    try:
+        quantity = int(request.GET.get('quantity', 1))
+    except (TypeError, ValueError):
+        quantity = 1
     quantity = max(1, quantity)
     saved_addresses = user.saved_addresses.all()
 
@@ -1389,6 +1748,8 @@ def checkout(request, product_id):
         else:
             saved_address = None
         payment_method = request.POST.get('payment_method', 'vietqr').strip()
+        coupon_code = request.POST.get('coupon_code', '')
+        points_to_redeem = request.POST.get('points_to_redeem', '0')
 
         if selected_address_id and selected_address_id != "__new__" and not saved_address:
             messages.error(request, 'Địa chỉ đã chọn không hợp lệ. Vui lòng chọn lại.')
@@ -1397,41 +1758,60 @@ def checkout(request, product_id):
         elif payment_method not in {'vietqr', 'COD'}:
             messages.error(request, 'Phương thức thanh toán không hợp lệ.')
         else:
-            total_amount = int(product.price) * quantity
-            status = 'processing'
-            payment_status = 'unpaid'
-            
-            order = Order.objects.create(
-                user=user,
-                customer_name=customer_name,
-                customer_email=customer_email,
-                customer_phone=customer_phone,
-                customer_address=customer_address,
-                total_amount=total_amount,
-                status=status,
-                payment_method=payment_method,
-                payment_status=payment_status,
-            )
+            try:
+                with transaction.atomic():
+                    order = create_order_with_stock(
+                        user=user,
+                        customer_name=customer_name,
+                        customer_email=customer_email,
+                        customer_phone=customer_phone,
+                        customer_address=customer_address,
+                        payment_method=payment_method,
+                        items=[(product.pk, quantity)],
+                        coupon_code=coupon_code,
+                        points_to_redeem=points_to_redeem,
+                    )
+                    if not saved_address:
+                        save_user_address(user, customer_address)
+            except (InsufficientStock, Product.DoesNotExist) as error:
+                messages.error(request, str(error))
+                return redirect(f"{reverse('checkout', args=[product.pk])}?quantity={quantity}")
+            except ValueError as error:
+                messages.error(request, str(error))
+                return redirect('checkout', product_id=product.pk)
 
-            OrderItem.objects.create(
-                order=order,
-                product=product,
-                product_name=product.name,
-                price=product.price,
-                quantity=quantity,
-                subtotal=total_amount,
-            )
-            if not saved_address:
-                save_user_address(user, customer_address)
-
-            return redirect('order_payment', order_id=order.id)
+            return redirect('order_payment', order_id=order.pk)
 
     total_amount = int(product.price) * quantity
+    checkout_benefits = get_checkout_benefits(user, total_amount)
+    can_checkout = quantity <= product.stock_quantity and product.stock_quantity > 0
     return render(request, 'checkout.html', {
         'product': product,
         'quantity': quantity,
         'total_amount': total_amount,
+        'can_checkout': can_checkout,
+        'cart_items': [{
+            'product_id': product.pk,
+            'name': product.name,
+            'price': product.price,
+            'quantity': quantity,
+            'image': product.image.url if product.image else '',
+            'subtotal': total_amount,
+            'stock_quantity': product.stock_quantity,
+            'available': can_checkout,
+        }],
         'user': user,
+        'checkout_benefits': checkout_benefits,
+        'available_checkout_vouchers': _available_checkout_vouchers(
+            user,
+            total_amount,
+            [(product.pk, quantity)],
+        ),
+        'checkout_items_json': json.dumps([[product.pk, quantity]]),
+        'checkout_back_url': reverse('product_detail', args=[product.pk]),
+        'checkout_back_label': 'Quay lại sản phẩm',
+        'checkout_breadcrumb_label': 'Chi tiết sản phẩm',
+        'checkout_first_step_label': 'Sản phẩm',
         'saved_addresses': saved_addresses,
         'default_address_id': next(
             (str(address.pk) for address in saved_addresses if address.is_default),
@@ -1525,34 +1905,67 @@ def order_list(request):
     })
 
 
+def _current_cart_items(request):
+    cart = get_cart(request)
+    valid_entries = {}
+    for product_id, item in cart.items():
+        if not str(product_id).isdigit() or not isinstance(item, dict):
+            continue
+        try:
+            quantity = int(item.get('quantity', 0))
+        except (TypeError, ValueError):
+            continue
+        if quantity > 0:
+            valid_entries[str(product_id)] = quantity
+
+    products = Product.objects.in_bulk(int(product_id) for product_id in valid_entries)
+    cart_items = []
+    total_amount = 0
+    refreshed_cart = {}
+    all_available = True
+    for product_id, quantity in valid_entries.items():
+        product = products.get(int(product_id))
+        if product is None:
+            continue
+        subtotal = product.price * quantity
+        available = 0 < product.stock_quantity and quantity <= product.stock_quantity
+        all_available = all_available and available
+        refreshed_cart[product_id] = {
+            'name': product.name,
+            'price': str(product.price),
+            'quantity': quantity,
+            'image': product.image.url if product.image else '',
+        }
+        cart_items.append({
+            'product_id': product.pk,
+            'name': product.name,
+            'price': product.price,
+            'quantity': quantity,
+            'image': product.image.url if product.image else '',
+            'subtotal': subtotal,
+            'stock_quantity': product.stock_quantity,
+            'available': available,
+        })
+        total_amount += subtotal
+
+    if refreshed_cart != cart:
+        request.session['cart'] = refreshed_cart
+        request.session.modified = True
+    return cart_items, total_amount, all_available
+
+
 def checkout_cart(request):
     user = get_logged_in_user(request)
     if not user:
         messages.error(request, 'Vui lòng đăng nhập để thanh toán giỏ hàng.')
         return redirect('login')
 
-    cart = get_cart(request)
-    if not cart:
-        messages.error(request, 'Giỏ hàng đang trống.')
+    cart_items, total_amount, all_available = _current_cart_items(request)
+    if not cart_items:
+        messages.error(request, 'Giỏ hàng đang trống hoặc sản phẩm không còn tồn tại.')
         return redirect('view_cart')
 
-    cart_items = []
     saved_addresses = user.saved_addresses.all()
-    total_amount = 0
-    for product_id, item in cart.items():
-        quantity = int(item['quantity'])
-        price = float(item['price'])
-        subtotal = price * quantity
-        cart_items.append({
-            'product_id': int(product_id),
-            'name': item['name'],
-            'price': price,
-            'quantity': quantity,
-            'image': item.get('image', ''),
-            'subtotal': subtotal,
-        })
-        total_amount += subtotal
-
     if request.method == 'POST':
         customer_name = request.POST.get('name', '').strip()
         customer_email = request.POST.get('email', '').strip()
@@ -1565,6 +1978,8 @@ def checkout_cart(request):
         else:
             saved_address = None
         payment_method = request.POST.get('payment_method', 'vietqr').strip()
+        coupon_code = request.POST.get('coupon_code', '')
+        points_to_redeem = request.POST.get('points_to_redeem', '0')
 
         if selected_address_id and selected_address_id != "__new__" and not saved_address:
             messages.error(request, 'Địa chỉ đã chọn không hợp lệ. Vui lòng chọn lại.')
@@ -1572,43 +1987,61 @@ def checkout_cart(request):
             messages.error(request, 'Vui lòng chọn địa chỉ đã lưu hoặc nhập địa chỉ giao hàng mới.')
         elif payment_method not in {'vietqr', 'COD'}:
             messages.error(request, 'Phương thức thanh toán không hợp lệ.')
+        elif not all_available:
+            messages.error(request, 'Giỏ hàng có sản phẩm vượt quá số lượng tồn kho. Vui lòng cập nhật giỏ hàng.')
+            return redirect('view_cart')
         else:
-            status = 'processing'
-            payment_status = 'unpaid'
-            
-            order = Order.objects.create(
-                user=user,
-                customer_name=customer_name,
-                customer_email=customer_email,
-                customer_phone=customer_phone,
-                customer_address=customer_address,
-                total_amount=int(total_amount),
-                status=status,
-                payment_method=payment_method,
-                payment_status=payment_status,
-            )
+            try:
+                with transaction.atomic():
+                    order = create_order_with_stock(
+                        user=user,
+                        customer_name=customer_name,
+                        customer_email=customer_email,
+                        customer_phone=customer_phone,
+                        customer_address=customer_address,
+                        payment_method=payment_method,
+                        items=[
+                            (item['product_id'], item['quantity'])
+                            for item in cart_items
+                        ],
+                        coupon_code=coupon_code,
+                        points_to_redeem=points_to_redeem,
+                    )
+                    if not saved_address:
+                        save_user_address(user, customer_address)
+            except (InsufficientStock, Product.DoesNotExist) as error:
+                messages.error(request, str(error))
+                return redirect('view_cart')
+            except ValueError as error:
+                messages.error(request, str(error))
+                return redirect('checkout_cart')
 
-            for item in cart_items:
-                product = Product.objects.filter(id=item['product_id']).first()
-                OrderItem.objects.create(
-                    order=order,
-                    product=product,
-                    product_name=item['name'],
-                    price=item['price'],
-                    quantity=item['quantity'],
-                    subtotal=item['subtotal'],
-                )
-
-            if not saved_address:
-                save_user_address(user, customer_address)
             request.session['cart'] = {}
             request.session.modified = True
-            return redirect('order_payment', order_id=order.id)
+            return redirect('order_payment', order_id=order.pk)
 
     return render(request, 'checkout_cart.html', {
         'cart_items': cart_items,
         'total_amount': total_amount,
+        'can_checkout': all_available,
         'user': user,
+        'checkout_benefits': get_checkout_benefits(user, total_amount),
+        'available_checkout_vouchers': _available_checkout_vouchers(
+            user,
+            total_amount,
+            [
+                (item['product_id'], item['quantity'])
+                for item in cart_items
+            ],
+        ),
+        'checkout_items_json': json.dumps([
+            [item['product_id'], item['quantity']]
+            for item in cart_items
+        ]),
+        'checkout_back_url': reverse('view_cart'),
+        'checkout_back_label': 'Quay lại giỏ hàng',
+        'checkout_breadcrumb_label': 'Giỏ hàng',
+        'checkout_first_step_label': 'Giỏ hàng',
         'saved_addresses': saved_addresses,
         'default_address_id': next(
             (str(address.pk) for address in saved_addresses if address.is_default),
@@ -1841,81 +2274,92 @@ def retry_vietqr_payment(request, order_id):
 # SHOPPING CART FUNCTIONS
 def get_cart(request):
     """Get cart from session, create if not exists"""
-    if 'cart' not in request.session:
+    if not isinstance(request.session.get('cart'), dict):
         request.session['cart'] = {}
     return request.session['cart']
 
 
 def add_to_cart(request):
     """Add product to cart via AJAX"""
-    from django.http import JsonResponse
-    
-    if request.method == 'POST':
-        import json
-        data = json.loads(request.body)
-        product_id = str(data.get('product_id'))
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Phương thức không hợp lệ.'}, status=405)
+
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({'success': False, 'message': 'Dữ liệu không hợp lệ.'}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({'success': False, 'message': 'Dữ liệu không hợp lệ.'}, status=400)
+
+    try:
+        product_id = int(data.get('product_id'))
         quantity = int(data.get('quantity', 1))
-        
-        # Check if user is logged in
-        user = get_logged_in_user(request)
-        if not user:
-            return JsonResponse({
-                'success': False,
-                'message': 'Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!',
-                'redirect_url': reverse('login')
-            })
-        
+    except (TypeError, ValueError):
+        return JsonResponse({'success': False, 'message': 'Sản phẩm hoặc số lượng không hợp lệ.'}, status=400)
+    if quantity < 1:
+        return JsonResponse({'success': False, 'message': 'Số lượng phải lớn hơn 0.'}, status=400)
+
+    if not get_logged_in_user(request):
+        return JsonResponse({
+            'success': False,
+            'message': 'Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!',
+            'redirect_url': reverse('login'),
+        }, status=401)
+
+    product = Product.objects.filter(pk=product_id).first()
+    if product is None:
+        return JsonResponse({'success': False, 'message': 'Sản phẩm không tồn tại.'}, status=404)
+    if product.stock_quantity == 0:
+        return JsonResponse({'success': False, 'message': 'Sản phẩm hiện đã hết hàng.'}, status=409)
+
+    cart = get_cart(request)
+    cart_key = str(product.pk)
+    existing_item = cart.get(cart_key, {})
+    current_quantity = existing_item.get('quantity', 0) if isinstance(existing_item, dict) else 0
+    try:
+        current_quantity = int(current_quantity)
+    except (TypeError, ValueError):
+        current_quantity = 0
+    requested_total = current_quantity + quantity
+    if requested_total > product.stock_quantity:
+        return JsonResponse({
+            'success': False,
+            'message': f"Chỉ còn {product.stock_quantity} sản phẩm trong kho.",
+            'available_stock': product.stock_quantity,
+        }, status=409)
+
+    cart[cart_key] = {
+        'quantity': requested_total,
+        'name': product.name,
+        'price': str(product.price),
+        'image': product.image.url if product.image else '',
+    }
+    request.session['cart'] = cart
+    request.session.modified = True
+    cart_count = 0
+    for item in cart.values():
+        if not isinstance(item, dict):
+            continue
         try:
-            product = Product.objects.get(id=int(product_id))
-            cart = get_cart(request)
-            
-            if product_id in cart:
-                cart[product_id]['quantity'] += quantity
-            else:
-                cart[product_id] = {
-                    'quantity': quantity,
-                    'name': product.name,
-                    'price': float(product.price),
-                    'image': product.image.url if product.image else ''
-                }
-            
-            request.session['cart'] = cart
-            request.session.modified = True
-            
-            return JsonResponse({
-                'success': True,
-                'message': f'Đã thêm {product.name} vào giỏ hàng!',
-                'cart_count': sum(item['quantity'] for item in cart.values())
-            })
-        except Product.DoesNotExist:
-            return JsonResponse({'success': False, 'message': 'Sản phẩm không tồn tại!'})
-    
-    return JsonResponse({'success': False, 'message': 'Invalid request'})
+            cart_count += max(0, int(item.get("quantity", 0)))
+        except (TypeError, ValueError):
+            continue
+    return JsonResponse({
+        'success': True,
+        'message': f'Đã thêm {product.name} vào giỏ hàng!',
+        'cart_count': cart_count,
+    })
 
 
 def view_cart(request):
     """View shopping cart"""
     user_name = request.session.get('user_name', None)
-    cart = get_cart(request)
-    
-    # Calculate total
-    total_price = sum(float(item['price']) * item['quantity'] for item in cart.values())
-    
-    # Convert cart to list for template
-    cart_items = []
-    for product_id, item in cart.items():
-        cart_items.append({
-            'product_id': product_id,
-            'name': item['name'],
-            'price': item['price'],
-            'quantity': item['quantity'],
-            'image': item['image'],
-            'subtotal': float(item['price']) * item['quantity']
-        })
+    cart_items, total_price, can_checkout = _current_cart_items(request)
     
     return render(request, 'cart.html', {
         'cart_items': cart_items,
         'total_price': total_price,
+        'can_checkout': can_checkout and bool(cart_items),
         'user_name': user_name
     })
 
@@ -1934,34 +2378,52 @@ def remove_from_cart(request, product_id):
 
 def update_cart(request):
     """Update product quantity in cart via AJAX"""
-    from django.http import JsonResponse
-    
-    if request.method == 'POST':
-        import json
-        data = json.loads(request.body)
-        product_id = str(data.get('product_id'))
-        quantity = int(data.get('quantity', 1))
-        
-        cart = get_cart(request)
-        
-        if product_id in cart:
-            if quantity <= 0:
-                del cart[product_id]
-            else:
-                cart[product_id]['quantity'] = quantity
-            
-            request.session['cart'] = cart
-            request.session.modified = True
-            
-            total_price = sum(float(item['price']) * item['quantity'] for item in cart.values())
-            
-            return JsonResponse({
-                'success': True,
-                'total_price': total_price,
-                'cart_count': sum(item['quantity'] for item in cart.values())
-            })
-    
-    return JsonResponse({'success': False})
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Phương thức không hợp lệ.'}, status=405)
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+        product_id = int(data.get('product_id'))
+        quantity = int(data.get('quantity'))
+    except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+        return JsonResponse({'success': False, 'message': 'Sản phẩm hoặc số lượng không hợp lệ.'}, status=400)
+
+    cart = get_cart(request)
+    product_key = str(product_id)
+    if product_key not in cart:
+        return JsonResponse({'success': False, 'message': 'Sản phẩm không có trong giỏ hàng.'}, status=404)
+    if quantity <= 0:
+        del cart[product_key]
+    else:
+        product = Product.objects.filter(pk=product_id).first()
+        if product is None:
+            del cart[product_key]
+        else:
+            current_item = cart.get(product_key, {})
+            try:
+                current_quantity = int(current_item.get('quantity', 0))
+            except (AttributeError, TypeError, ValueError):
+                current_quantity = 0
+            if quantity > product.stock_quantity and quantity >= current_quantity:
+                return JsonResponse({
+                    'success': False,
+                    'message': f"Chỉ còn {product.stock_quantity} sản phẩm trong kho.",
+                    'available_stock': product.stock_quantity,
+                }, status=409)
+            cart[product_key] = {
+                'quantity': quantity,
+                'name': product.name,
+                'price': str(product.price),
+                'image': product.image.url if product.image else '',
+            }
+
+    request.session['cart'] = cart
+    request.session.modified = True
+    cart_items, total_price, _ = _current_cart_items(request)
+    return JsonResponse({
+        'success': True,
+        'total_price': str(total_price),
+        'cart_count': sum(item['quantity'] for item in cart_items),
+    })
 
 
 def clear_cart(request):

@@ -125,6 +125,44 @@ caption {
     text-transform: none;
 }
 
+#nav-sidebar th a,
+#nav-sidebar .inventory-sidebar-link {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+}
+
+#nav-sidebar .nav-item-icon {
+    align-items: center;
+    background: #edf3ff;
+    border: 1px solid #cfe0ff;
+    border-radius: 6px;
+    color: #2d6cdf;
+    display: inline-flex;
+    font-size: 10px;
+    font-weight: 800;
+    height: 18px;
+    justify-content: center;
+    line-height: 1;
+    min-width: 18px;
+    padding: 0 4px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+#nav-sidebar .inventory-history-icon,
+#nav-sidebar .inventory-manage-icon,
+#nav-sidebar .coupon-admin-icon,
+#nav-sidebar .customer-coupon-admin-icon {
+    background: #edf3ff;
+    border-color: #cfe0ff;
+    color: #2d6cdf;
+}
+
+#nav-sidebar .model-inventory-manage th,
+#nav-sidebar .model-inventory-manage td {
+    border-top: 1px solid #e2e8f0;
+}
+
 div.breadcrumbs {
     background: var(--surface);
     border-bottom: 1px solid var(--border);
@@ -394,6 +432,7 @@ form .aligned {
 
 #nav-sidebar tbody th a[href*="paymenttransaction"],
 #nav-sidebar tbody th a[href*="contactmessage"],
+#nav-sidebar tbody th a[href*="loyaltypointtransaction"],
 #nav-sidebar tbody th a[href*="brand"],
 #nav-sidebar tbody th a[href*="/user/"],
 #nav-sidebar tbody th a[href*="product/"],
@@ -406,6 +445,7 @@ form .aligned {
 
 #nav-sidebar tbody th a[href*="paymenttransaction"]::before,
 #nav-sidebar tbody th a[href*="contactmessage"]::before,
+#nav-sidebar tbody th a[href*="loyaltypointtransaction"]::before,
 #nav-sidebar tbody th a[href*="brand"]::before,
 #nav-sidebar tbody th a[href*="/user/"]::before,
 #nav-sidebar tbody th a[href*="product/"]::before,
@@ -428,6 +468,7 @@ form .aligned {
 
 #nav-sidebar tbody th a[href*="paymenttransaction"]::before { content: "◷"; }
 #nav-sidebar tbody th a[href*="contactmessage"]::before { content: "✉"; }
+#nav-sidebar tbody th a[href*="loyaltypointtransaction"]::before { content: "★"; }
 #nav-sidebar tbody th a[href*="brand"]::before { content: "◆"; }
 #nav-sidebar tbody th a[href*="/user/"]::before { content: "♟"; }
 #nav-sidebar tbody th a[href*="product/"]::before { content: "▣"; }
@@ -1782,6 +1823,11 @@ textarea:focus,
 select:focus {
     border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+}
+
+#id_discount_value {
+    max-width: 100%;
+    width: 24rem;
     outline: none;
 }
 
@@ -1850,6 +1896,34 @@ input[type="submit"].default,
     justify-content: flex-end;
     margin: 18px 0 0;
     padding: 14px;
+}
+
+.submit-row a.closelink {
+    align-items: center;
+    background: var(--primary);
+    border: 1px solid var(--primary);
+    border-radius: 8px;
+    color: #fff !important;
+    display: inline-flex;
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: 750;
+    height: auto;
+    justify-content: center;
+    line-height: 1.2;
+    min-height: 40px;
+    padding: 9px 16px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.submit-row a.closelink:hover,
+.submit-row a.closelink:focus,
+.submit-row a.closelink:active {
+    background: var(--primary-dark);
+    border-color: var(--primary-dark);
+    color: #fff !important;
+    text-decoration: none;
 }
 
 .submit-row .deletelink-box {
@@ -4782,5 +4856,268 @@ body.model-paymenttransaction.change-list #changelist-filter li a {
     body.model-paymenttransaction.change-list #toolbar form input[type="text"],
     body.model-paymenttransaction.change-list #toolbar form input[type="submit"] {
         max-width: 100%;
+    }
+}
+
+body.model-coupon.change-list,
+body.model-customercoupon.change-list,
+body.model-loyaltypointtransaction.change-list,
+body.model-inventorymovement.change-list {
+    --feature-accent: #4f46e5;
+    --feature-accent-dark: #3730a3;
+    --feature-border: #d7ddfe;
+    --feature-tint: #f3f5ff;
+}
+
+body.model-coupon.change-list {
+    --feature-accent: #7c3aed;
+    --feature-accent-dark: #5b21b6;
+    --feature-border: #e6d5ff;
+    --feature-tint: #faf5ff;
+}
+
+body.model-customercoupon.change-list {
+    --feature-accent: #0284c7;
+    --feature-accent-dark: #075985;
+    --feature-border: #c9e8fb;
+    --feature-tint: #f0f9ff;
+}
+
+body.model-loyaltypointtransaction.change-list {
+    --feature-accent: #d97706;
+    --feature-accent-dark: #92400e;
+    --feature-border: #f6dfb4;
+    --feature-tint: #fffbeb;
+}
+
+body.model-inventorymovement.change-list {
+    --feature-accent: #0f766e;
+    --feature-accent-dark: #115e59;
+    --feature-border: #cbe8e2;
+    --feature-tint: #f0fdfa;
+}
+
+body.model-coupon.change-list .admin-feature-header,
+body.model-customercoupon.change-list .admin-feature-header,
+body.model-loyaltypointtransaction.change-list .admin-feature-header,
+body.model-inventorymovement.change-list .admin-feature-header {
+    align-items: center;
+    background:
+        radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--feature-accent) 15%, transparent), transparent 31%),
+        linear-gradient(120deg, #fff 0%, var(--feature-tint) 100%);
+    border: 1px solid var(--feature-border);
+    border-left: 5px solid var(--feature-accent);
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin: 0 0 18px;
+    min-height: 124px;
+    padding: 22px 26px;
+}
+
+body.model-coupon.change-list .admin-feature-copy,
+body.model-customercoupon.change-list .admin-feature-copy,
+body.model-loyaltypointtransaction.change-list .admin-feature-copy,
+body.model-inventorymovement.change-list .admin-feature-copy {
+    min-width: 0;
+}
+
+body.model-coupon.change-list .admin-feature-eyebrow,
+body.model-customercoupon.change-list .admin-feature-eyebrow,
+body.model-loyaltypointtransaction.change-list .admin-feature-eyebrow,
+body.model-inventorymovement.change-list .admin-feature-eyebrow {
+    color: var(--feature-accent-dark);
+    display: block;
+    font-size: 11px !important;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+}
+
+body.model-coupon.change-list .admin-feature-header h1,
+body.model-customercoupon.change-list .admin-feature-header h1,
+body.model-loyaltypointtransaction.change-list .admin-feature-header h1,
+body.model-inventorymovement.change-list .admin-feature-header h1 {
+    color: #172033;
+    font-size: 25px !important;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0 0 6px;
+}
+
+body.model-coupon.change-list .admin-feature-header p,
+body.model-customercoupon.change-list .admin-feature-header p,
+body.model-loyaltypointtransaction.change-list .admin-feature-header p,
+body.model-inventorymovement.change-list .admin-feature-header p {
+    color: #64748b;
+    font-size: 14px !important;
+    margin: 0;
+}
+
+body.model-coupon.change-list .admin-feature-count,
+body.model-customercoupon.change-list .admin-feature-count,
+body.model-loyaltypointtransaction.change-list .admin-feature-count,
+body.model-inventorymovement.change-list .admin-feature-count {
+    align-items: center;
+    background: color-mix(in srgb, var(--feature-tint) 80%, white);
+    border: 1px solid var(--feature-border);
+    border-radius: 12px;
+    color: var(--feature-accent-dark);
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 9px;
+    padding: 12px 16px;
+}
+
+body.model-coupon.change-list .admin-feature-count-value,
+body.model-customercoupon.change-list .admin-feature-count-value,
+body.model-loyaltypointtransaction.change-list .admin-feature-count-value,
+body.model-inventorymovement.change-list .admin-feature-count-value {
+    align-items: center;
+    background: var(--feature-accent);
+    border-radius: 9px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 17px;
+    font-weight: 800;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+}
+
+body.model-coupon.change-list #changelist,
+body.model-customercoupon.change-list #changelist,
+body.model-loyaltypointtransaction.change-list #changelist,
+body.model-inventorymovement.change-list #changelist {
+    border: 1px solid var(--feature-border);
+    border-radius: 14px;
+}
+
+body.model-coupon.change-list #changelist-filter h2,
+body.model-customercoupon.change-list #changelist-filter h2,
+body.model-loyaltypointtransaction.change-list #changelist-filter h2,
+body.model-inventorymovement.change-list #changelist-filter h2 {
+    background: linear-gradient(135deg, var(--feature-accent), var(--feature-accent-dark));
+    border: 0;
+    color: #fff;
+    font-size: 14px;
+    padding: 15px 16px;
+}
+
+body.model-coupon.change-list #toolbar,
+body.model-customercoupon.change-list #toolbar,
+body.model-loyaltypointtransaction.change-list #toolbar,
+body.model-inventorymovement.change-list #toolbar {
+    border-color: var(--feature-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+body.model-coupon.change-list #toolbar form > div,
+body.model-customercoupon.change-list #toolbar form > div,
+body.model-loyaltypointtransaction.change-list #toolbar form > div,
+body.model-inventorymovement.change-list #toolbar form > div {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    width: 100%;
+}
+
+body.model-coupon.change-list #toolbar form input[type="text"],
+body.model-customercoupon.change-list #toolbar form input[type="text"],
+body.model-loyaltypointtransaction.change-list #toolbar form input[type="text"],
+body.model-inventorymovement.change-list #toolbar form input[type="text"] {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+body.model-coupon.change-list #toolbar form input[type="submit"],
+body.model-customercoupon.change-list #toolbar form input[type="submit"],
+body.model-loyaltypointtransaction.change-list #toolbar form input[type="submit"],
+body.model-inventorymovement.change-list #toolbar form input[type="submit"] {
+    background: var(--feature-accent);
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-weight: 700;
+    min-height: 42px;
+    padding: 0 18px;
+    white-space: nowrap;
+}
+
+body.model-coupon.change-list #changelist table,
+body.model-customercoupon.change-list #changelist table,
+body.model-loyaltypointtransaction.change-list #changelist table,
+body.model-inventorymovement.change-list #changelist table {
+    min-width: 680px;
+}
+
+body.model-coupon.change-list #changelist table thead th,
+body.model-customercoupon.change-list #changelist table thead th,
+body.model-loyaltypointtransaction.change-list #changelist table thead th,
+body.model-inventorymovement.change-list #changelist table thead th {
+    background: var(--feature-tint);
+    color: #475569;
+    white-space: nowrap;
+}
+
+body.model-coupon.change-list #changelist table tbody tr:hover,
+body.model-customercoupon.change-list #changelist table tbody tr:hover,
+body.model-loyaltypointtransaction.change-list #changelist table tbody tr:hover,
+body.model-inventorymovement.change-list #changelist table tbody tr:hover {
+    background: color-mix(in srgb, var(--feature-tint) 72%, white);
+}
+
+body.model-coupon.change-list #changelist table tbody th a,
+body.model-customercoupon.change-list #changelist table tbody th a,
+body.model-loyaltypointtransaction.change-list #changelist table tbody th a,
+body.model-inventorymovement.change-list #changelist table tbody th a {
+    color: var(--feature-accent-dark);
+    font-weight: 750;
+}
+
+body.model-coupon.change-list .object-tools a.addlink {
+    background: var(--feature-accent);
+    border-radius: 9px;
+    box-shadow: 0 5px 12px color-mix(in srgb, var(--feature-accent) 22%, transparent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 750;
+    padding: 10px 16px;
+    text-transform: none;
+}
+
+@media (max-width: 640px) {
+    body.model-coupon.change-list .admin-feature-header,
+    body.model-customercoupon.change-list .admin-feature-header,
+    body.model-loyaltypointtransaction.change-list .admin-feature-header,
+    body.model-inventorymovement.change-list .admin-feature-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+        padding: 19px;
+    }
+
+    body.model-coupon.change-list .admin-feature-header h1,
+    body.model-customercoupon.change-list .admin-feature-header h1,
+    body.model-loyaltypointtransaction.change-list .admin-feature-header h1,
+    body.model-inventorymovement.change-list .admin-feature-header h1 {
+        font-size: 21px !important;
+    }
+
+    body.model-coupon.change-list #toolbar form > div,
+    body.model-customercoupon.change-list #toolbar form > div,
+    body.model-loyaltypointtransaction.change-list #toolbar form > div,
+    body.model-inventorymovement.change-list #toolbar form > div {
+        flex-wrap: wrap;
     }
 }

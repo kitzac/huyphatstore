@@ -1,0 +1,296 @@
+body.model-contactmessage.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-contactmessage.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(191, 219, 254, 0.8);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(56, 189, 248, 0.22), transparent 34%),
+        linear-gradient(120deg, #10234a 0%, #1d4e89 60%, #3730a3 100%);
+    box-shadow: 0 16px 36px rgba(37, 99, 235, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-contactmessage.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-contactmessage.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-contactmessage.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border-radius: 10px;
+    background: #e8f4ff;
+    box-shadow: none;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-contactmessage.change-form #content-main form {
+    overflow: hidden;
+    padding: 18px;
+    border: 1px solid #d6e3ef;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(224, 242, 254, 0.5), transparent 32%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.08);
+}
+
+body.model-contactmessage.change-form #content-main form > div:not(.submit-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(250px, 0.8fr);
+    align-items: start;
+    gap: 16px;
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned {
+    min-width: 0;
+    margin: 0;
+    padding: 0 0 12px;
+    overflow: hidden;
+    border: 1px solid #dbe5f0;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.045);
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned h2 {
+    min-height: 54px;
+    padding: 16px 19px;
+    border: 0;
+    background: linear-gradient(120deg, #1d4ed8, #4338ca);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned .description {
+    margin: 0;
+    padding: 12px 18px;
+    border-bottom: 1px solid #e8eef5;
+    background: #f8fbff;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned:first-of-type {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    column-gap: 12px;
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned:first-of-type > h2,
+body.model-contactmessage.change-form #content-main fieldset.module.aligned:first-of-type > .description,
+body.model-contactmessage.change-form #content-main fieldset.module.aligned:first-of-type > .field-message {
+    grid-column: 1 / -1;
+}
+
+body.model-contactmessage.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 13px 17px;
+    border: 0;
+    border-bottom: 1px solid #edf2f7;
+    background: #ffffff;
+}
+
+body.model-contactmessage.change-form #content-main .form-row:last-child {
+    border-bottom: 0;
+}
+
+body.model-contactmessage.change-form #content-main .form-row .flex-container:not(.checkbox-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 6px;
+}
+
+body.model-contactmessage.change-form #content-main .form-row label:not(.vCheckboxLabel) {
+    width: auto;
+    padding: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.model-contactmessage.change-form #content-main .form-row .readonly {
+    min-width: 0;
+    padding: 0;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+body.model-contactmessage.change-form #content-main .field-email .readonly {
+    color: #1d4ed8;
+}
+
+body.model-contactmessage.change-form #content-main .field-message {
+    padding-bottom: 18px;
+}
+
+body.model-contactmessage.change-form #content-main .field-message .readonly {
+    min-height: 120px;
+    padding: 15px 16px;
+    border: 1px solid #dbeafe;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f8fbff, #f1f5ff);
+    color: #334155;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.75;
+    white-space: pre-wrap;
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned:nth-of-type(2) {
+    position: relative;
+    padding-bottom: 10px;
+    border-color: #c7d2fe;
+    background: linear-gradient(180deg, #f8faff, #ffffff);
+}
+
+body.model-contactmessage.change-form #content-main fieldset.module.aligned:nth-of-type(2) h2 {
+    background: linear-gradient(120deg, #4338ca, #6d28d9);
+}
+
+body.model-contactmessage.change-form #content-main .field-is_read,
+body.model-contactmessage.change-form #content-main .field-is_responded {
+    margin: 10px 12px;
+    padding: 13px 14px;
+    border: 1px solid #e0e7ff;
+    border-radius: 11px;
+    background: #ffffff;
+}
+
+body.model-contactmessage.change-form #content-main .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+body.model-contactmessage.change-form #content-main .checkbox-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #4f46e5;
+}
+
+body.model-contactmessage.change-form #content-main .checkbox-row label.vCheckboxLabel {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 750;
+}
+
+body.model-contactmessage.change-form #content-main .field-created_at {
+    margin: 4px 12px 0;
+    padding: 13px 4px 6px;
+}
+
+body.model-contactmessage.change-form #content-main .submit-row {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 0;
+    padding: 15px 0 0;
+    border: 0;
+    border-top: 1px solid #e8eef5;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.model-contactmessage.change-form #content-main .submit-row input {
+    min-height: 42px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 750;
+    text-transform: none;
+    transition: filter 160ms ease, transform 160ms ease;
+}
+
+body.model-contactmessage.change-form #content-main .submit-row input:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.05);
+}
+
+body.model-contactmessage.change-form #content-main .submit-row input.default {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    color: #ffffff;
+}
+
+body.model-contactmessage.change-form #content-main .submit-row input[name="_delete"] {
+    margin-right: auto;
+    background: #fff1f2;
+    color: #be123c;
+}
+
+@media (max-width: 900px) {
+    body.model-contactmessage.change-form #content-main form > div:not(.submit-row) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body.model-contactmessage.change-form #content-main fieldset.module.aligned:nth-of-type(2) {
+        grid-row: 1;
+    }
+}
+
+@media (max-width: 560px) {
+    body.model-contactmessage.change-form #content {
+        padding: 14px;
+    }
+
+    body.model-contactmessage.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-contactmessage.change-form #content-main form {
+        padding: 11px;
+    }
+
+    body.model-contactmessage.change-form #content-main fieldset.module.aligned:first-of-type {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body.model-contactmessage.change-form #content-main fieldset.module.aligned:first-of-type > .form-row:not(.field-message) {
+        grid-column: auto;
+    }
+
+    body.model-contactmessage.change-form #content-main .submit-row {
+        flex-wrap: wrap;
+    }
+}

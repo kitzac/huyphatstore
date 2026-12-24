@@ -47,12 +47,19 @@
                             <h3>{{ item.name }}</h3>
                             <p class="cart-product__price">{{ item.price|money }} <span>/ sản phẩm</span></p>
                             <p class="cart-product__subtotal">Thành tiền: <strong>{{ item.subtotal|money }}</strong></p>
+                            {% if not item.available %}
+                            <p class="cart-stock-warning" role="alert">
+                                {% if item.stock_quantity == 0 %}Sản phẩm hiện đã hết hàng.{% else %}Tồn kho hiện chỉ còn {{ item.stock_quantity }} sản phẩm; vui lòng giảm số lượng.{% endif %}
+                            </p>
+                            {% else %}
+                            <p class="cart-stock-available">Còn {{ item.stock_quantity }} sản phẩm trong kho</p>
+                            {% endif %}
                         </div>
 
                         <div class="cart-product__controls">
                             <div class="cart-quantity" aria-label="Số lượng sản phẩm">
                                 <button type="button" aria-label="Giảm số lượng {{ item.name }}" onclick="decreaseQty('{{ item.product_id }}')">−</button>
-                                <input type="number" id="qty-{{ item.product_id }}" value="{{ item.quantity }}" min="1" inputmode="numeric" aria-label="Số lượng {{ item.name }}" onchange="updateQty('{{ item.product_id }}')">
+                                <input type="number" id="qty-{{ item.product_id }}" value="{{ item.quantity }}" min="1" max="{{ item.stock_quantity }}" inputmode="numeric" aria-label="Số lượng {{ item.name }}" onchange="updateQty('{{ item.product_id }}')">
                                 <button type="button" aria-label="Tăng số lượng {{ item.name }}" onclick="increaseQty('{{ item.product_id }}')">+</button>
                             </div>
                             <a class="cart-remove" href="{% url 'remove_from_cart' item.product_id %}">
@@ -88,9 +95,15 @@
                     <strong>{{ total_price|money }}</strong>
                 </div>
 
+                {% if can_checkout %}
                 <a class="cart-checkout-link" href="{% url 'checkout_cart' %}">
                     Tiến hành thanh toán <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                 </a>
+                {% else %}
+                <span class="cart-checkout-link cart-checkout-link--disabled" aria-disabled="true">
+                    Cập nhật số lượng để tiếp tục thanh toán
+                </span>
+                {% endif %}
                 <a class="cart-clear-link" href="{% url 'clear_cart' %}">
                     <i class="fa-regular fa-trash-can" aria-hidden="true"></i> Xóa toàn bộ giỏ hàng
                 </a>
@@ -127,8 +140,11 @@
 
     function increaseQty(productId) {
         const input = document.getElementById('qty-' + productId);
-        input.value = parseInt(input.value, 10) + 1;
-        updateQty(productId);
+        const quantity = parseInt(input.value, 10) || 1;
+        if (quantity < parseInt(input.max, 10)) {
+            input.value = quantity + 1;
+            updateQty(productId);
+        }
     }
 
     function updateQty(productId) {
@@ -154,6 +170,9 @@
         .then(response => response.json())
         .then(data => {
             if (data.success) {
+                location.reload();
+            } else {
+                window.alert(data.message || 'Không thể cập nhật giỏ hàng.');
                 location.reload();
             }
         });

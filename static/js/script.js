@@ -179,14 +179,14 @@ const leftbtntwo=document.querySelector('.fa-chevron-left-two')
 const imgnumbertwo=document.querySelectorAll('.slide-product-one-content-items')
 let productIndex = 0
 //console.log(imgnumbertwo.length)
-rightbtntwo.addEventListener("click",function(){
+rightbtntwo?.addEventListener("click",function(){
   productIndex = productIndex + 1
   if(productIndex > imgnumbertwo.length - 1){
     productIndex = 0
   }
   document.querySelector('.slide-product-one-content-items-content').style.right = productIndex * 100 + "%"
 })
-leftbtntwo.addEventListener("click",function(){
+leftbtntwo?.addEventListener("click",function(){
   productIndex = productIndex - 1
   if(productIndex < 0){
     productIndex = imgnumbertwo.length - 1
@@ -206,53 +206,53 @@ const provinceSelect = document.getElementById('province');
 const districtSelect = document.getElementById('district');
 const wardSelect = document.getElementById('ward');
 
-// Load danh sách Tỉnh/Thành phố
-fetch('https://provinces.open-api.vn/api/p/')
-  .then(res => res.json())
-  .then(data => {
-    data.forEach(province => {
-      const opt = document.createElement('option');
-      opt.value = province.code;
-      opt.textContent = province.name;
-      provinceSelect.appendChild(opt);
+if (provinceSelect && districtSelect && wardSelect) {
+  // Load danh sách Tỉnh/Thành phố
+  fetch('https://provinces.open-api.vn/api/p/')
+    .then(res => res.json())
+    .then(data => {
+      data.forEach(province => {
+        const opt = document.createElement('option');
+        opt.value = province.code;
+        opt.textContent = province.name;
+        provinceSelect.appendChild(opt);
+      });
     });
+
+  provinceSelect.addEventListener('change', () => {
+    const provinceCode = provinceSelect.value;
+    districtSelect.innerHTML = '<option value="">-- Chọn quận/huyện --</option>';
+    wardSelect.innerHTML = '<option value="">-- Chọn phường/xã --</option>';
+
+    if (!provinceCode) return;
+
+    fetch(`https://provinces.open-api.vn/api/p/${provinceCode}?depth=2`)
+      .then(res => res.json())
+      .then(data => {
+        data.districts.forEach(district => {
+          const opt = document.createElement('option');
+          opt.value = district.code;
+          opt.textContent = district.name;
+          districtSelect.appendChild(opt);
+        });
+      });
   });
 
-// Khi chọn tỉnh → lấy quận
-provinceSelect.addEventListener('change', () => {
-  const provinceCode = provinceSelect.value;
-  districtSelect.innerHTML = '<option value="">-- Chọn quận/huyện --</option>';
-  wardSelect.innerHTML = '<option value="">-- Chọn phường/xã --</option>';
+  districtSelect.addEventListener('change', () => {
+    const districtCode = districtSelect.value;
+    wardSelect.innerHTML = '<option value="">-- Chọn phường/xã --</option>';
 
-  if (!provinceCode) return;
+    if (!districtCode) return;
 
-  fetch(`https://provinces.open-api.vn/api/p/${provinceCode}?depth=2`)
-    .then(res => res.json())
-    .then(data => {
-      data.districts.forEach(district => {
-        const opt = document.createElement('option');
-        opt.value = district.code;
-        opt.textContent = district.name;
-        districtSelect.appendChild(opt);
+    fetch(`https://provinces.open-api.vn/api/d/${districtCode}?depth=2`)
+      .then(res => res.json())
+      .then(data => {
+        data.wards.forEach(ward => {
+          const opt = document.createElement('option');
+          opt.value = ward.code;
+          opt.textContent = ward.name;
+          wardSelect.appendChild(opt);
+        });
       });
-    });
-});
-
-// Khi chọn quận → lấy phường
-districtSelect.addEventListener('change', () => {
-  const districtCode = districtSelect.value;
-  wardSelect.innerHTML = '<option value="">-- Chọn phường/xã --</option>';
-
-  if (!districtCode) return;
-
-  fetch(`https://provinces.open-api.vn/api/d/${districtCode}?depth=2`)
-    .then(res => res.json())
-    .then(data => {
-      data.wards.forEach(ward => {
-        const opt = document.createElement('option');
-        opt.value = ward.code;
-        opt.textContent = ward.name;
-        wardSelect.appendChild(opt);
-      });
-    });
-});
+  });
+}

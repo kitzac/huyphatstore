@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261104-dashboard-description-row-1">
+<link rel="stylesheet" href="{% static 'admin/css/custom_admin.css' %}?v=20261118-admin-ai-chat-global">
+<link rel="stylesheet" href="{% static 'admin/css/admin_ai_chat.css' %}?v=20261118-1">
 <style>
 /* Hide theme toggle button */
 .theme-toggle {
@@ -64,3 +65,38 @@
 {% endblock %}
 
 {% block nav-global %}{% endblock %}
+
+{% block extrabody %}
+{{ block.super }}
+{% if user.is_authenticated and user.is_staff %}
+<div class="product-ai-chat-widget">
+    <button class="product-ai-chat-toggle" type="button" aria-expanded="false" aria-controls="product-ai-chat-panel">
+        <span class="product-ai-chat-toggle-icon" aria-hidden="true">✦</span>
+        <span>Trao đổi cùng AI</span>
+    </button>
+    <section id="product-ai-chat-panel" class="product-ai-chat" data-chat-url="{% url 'admin:admin_ai_chat' %}" data-history-key="huyphat-admin-ai-chat-{{ user.pk }}" aria-labelledby="product-ai-chat-title" hidden>
+        <div class="product-ai-chat-heading">
+            <div>
+                <h4 id="product-ai-chat-title">Trợ lý AI quản trị</h4>
+                <p>Hỏi về cửa hàng hoặc trao đổi mọi vấn đề khác.</p>
+            </div>
+            <div class="product-ai-chat-heading-actions">
+                <span class="product-ai-chat-speed">Trợ lý AI</span>
+                <button class="product-ai-chat-close" type="button" aria-label="Đóng hộp chat">×</button>
+            </div>
+        </div>
+        <div class="product-ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+            <p class="product-ai-chat-message product-ai-chat-message--assistant">Xin chào! Tôi có thể giúp bạn phân tích cửa hàng hoặc trả lời các câu hỏi khác.</p>
+        </div>
+        <form class="product-ai-chat-form">
+            {% csrf_token %}
+            <label class="visually-hidden" for="product-ai-chat-input">Tin nhắn cho trợ lý AI</label>
+            <input id="product-ai-chat-input" name="message" type="text" maxlength="1200" autocomplete="off" placeholder="Nhập câu hỏi hoặc phương án bạn muốn trao đổi…" required>
+            <button type="submit">Gửi</button>
+        </form>
+        <p class="product-ai-chat-status" aria-live="polite"></p>
+    </section>
+</div>
+<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261118-history-1"></script>
+{% endif %}
+{% endblock extrabody %}

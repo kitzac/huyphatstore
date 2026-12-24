@@ -1,15 +1,15 @@
 {% extends "admin/change_form.html" %}
+{% load static %}
 
 {% block extrahead %}
 {{ block.super }}
+<link rel="stylesheet" href="{% static 'admin/css/review_detail.css' %}?v=20261118-5">
 <style>
-    /* Hide the history link on the review change page */
     .object-tools a.historylink,
     .historylink {
         display: none !important;
     }
 
-    /* Hide the close button completely */
     .submit-row a.closelink {
         display: none !important;
     }

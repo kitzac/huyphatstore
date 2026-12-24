@@ -62,3 +62,21 @@ Khách quét QR bằng ứng dụng ngân hàng bất kỳ, sau đó báo đã c
 Giao dịch chờ xác nhận sẽ tự chuyển thất bại sau 5 phút nếu cửa hàng chưa xử lý. Khách có 15 phút để bấm **Thanh toán lại** trong lịch sử đơn hàng; nếu hết thời gian mà không bắt đầu thanh toán lại, đơn sẽ bị hủy. Lần thanh toán lại cần được báo và đối soát như bình thường.
 
 Để các mốc thời gian được xử lý kể cả khi khách không mở trang, hãy chạy lệnh `python manage.py expire_unpaid_orders` định kỳ mỗi phút bằng Windows Task Scheduler (chương trình: Python trong môi trường ảo; tham số: `manage.py expire_unpaid_orders`; thư mục bắt đầu: thư mục dự án). Trang lịch sử đơn hàng, trang thanh toán và mục admin cũng kiểm tra các hạn khi được mở. QR được tạo từ dịch vụ ảnh VietQR; tích hợp hiện tại không tự kiểm tra biến động số dư OCB.
+
+## Quản Lý Tồn Kho
+
+Chạy migration để tạo các trường tồn kho và bảng lịch sử biến động:
+
+```bash
+python manage.py migrate
+```
+
+Sản phẩm mới bắt đầu với tồn kho bằng 0. Quản trị viên cập nhật số lượng tại **Admin → Quản lý tồn kho**; nhập số dương để nhận hàng, số âm để ghi giảm hoặc kiểm kê. Mỗi thay đổi lưu người thực hiện, lý do, số lượng thay đổi và tồn sau giao dịch. Có thể đặt ngưỡng cảnh báo sắp hết trong trang chỉnh sửa sản phẩm.
+
+Khi khách đặt hàng, hệ thống khóa các sản phẩm theo thứ tự ID, kiểm tra lại tồn kho và giá từ cơ sở dữ liệu, rồi giữ hàng và ghi nhật ký trong cùng một giao dịch. Đơn bị hủy do hết thời gian thanh toán sẽ hoàn tồn đúng một lần. Đơn giao xong giữ nguyên số lượng đã xuất. Khách không thể thêm vượt tồn kho hoặc hoàn tất checkout khi giỏ hàng không đủ số lượng.
+
+Sau khi cập nhật tồn kho, kiểm tra cảnh báo **Sắp hết hàng** và **Đã hết hàng** trên dashboard/trang quản lý tồn. Khi nâng cấp cơ sở dữ liệu đang có sản phẩm, tồn kho ban đầu mặc định bằng 0; cần nhập số lượng thực tế trước khi mở bán.
+
+## Ảnh và Video Trong Đánh Giá
+
+Khách đã nhận sản phẩm có thể đính kèm tối đa 5 ảnh JPG/PNG/WebP (5 MB mỗi ảnh) và 1 video MP4/WebM (25 MB) cùng nội dung đánh giá. Tệp được lưu dưới `media/reviews/`; chạy `python manage.py migrate` để tạo bảng liên kết media đánh giá. Khi triển khai trên máy khác, cần giữ thư mục media bền vững và cấu hình máy chủ phục vụ các tệp này.

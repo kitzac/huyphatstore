@@ -3,7 +3,7 @@
  * Revenue and sales metrics use time-series charts; users and products use pie charts.
  */
 class DashboardDonutChart {
-    constructor(container, chartData, selectedMode = 'revenue') {
+    constructor(container, chartData, selectedMode = 'completed_revenue') {
         this.container = container;
         this.chartData = chartData;
         this.selectedMode = selectedMode;
@@ -832,16 +832,6 @@ function setModeButtons(selectedMode) {
     const subtitle = document.getElementById('chart-mode-subtitle');
     if (!title || !subtitle) return;
 
-    // Show/hide revenue date picker based on mode
-    const datePickerElement = document.getElementById('revenue-date-picker');
-    if (datePickerElement) {
-        if (selectedMode === 'revenue') {
-            datePickerElement.classList.add('show');
-        } else {
-            datePickerElement.classList.remove('show');
-        }
-    }
-
     if (selectedMode === 'users') {
         title.textContent = 'Người dùng';
         subtitle.textContent = 'Số tài khoản đăng ký theo thời gian đã chọn.';
@@ -1023,7 +1013,7 @@ function initializeDashboardChart() {
     }
 
     const chartData = parseChartData(chartContainer);
-    const selectedMode = chartContainer.dataset.selectedMode || 'revenue';
+    const selectedMode = chartContainer.dataset.selectedMode || 'completed_revenue';
     const chart = new DashboardDonutChart(chartContainer, chartData, selectedMode);
 
     setModeButtons(selectedMode);
@@ -1045,52 +1035,6 @@ function initializeDashboardChart() {
         });
     });
 
-    // Handle revenue date picker
-    const searchBtn = document.getElementById('revenue-search-btn');
-    const dateInput = document.getElementById('revenue-single-date');
-    const revenueDate = connectDayFirstDate(
-        dateInput,
-        document.getElementById('revenue-single-date-value'),
-        document.querySelector('[data-date-picker="revenue-single-date-value"]')
-    );
-    
-    if (searchBtn && dateInput && revenueDate) {
-        if (!revenueDate.dateValue.value) {
-            const today = new Date();
-            const year = today.getFullYear();
-            const month = String(today.getMonth() + 1).padStart(2, '0');
-            const day = String(today.getDate()).padStart(2, '0');
-            revenueDate.dateValue.value = `${year}-${month}-${day}`;
-            dateInput.value = dateToDayFirst(revenueDate.dateValue.value);
-        }
-
-        searchBtn.addEventListener('click', function() {
-            const selectedDateStr = dayFirstToDate(dateInput.value);
-            if (!selectedDateStr) {
-                dateInput.setCustomValidity('Vui lòng nhập ngày hợp lệ theo định dạng ngày/tháng/năm.');
-                dateInput.reportValidity();
-                return;
-            }
-            dateInput.setCustomValidity('');
-
-            const statsDateInput = document.getElementById('stats_date');
-            const dashboardForm = document.getElementById('dashboard-date-filter-form');
-            if (statsDateInput) {
-                statsDateInput.value = selectedDateStr;
-            }
-            if (dashboardForm) {
-                dashboardForm.submit();
-            }
-        });
-
-        // Also allow Enter key in date input
-        dateInput.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                searchBtn.click();
-            }
-        });
-    }
 }
 
 if (document.readyState === 'loading') {

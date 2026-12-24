@@ -1,7 +1,9 @@
 {% extends "admin/change_form.html" %}
+{% load static %}
 
 {% block extrahead %}
 {{ block.super }}
+<link rel="stylesheet" href="{% static 'admin/css/order_detail.css' %}?v=20261118-2">
 <style>
     /* Hide the save and continue button on Order change page */
     .submit-row input[name="_continue"] {

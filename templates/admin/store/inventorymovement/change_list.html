@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="admin-feature-header admin-feature-header--inventory" aria-labelledby="admin-feature-title">
+    <div class="admin-feature-copy">
+        <span class="admin-feature-eyebrow">KHO SẢN PHẨM</span>
+        <h1 id="admin-feature-title">Lịch sử tồn kho</h1>
+        <p>Kiểm tra các lần nhập, xuất và điều chỉnh tồn theo sản phẩm.</p>
+    </div>
+    <div class="admin-feature-count" aria-live="polite">
+        <span class="admin-feature-count-value">{{ cl.result_count }}</span>
+        <span>lần thay đổi</span>
+    </div>
+</section>
+{% endblock %}

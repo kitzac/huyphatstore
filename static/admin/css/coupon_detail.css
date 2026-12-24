@@ -1,0 +1,282 @@
+body.model-coupon.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-coupon.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(204, 251, 241, 0.9);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(94, 234, 212, 0.24), transparent 34%),
+        linear-gradient(120deg, #134e4a 0%, #0f766e 58%, #2563eb 100%);
+    box-shadow: 0 16px 36px rgba(15, 118, 110, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-coupon.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-coupon.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-coupon.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border: 1px solid #99f6e4;
+    border-radius: 10px;
+    background: #f0fdfa;
+    box-shadow: none;
+    color: #0f766e;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-coupon.change-form #content-main form {
+    overflow: hidden;
+    padding: 18px;
+    border: 1px solid #ccfbf1;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(204, 251, 241, 0.55), transparent 32%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(15, 79, 74, 0.08);
+}
+
+body.model-coupon.change-form #content-main fieldset.module.aligned {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-coupon.change-form #content-main .field-description {
+    grid-column: 1 / -1;
+}
+
+body.model-coupon.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-coupon.change-form #content-main .form-row > div,
+body.model-coupon.change-form #content-main .field-starts_at > fieldset,
+body.model-coupon.change-form #content-main .field-ends_at > fieldset {
+    height: 100%;
+    padding: 15px 16px;
+    border: 1px solid #dbeeea;
+    border-radius: 13px;
+    background: rgba(248, 253, 252, 0.96);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.model-coupon.change-form #content-main .form-row > div:hover,
+body.model-coupon.change-form #content-main .field-starts_at > fieldset:hover,
+body.model-coupon.change-form #content-main .field-ends_at > fieldset:hover {
+    transform: translateY(-1px);
+    border-color: #99f6e4;
+    box-shadow: 0 8px 18px rgba(15, 118, 110, 0.07);
+}
+
+body.model-coupon.change-form #content-main .form-row .flex-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+body.model-coupon.change-form #content-main .form-row label,
+body.model-coupon.change-form #content-main .field-starts_at legend,
+body.model-coupon.change-form #content-main .field-ends_at legend {
+    width: auto;
+    padding: 0;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+    text-align: left;
+}
+
+body.model-coupon.change-form #content-main input:not([type="checkbox"]):not([type="submit"]),
+body.model-coupon.change-form #content-main textarea,
+body.model-coupon.change-form #content-main select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 13px;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+body.model-coupon.change-form #content-main input:not([type="checkbox"]):not([type="submit"]):focus,
+body.model-coupon.change-form #content-main textarea:focus,
+body.model-coupon.change-form #content-main select:focus {
+    border-color: #14b8a6;
+    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14);
+    outline: none;
+}
+
+body.model-coupon.change-form #content-main textarea {
+    min-height: 112px;
+    resize: vertical;
+}
+
+body.model-coupon.change-form #content-main .field-code > div {
+    border-color: #99f6e4;
+    background: linear-gradient(135deg, #f0fdfa, #ffffff);
+}
+
+body.model-coupon.change-form #content-main .field-code input {
+    color: #0f766e;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+body.model-coupon.change-form #content-main .field-starts_at > fieldset,
+body.model-coupon.change-form #content-main .field-ends_at > fieldset {
+    min-width: 0;
+}
+
+body.model-coupon.change-form #content-main .field-starts_at legend,
+body.model-coupon.change-form #content-main .field-ends_at legend {
+    padding: 0 5px;
+    color: #0f766e;
+}
+
+body.model-coupon.change-form #content-main p.datetime {
+    display: grid;
+    grid-template-columns: 45px minmax(100px, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+}
+
+body.model-coupon.change-form #content-main p.datetime label {
+    grid-column: 1;
+    width: auto !important;
+    min-width: 0 !important;
+    margin: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+body.model-coupon.change-form #content-main p.datetime br {
+    display: none;
+}
+
+body.model-coupon.change-form #content-main p.datetime input {
+    grid-column: 2;
+    justify-self: start;
+    width: auto !important;
+    min-width: 100px;
+}
+
+body.model-coupon.change-form #content-main p.datetime label:nth-of-type(2),
+body.model-coupon.change-form #content-main p.datetime input:nth-of-type(2),
+body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts:nth-of-type(2) {
+    grid-row: 2;
+}
+
+body.model-coupon.change-form #content-main p.datetime .datetimeshortcuts {
+    grid-column: 3;
+    justify-self: start;
+}
+
+body.model-coupon.change-form #content-main p.datetime a,
+body.model-coupon.change-form #content-main p.datetime button {
+    color: #0f766e;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+body.model-coupon.change-form #content-main .form-row .help {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+body.model-coupon.change-form #content-main .field-is_active > div {
+    display: flex;
+    align-items: center;
+    min-height: 100%;
+    border-color: #a7f3d0;
+    background: linear-gradient(135deg, #ecfdf5, #f0fdfa);
+}
+
+body.model-coupon.change-form #content-main .field-is_active .flex-container {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+body.model-coupon.change-form #content-main .field-is_active input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #059669;
+}
+
+body.model-coupon.change-form #content-main .form-row .readonly {
+    color: #0f766e;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+body.model-coupon.change-form #content-main .submit-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+@media (max-width: 760px) {
+    body.model-coupon.change-form #content {
+        padding: 16px;
+    }
+
+    body.model-coupon.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-coupon.change-form #content-main form {
+        padding: 12px;
+    }
+
+    body.model-coupon.change-form #content-main fieldset.module.aligned {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+}

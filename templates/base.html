@@ -9,14 +9,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://kit.fontawesome.com/c5c2296345.js" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260928-centered-categories">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261112-checkout-select-fix-1">
     <link rel="stylesheet" href="{% static 'css/product_list.css' %}">
     <link rel="stylesheet" href="{% static 'css/product_comparison.css' %}?v=20261030-comparison-chatbot-alignment">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <title>{% block title %}HUY PHÁT STORE{% endblock %}</title>
     {% block extra_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'css/storefront_refresh.css' %}?v=20261104-saved-address-book-1">
+    <link rel="stylesheet" href="{% static 'css/storefront_refresh.css' %}?v=20261113-voucher-picker-center-2">
 </head>
 <body>
     {% block header %}
@@ -40,11 +40,13 @@
             </li>
             <li><a href="{% url 'view_cart' %}" style="text-decoration: none; color: inherit;"><button><i class="fa-solid fa-cart-shopping"></i>Giỏ Hàng</button></a></li>
             <li><a href="{% url 'order_list' %}">Lịch sử<br>đơn hàng</a></li>
+            {% if user_name %}
+            <li><a href="{% url 'favorite_products' %}"><i class="fa-solid fa-heart" aria-hidden="true"></i> Yêu thích{% if favorite_count %} ({{ favorite_count }}){% endif %}</a></li>
+            {% endif %}
             <li><a href="{% url 'product_list' %}?category=sale"><span class="btn-content"><span class="btn-top"></span></span>Sale Sốc!!!</a></li>
             <li><a href="{% url 'contact' %}">Liên Hệ</a></li>
             {% if user_name %}
             <li><a href="{% url 'info' %}">Xin chào, {{ user_name }}</a></li>
-            <li><a href="{% url 'logout' %}">Đăng Xuất</a></li>
             {% else %}
             <li><a href="{% url 'login' %}">Đăng Nhập</a></li>
             {% endif %}
@@ -149,7 +151,7 @@
         </div>
     </div>
 
-    <script src="{% static 'js/script.js' %}?v=20261104-product-page-add-to-cart-2"></script>
+    <script src="{% static 'js/script.js' %}?v=20261110-null-safe-global-script"></script>
     <script src="{% static 'js/product_comparison.js' %}?v=20261030-collapsible-tray-2"></script>
     <script>
         // Display Django messages as notifications

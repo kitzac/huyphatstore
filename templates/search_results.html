@@ -42,6 +42,7 @@
                         <!-- Product Info -->
                         <div class="product-info">
                             <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
+                            {% include 'favorite_button.html' with favorite_product=product %}
                             
                             <div class="product-price">
                                 <span class="price-current">{{ product.price|money }}</span>
@@ -50,8 +51,16 @@
                                 {% endif %}
                             </div>
 
+                            <p class="product-stock-status">
+                                {% if product.sold_quantity %}
+                                    Đã bán được {{ product.sold_quantity }} sản phẩm
+                                {% else %}
+                                    Chưa có sản phẩm nào được bán
+                                {% endif %}
+                            </p>
+
                             <div class="product-actions homepage-product-actions">
-                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}">
+                                <button type="button" class="btn-add-cart" data-add-to-cart="{{ product.id }}" data-add-to-cart-url="{% url 'add_to_cart' %}"{% if product.is_out_of_stock %} disabled aria-disabled="true"{% endif %}>
                                     <i class="fas fa-shopping-cart" aria-hidden="true"></i> Thêm vào giỏ hàng
                                 </button>
                                 <div class="homepage-product-secondary-actions">

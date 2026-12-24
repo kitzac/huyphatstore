@@ -1789,9 +1789,13 @@
 
 #content-main.dashboard .dashboard-hero {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
     min-height: 190px;
     padding: clamp(24px, 4vw, 42px);
+    text-align: center;
     border: 1px solid rgba(147, 197, 253, 0.3);
     border-radius: 22px;
     background:
@@ -1802,6 +1806,8 @@
 }
 
 #content-main.dashboard .dashboard-hero .eyebrow {
+    width: 100%;
+    max-width: none;
     color: #a5f3fc !important;
     letter-spacing: 0.12em;
 }
@@ -1813,6 +1819,8 @@
 
 #content-main.dashboard .dashboard-hero p:not(.eyebrow) {
     max-width: 650px;
+    margin-right: auto;
+    margin-left: auto;
     line-height: 1.65;
 }
 
@@ -1846,6 +1854,9 @@
 .dashboard-revenue-container {
     padding: 0;
     background: transparent;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
 }
 
 .revenue-dashboard-header {
@@ -2518,12 +2529,69 @@
     line-height: 1.5;
 }
 
+.product-ai-chat-widget {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 2100;
+    font-family: inherit;
+}
+
+.product-ai-chat-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    box-shadow: 0 12px 30px rgba(79, 70, 229, 0.34);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 750;
+    cursor: pointer;
+    transition: box-shadow 160ms ease, transform 160ms ease;
+}
+
+.product-ai-chat-toggle:hover,
+.product-ai-chat-toggle:focus-visible {
+    box-shadow: 0 15px 34px rgba(79, 70, 229, 0.42);
+    transform: translateY(-2px);
+}
+
+.product-ai-chat-toggle:focus-visible,
+.product-ai-chat-close:focus-visible {
+    outline: 3px solid rgba(129, 140, 248, 0.5);
+    outline-offset: 3px;
+}
+
+.product-ai-chat-toggle-icon {
+    font-size: 19px;
+    line-height: 1;
+}
+
 .product-ai-chat {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 12px);
     display: grid;
-    gap: 11px;
+    grid-template-rows: auto minmax(110px, 1fr) auto auto;
+    gap: 12px;
+    width: min(390px, calc(100vw - 32px));
+    max-height: min(620px, calc(100vh - 104px));
+    max-height: min(620px, calc(100dvh - 104px));
     min-width: 0;
-    padding-top: 14px;
-    border-top: 1px solid rgba(148, 163, 184, 0.32);
+    padding: 16px;
+    border: 1px solid rgba(199, 210, 254, 0.95);
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 20px 55px rgba(30, 41, 59, 0.22), 0 0 0 4px rgba(99, 102, 241, 0.08);
+}
+
+.product-ai-chat[hidden] {
+    display: none;
 }
 
 .product-ai-chat-heading {
@@ -2546,6 +2614,13 @@
     line-height: 1.4;
 }
 
+.product-ai-chat-heading-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+}
+
 .product-ai-chat-speed {
     flex: 0 0 auto;
     padding: 5px 8px;
@@ -2557,12 +2632,29 @@
     font-weight: 750;
 }
 
+.product-ai-chat-close {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: #475569;
+    font: inherit;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+
 .product-ai-chat-messages {
     display: grid;
     align-content: start;
     gap: 8px;
-    min-height: 82px;
-    max-height: 190px;
+    min-height: 110px;
+    max-height: 360px;
+    max-height: min(42vh, 360px);
     overflow-y: auto;
     padding: 10px;
     border: 1px solid rgba(199, 210, 254, 0.8);
@@ -2658,6 +2750,10 @@
     display: none;
 }
 
+.product-ai-chat-status {
+    margin-bottom: 0;
+}
+
 .product-ai-chat .visually-hidden {
     position: absolute;
     width: 1px;
@@ -2679,6 +2775,18 @@
 
     .product-ai-controls {
         justify-content: flex-start;
+    }
+}
+
+@media (max-width: 640px) {
+    .product-ai-chat-widget {
+        right: 12px;
+        bottom: 16px;
+    }
+
+    .product-ai-chat {
+        width: min(390px, calc(100vw - 24px));
+        padding: 13px;
     }
 }
 
@@ -2867,9 +2975,10 @@
 
 @media (max-width: 720px) {
     #content-main.dashboard .dashboard-hero {
-        align-items: flex-start;
+        align-items: center;
         flex-direction: column;
         gap: 22px;
+        text-align: center;
     }
 
     .product-rating-chart-heading {

@@ -1,0 +1,338 @@
+body.model-productimage.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-productimage.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(191, 219, 254, 0.9);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(96, 165, 250, 0.24), transparent 34%),
+        linear-gradient(120deg, #172554 0%, #1d4ed8 58%, #4338ca 100%);
+    box-shadow: 0 16px 36px rgba(29, 78, 216, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-productimage.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-productimage.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-productimage.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    background: #eff6ff;
+    box-shadow: none;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-productimage.change-form #content-main form {
+    overflow: hidden;
+    padding: 18px;
+    border: 1px solid #dbeafe;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(224, 242, 254, 0.58), transparent 34%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.08);
+}
+
+body.model-productimage.change-form #content-main fieldset.module.aligned:not(.collapse) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 16px;
+    padding: 0;
+    border: 1px solid #dbeafe;
+    border-radius: 15px;
+    background: #ffffff;
+}
+
+body.model-productimage.change-form #content-main fieldset.module.aligned:not(.collapse) > h2 {
+    grid-column: 1 / -1;
+    min-height: 52px;
+    margin: 0;
+    padding: 15px 19px;
+    border: 0;
+    border-radius: 14px 14px 0 0;
+    background: linear-gradient(120deg, #1d4ed8, #4338ca);
+    color: #ffffff !important;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+body.model-productimage.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-productimage.change-form #content-main .form-row > div {
+    height: 100%;
+    padding: 16px;
+    border: 1px solid #e0eaf7;
+    border-radius: 13px;
+    background: rgba(248, 250, 255, 0.96);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.model-productimage.change-form #content-main .form-row > div:hover {
+    transform: translateY(-1px);
+    border-color: #bfdbfe;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.07);
+}
+
+body.model-productimage.change-form #content-main .form-row .flex-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+body.model-productimage.change-form #content-main .form-row label {
+    width: auto;
+    padding: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.model-productimage.change-form #content-main .form-row select {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 9px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #1e293b;
+}
+
+body.model-productimage.change-form #content-main .field-product,
+body.model-productimage.change-form #content-main .field-image,
+body.model-productimage.change-form #content-main .field-image_preview {
+    grid-column: 1 / -1;
+}
+
+body.model-productimage.change-form #content-main .field-product > div {
+    border-color: #bfdbfe;
+    background: linear-gradient(135deg, #eff6ff, #ffffff);
+}
+
+body.model-productimage.change-form #content-main .field-product .related-widget-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+body.model-productimage.change-form #content-main .field-product .related-widget-wrapper select {
+    flex: 1 1 auto;
+}
+
+body.model-productimage.change-form #content-main .field-product .related-widget-wrapper-link {
+    display: inline-flex;
+    flex: 0 0 36px;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid #bfdbfe;
+    border-radius: 9px;
+    background: #ffffff;
+}
+
+body.model-productimage.change-form #content-main .field-product .related-widget-wrapper-link:hover {
+    border-color: #60a5fa;
+    background: #eff6ff;
+}
+
+body.model-productimage.change-form #content-main .field-product .related-widget-wrapper-link img {
+    width: 18px;
+    height: 18px;
+}
+
+body.model-productimage.change-form #content-main .field-image > div {
+    background: linear-gradient(135deg, #f8fafc, #eff6ff);
+}
+
+body.model-productimage.change-form #content-main .field-image p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #475569;
+    line-height: 1.7;
+}
+
+body.model-productimage.change-form #content-main .field-image a {
+    color: #1d4ed8;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+body.model-productimage.change-form #content-main .field-image input[type="file"] {
+    max-width: 100%;
+    padding: 8px;
+    border: 1px dashed #93c5fd;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #334155;
+}
+
+body.model-productimage.change-form #content-main .field-image_preview > div {
+    min-height: 280px;
+    border-color: #dbeafe;
+    background:
+        radial-gradient(circle at 50% 35%, rgba(219, 234, 254, 0.72), transparent 55%),
+        #f8fafc;
+}
+
+body.model-productimage.change-form #content-main .field-image_preview .flex-container {
+    justify-items: start;
+}
+
+body.model-productimage.change-form #content-main .field-image_preview .readonly {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 240px;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+body.model-productimage.change-form #content-main .field-image_preview img {
+    display: block;
+    width: min(100%, 440px) !important;
+    max-width: 440px !important;
+    max-height: 440px !important;
+    height: auto;
+    border-radius: 12px !important;
+    object-fit: contain;
+    box-shadow: 0 16px 30px rgba(15, 23, 42, 0.14) !important;
+}
+
+body.model-productimage.change-form #content-main .module.collapse {
+    overflow: hidden;
+    margin: 0 0 16px;
+    border: 1px solid #dbeafe;
+    border-radius: 13px;
+    background: #f8fafc;
+}
+
+body.model-productimage.change-form #content-main .module.collapse details > summary > h2 {
+    display: inline-flex;
+    align-items: center;
+    min-height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #ffffff !important;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+body.model-productimage.change-form #content-main .module.collapse .form-row > div {
+    padding: 13px 16px;
+}
+
+body.model-productimage.change-form #content-main .module.collapse .readonly {
+    color: #334155;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+body.model-productimage.change-form #content-main .submit-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.model-productimage.change-form #content-main .submit-row input[name="_save"] {
+    min-height: 42px;
+    padding: 0 22px;
+    border: 1px solid #1d4ed8;
+    border-radius: 10px;
+    background: linear-gradient(120deg, #1d4ed8, #4338ca);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 750;
+}
+
+body.model-productimage.change-form #content-main .submit-row a.deletelink {
+    min-height: 42px;
+    padding: 0 22px;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    background: #fff1f2;
+    color: #b91c1c;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 40px;
+    text-decoration: none;
+}
+
+@media (max-width: 760px) {
+    body.model-productimage.change-form #content {
+        padding: 16px;
+    }
+
+    body.model-productimage.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-productimage.change-form #content-main form {
+        padding: 12px;
+    }
+
+    body.model-productimage.change-form #content-main fieldset.module.aligned:not(.collapse) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    body.model-productimage.change-form #content-main .field-image_preview .readonly {
+        min-height: 180px;
+        padding: 12px;
+    }
+}

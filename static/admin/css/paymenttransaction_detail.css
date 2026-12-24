@@ -1,0 +1,243 @@
+body.model-paymenttransaction.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-paymenttransaction.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(153, 246, 228, 0.65);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(45, 212, 191, 0.2), transparent 34%),
+        linear-gradient(120deg, #10243f 0%, #164e63 58%, #0f766e 100%);
+    box-shadow: 0 16px 36px rgba(15, 118, 110, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-paymenttransaction.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-paymenttransaction.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-paymenttransaction.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border-radius: 10px;
+    background: #e8f4ff;
+    box-shadow: none;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-paymenttransaction.change-form #content-main form {
+    overflow: hidden;
+    padding: 18px;
+    border: 1px solid #d6e3ef;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(224, 242, 254, 0.5), transparent 32%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.08);
+}
+
+body.model-paymenttransaction.change-form #content-main fieldset.module.aligned {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-paymenttransaction.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-paymenttransaction.change-form #content-main .form-row > div {
+    height: 100%;
+    padding: 15px 16px;
+    border: 1px solid #e2eaf3;
+    border-radius: 13px;
+    background: rgba(248, 250, 252, 0.92);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.model-paymenttransaction.change-form #content-main .form-row > div:hover {
+    transform: translateY(-1px);
+    border-color: #bfdbfe;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.07);
+}
+
+body.model-paymenttransaction.change-form #content-main .form-row .flex-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+body.model-paymenttransaction.change-form #content-main .form-row label {
+    width: auto;
+    padding: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.055em;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.model-paymenttransaction.change-form #content-main .form-row .readonly {
+    min-width: 0;
+    padding: 0;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-customer_details .readonly {
+    color: #334155;
+    font-weight: 500;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-request_id .readonly,
+body.model-paymenttransaction.change-form #content-main .field-order_reference .readonly,
+body.model-paymenttransaction.change-form #content-main .field-transaction_id .readonly,
+body.model-paymenttransaction.change-form #content-main .field-result_code .readonly {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    word-break: break-all;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-amount > div {
+    border-color: #a7f3d0;
+    background: linear-gradient(135deg, #f0fdf4, #ecfdf5);
+}
+
+body.model-paymenttransaction.change-form #content-main .field-amount .readonly {
+    color: #047857;
+    font-size: 23px;
+    font-weight: 850;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-status > div {
+    border-color: #fde68a;
+    background: linear-gradient(135deg, #fffbeb, #fff7ed);
+}
+
+body.model-paymenttransaction.change-form #content-main .field-status .readonly {
+    color: #a16207;
+    font-weight: 800;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-proof_image_preview,
+body.model-paymenttransaction.change-form #content-main .field-failure_reason {
+    grid-column: 1 / -1;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-proof_image_preview > div {
+    background: linear-gradient(135deg, #f8fafc, #eff6ff);
+}
+
+body.model-paymenttransaction.change-form #content-main .field-proof_image_preview .readonly a {
+    display: inline-flex;
+    max-width: 100%;
+    padding: 8px;
+    border: 1px solid #dbeafe;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-proof_image_preview img {
+    display: block;
+    width: min(100%, 360px);
+    max-width: 360px !important;
+    max-height: 320px !important;
+    border-radius: 8px;
+    object-fit: contain;
+}
+
+body.model-paymenttransaction.change-form #content-main .field-failure_reason .readonly {
+    color: #475569;
+    font-weight: 500;
+}
+
+body.model-paymenttransaction.change-form #content-main .submit-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.model-paymenttransaction.change-form #content-main .submit-row a.closelink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 22px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 750;
+    text-decoration: none;
+    transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+body.model-paymenttransaction.change-form #content-main .submit-row a.closelink:hover {
+    transform: translateY(-1px);
+    border-color: #94a3b8;
+    background: #f8fafc;
+}
+
+@media (max-width: 760px) {
+    body.model-paymenttransaction.change-form #content {
+        padding: 16px;
+    }
+
+    body.model-paymenttransaction.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-paymenttransaction.change-form #content-main form {
+        padding: 12px;
+    }
+
+    body.model-paymenttransaction.change-form #content-main fieldset.module.aligned {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    body.model-paymenttransaction.change-form #content-main .field-proof_image_preview,
+    body.model-paymenttransaction.change-form #content-main .field-failure_reason {
+        grid-column: auto;
+    }
+}

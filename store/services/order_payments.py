@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from store.models import Order, PaymentTransaction
+from store.services.inventory import release_order_stock
 
 
 PAYMENT_TIMEOUT = timedelta(minutes=10)
@@ -13,9 +14,12 @@ PAYMENT_RETRY_TIMEOUT = timedelta(minutes=15)
 PAYMENT_TIMEOUT_REASON = "Thanh toán online không thành công sau 10 phút."
 VIETQR_REVIEW_FAILURE_REASON = "Cửa hàng chưa xác nhận giao dịch trong 5 phút."
 VIETQR_RETRY_EXPIRED_REASON = "Đơn hàng đã bị hủy vì không thanh toán lại trong 15 phút."
+VIETQR_PAYMENT_EXPIRED_REASON = "Đơn hàng đã bị hủy vì không hoàn tất thanh toán trong 15 phút."
 
 
 def _cancel_order(order, reason):
+    release_order_stock(order.pk, reason)
+    order.refresh_from_db(fields=["stock_reserved"])
     order.status = "cancelled"
     order.cancel_reason = reason
     order.save(update_fields=["status", "cancel_reason", "updated_at"])
@@ -73,8 +77,13 @@ def expire_order_if_due(order_id, now=None):
 
         if latest_payment.status == "pending":
             if latest_payment.created_at <= now - PAYMENT_RETRY_TIMEOUT:
+                timeout_reason = (
+                    VIETQR_RETRY_EXPIRED_REASON
+                    if latest_payment.result_code == "RETRY_REQUESTED"
+                    else VIETQR_PAYMENT_EXPIRED_REASON
+                )
                 latest_payment.status = "expired"
-                latest_payment.failure_reason = VIETQR_RETRY_EXPIRED_REASON
+                latest_payment.failure_reason = timeout_reason
                 latest_payment.result_code = "RETRY_TIMEOUT"
                 latest_payment.completed_at = now
                 latest_payment.save(update_fields=[
@@ -83,7 +92,7 @@ def expire_order_if_due(order_id, now=None):
                     "result_code",
                     "completed_at",
                 ])
-                _cancel_order(order, VIETQR_RETRY_EXPIRED_REASON)
+                _cancel_order(order, timeout_reason)
             return order
 
         if (

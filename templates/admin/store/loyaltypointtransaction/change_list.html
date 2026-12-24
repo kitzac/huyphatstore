@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+<section class="admin-feature-header admin-feature-header--loyalty" aria-labelledby="admin-feature-title">
+    <div class="admin-feature-copy">
+        <span class="admin-feature-eyebrow">KHÁCH HÀNG THÂN THIẾT</span>
+        <h1 id="admin-feature-title">Giao dịch điểm thưởng</h1>
+        <p>Theo dõi lịch sử cộng, trừ và đổi điểm gắn với đơn hàng.</p>
+    </div>
+    <div class="admin-feature-count" aria-live="polite">
+        <span class="admin-feature-count-value">{{ cl.result_count }}</span>
+        <span>giao dịch</span>
+    </div>
+</section>
+{% endblock %}

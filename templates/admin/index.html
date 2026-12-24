@@ -5,10 +5,17 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261105-ai-led-2">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261118-centered-dashboard-hero-3">
 {% endblock %}
 
 {% block content %}
+<style>
+    .dashboard-inventory-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+    .dashboard-inventory-summary a { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1px solid #dbeafe; border-radius: 14px; background: #fff; color: #1e3a8a; text-decoration: none; }
+    .dashboard-inventory-summary strong { font-size: 27px; }
+    .dashboard-inventory-summary span { color: #475569; font-weight: 700; }
+    @media (max-width: 600px) { .dashboard-inventory-summary { grid-template-columns: 1fr; } }
+</style>
 <div id="content-main" class="dashboard">
     <section class="dashboard-hero" aria-labelledby="dashboard-title">
         <div>
@@ -16,7 +23,6 @@
             <h1 id="dashboard-title">Xin chào, {{ user.get_short_name|default:user.username }}</h1>
             <p>Quản lý sản phẩm, tài khoản và hình ảnh bán hàng trong một không gian rõ ràng, nhanh và dễ thao tác.</p>
         </div>
-        <a class="hero-action" href="{% url 'admin:store_product_add' %}">Thêm sản phẩm</a>
     </section>
 
     {% block content_title %}{% endblock %}
@@ -108,28 +114,12 @@
         <div class="revenue-chart-section">
             <div class="chart-panel-header">
                 <div>
-                    <h3 id="chart-mode-title">Doanh thu</h3>
-                    <p id="chart-mode-subtitle">Doanh thu chỉ tính đơn hoàn thành trong ngày.</p>
+                    <h3 id="chart-mode-title">Doanh thu đơn hoàn thành</h3>
+                    <p id="chart-mode-subtitle">Doanh thu từng ngày trong khoảng đã chọn. Cuộn ngang để xem thêm ngày.</p>
                 </div>
             </div>
 
             <div class="chart-container-wrapper">
-                <!-- Revenue Date Picker - Only visible for completed_revenue mode -->
-                <div id="revenue-date-picker" class="revenue-date-picker{% if selected_mode == 'revenue' %} show{% endif %}">
-                    <div class="revenue-date-picker-content">
-                        <label for="revenue-single-date">Chọn ngày để xem doanh thu:</label>
-                        <div class="revenue-date-picker-controls">
-                            <div class="day-first-date-control">
-                                <input type="text" id="revenue-single-date" class="date-input day-first-date-display" placeholder="dd/mm/yyyy" inputmode="numeric" autocomplete="off" aria-label="Ngày xem doanh thu, ngày/tháng/năm">
-                                <input type="date" id="revenue-single-date-value" class="day-first-date-value" value="{{ selected_date_str }}" aria-hidden="true" tabindex="-1">
-                                <button type="button" class="day-first-date-picker" data-date-picker="revenue-single-date-value" aria-label="Mở lịch chọn ngày xem doanh thu"></button>
-                            </div>
-                            <button type="button" id="revenue-search-btn" class="revenue-search-btn">Tìm kiếm</button>
-                        </div>
-                    </div>
-
-                </div>
-
                 <div class="dashboard-chart-container"
                      data-chart='{{ chart_data_json|safe }}'
                      data-selected-mode="{{ selected_mode }}"
@@ -232,25 +222,6 @@
                     <p class="product-ai-note" data-ai-message>{{ product_performance_ai.message }}</p>
                 </div>
 
-                <section class="product-ai-chat" data-chat-url="{% url 'admin:admin_ai_chat' %}" aria-labelledby="product-ai-chat-title">
-                    <div class="product-ai-chat-heading">
-                        <div>
-                            <h4 id="product-ai-chat-title">Trao đổi cùng AI</h4>
-                            <p>Hỏi về đánh giá, sản phẩm và phương án cải thiện.</p>
-                        </div>
-                        <span class="product-ai-chat-speed">Phản hồi nhanh</span>
-                    </div>
-                    <div class="product-ai-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
-                        <p class="product-ai-chat-message product-ai-chat-message--assistant">Xin chào! Tôi có thể cùng bạn phân tích số liệu và đề xuất việc nên làm tiếp theo.</p>
-                    </div>
-                    <form class="product-ai-chat-form">
-                        {% csrf_token %}
-                        <label class="visually-hidden" for="product-ai-chat-input">Tin nhắn cho trợ lý AI</label>
-                        <input id="product-ai-chat-input" name="message" type="text" maxlength="1200" autocomplete="off" placeholder="Nhập câu hỏi hoặc phương án bạn muốn trao đổi…" required>
-                        <button type="submit">Gửi</button>
-                    </form>
-                    <p class="product-ai-chat-status" aria-live="polite"></p>
-                </section>
             </aside>
         </div>
 
@@ -339,6 +310,16 @@
         </div>
     </section>
 
+    <section class="dashboard-inventory-summary" aria-label="Tình hình tồn kho">
+        <a href="{% url 'admin:inventory_adjustment' %}">
+            <strong>{{ inventory_low_stock_count }}</strong>
+            <span>Sản phẩm sắp hết</span>
+        </a>
+        <a href="{% url 'admin:inventory_adjustment' %}?stock=out">
+            <strong>{{ inventory_out_of_stock_count }}</strong>
+            <span>Sản phẩm hết hàng</span>
+        </a>
+    </section>
 
     {% block app_list %}
     <section class="dashboard-section">
@@ -447,7 +428,6 @@
     {% endblock %}
 </div>
 
-<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=21"></script>
-<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261104-3"></script>
+<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=22"></script>
 <script src="{% static 'admin/js/product_ai_refresh.js' %}?v=20261104-ai-status-green-1"></script>
 {% endblock %}

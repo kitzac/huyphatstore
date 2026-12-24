@@ -1,0 +1,298 @@
+body.model-useraddress.change-form #content > h1 {
+    margin: 0 0 10px;
+    color: #64748b;
+    font-size: 13px !important;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+body.model-useraddress.change-form #content > h2 {
+    margin: 0 0 20px;
+    padding: 22px 26px;
+    border: 1px solid rgba(167, 243, 208, 0.8);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 88% 10%, rgba(52, 211, 153, 0.22), transparent 34%),
+        linear-gradient(120deg, #064e3b 0%, #047857 58%, #0e7490 100%);
+    box-shadow: 0 16px 36px rgba(4, 120, 87, 0.16);
+    color: #ffffff;
+    font-size: clamp(18px, 2vw, 24px);
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+body.model-useraddress.change-form #content-main {
+    display: flow-root;
+}
+
+body.model-useraddress.change-form #content-main .object-tools {
+    float: none;
+    margin: 0 0 12px;
+    padding: 0;
+    text-align: right;
+}
+
+body.model-useraddress.change-form #content-main .object-tools a {
+    min-height: 38px;
+    padding: 10px 15px;
+    border: 1px solid #a7f3d0;
+    border-radius: 10px;
+    background: #ecfdf5;
+    box-shadow: none;
+    color: #047857;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-useraddress.change-form #content-main form {
+    overflow: hidden;
+    padding: 20px;
+    border: 1px solid #d1fae5;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(236, 253, 245, 0.72), transparent 34%),
+        #ffffff;
+    box-shadow: 0 18px 42px rgba(6, 78, 59, 0.08);
+}
+
+body.model-useraddress.change-form #content-main fieldset.module.aligned {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-useraddress.change-form #content-main .form-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body.model-useraddress.change-form #content-main .form-row > div {
+    height: 100%;
+    padding: 16px;
+    border: 1px solid #d1fae5;
+    border-radius: 13px;
+    background: rgba(248, 255, 251, 0.96);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.model-useraddress.change-form #content-main .form-row > div:hover {
+    transform: translateY(-1px);
+    border-color: #6ee7b7;
+    box-shadow: 0 8px 18px rgba(4, 120, 87, 0.08);
+}
+
+body.model-useraddress.change-form #content-main .form-row .flex-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+body.model-useraddress.change-form #content-main .form-row label {
+    width: auto;
+    padding: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.045em;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+body.model-useraddress.change-form #content-main .form-row input:not([type="checkbox"]),
+body.model-useraddress.change-form #content-main .form-row select,
+body.model-useraddress.change-form #content-main .form-row textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background-color: #ffffff;
+    color: #1e293b;
+}
+
+body.model-useraddress.change-form #content-main .form-row input:not([type="checkbox"]),
+body.model-useraddress.change-form #content-main .form-row select {
+    min-height: 42px;
+    padding: 9px 11px;
+}
+
+body.model-useraddress.change-form #content-main .form-row textarea {
+    min-height: 132px;
+    padding: 12px;
+    line-height: 1.6;
+    resize: vertical;
+}
+
+body.model-useraddress.change-form #content-main .form-row input:focus,
+body.model-useraddress.change-form #content-main .form-row select:focus,
+body.model-useraddress.change-form #content-main .form-row textarea:focus {
+    border-color: #10b981;
+    outline: 3px solid rgba(16, 185, 129, 0.16);
+}
+
+body.model-useraddress.change-form #content-main .field-user .related-widget-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+body.model-useraddress.change-form #content-main .field-user .related-widget-wrapper select {
+    flex: 1 1 auto;
+}
+
+body.model-useraddress.change-form #content-main .field-user .related-widget-wrapper-link {
+    display: inline-flex;
+    flex: 0 0 36px;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid #a7f3d0;
+    border-radius: 9px;
+    background: #ffffff;
+}
+
+body.model-useraddress.change-form #content-main .field-user .related-widget-wrapper-link:hover {
+    border-color: #34d399;
+    background: #ecfdf5;
+}
+
+body.model-useraddress.change-form #content-main .field-user .related-widget-wrapper-link img {
+    width: 18px;
+    height: 18px;
+}
+
+body.model-useraddress.change-form #content-main .field-address {
+    grid-column: 1 / -1;
+}
+
+body.model-useraddress.change-form #content-main .field-address > div {
+    background: linear-gradient(135deg, #f0fdf4, #ffffff);
+}
+
+body.model-useraddress.change-form #content-main .field-is_default > div {
+    display: flex;
+    align-items: center;
+    min-height: 58px;
+    border-color: #a7f3d0;
+    background: linear-gradient(135deg, #ecfdf5, #f0fdfa);
+}
+
+body.model-useraddress.change-form #content-main .field-is_default .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+body.model-useraddress.change-form #content-main .field-is_default input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+    accent-color: #059669;
+}
+
+body.model-useraddress.change-form #content-main .field-is_default label {
+    color: #065f46;
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.model-useraddress.change-form #content-main .field-created_at .readonly {
+    min-width: 0;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.55;
+}
+
+body.model-useraddress.change-form #content-main .submit-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 18px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.model-useraddress.change-form #content-main .submit-row input,
+body.model-useraddress.change-form #content-main .submit-row a {
+    min-height: 42px;
+    padding: 0 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 40px;
+    text-decoration: none;
+    transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+body.model-useraddress.change-form #content-main .submit-row input:hover,
+body.model-useraddress.change-form #content-main .submit-row a:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 16px rgba(15, 23, 42, 0.1);
+}
+
+body.model-useraddress.change-form #content-main .submit-row input[name="_save"] {
+    border-color: #059669;
+    background: linear-gradient(120deg, #047857, #059669);
+    color: #ffffff;
+}
+
+body.model-useraddress.change-form #content-main .submit-row input[name="_addanother"],
+body.model-useraddress.change-form #content-main .submit-row input[name="_continue"] {
+    border-color: #a7f3d0;
+    background: #ecfdf5;
+    color: #047857;
+}
+
+body.model-useraddress.change-form #content-main .submit-row a.deletelink {
+    margin-left: auto;
+    border-color: #fecaca;
+    background: #fff1f2;
+    color: #b91c1c;
+    line-height: 40px;
+}
+
+@media (max-width: 760px) {
+    body.model-useraddress.change-form #content {
+        padding: 16px;
+    }
+
+    body.model-useraddress.change-form #content > h2 {
+        padding: 18px;
+    }
+
+    body.model-useraddress.change-form #content-main form {
+        padding: 12px;
+    }
+
+    body.model-useraddress.change-form #content-main fieldset.module.aligned {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    body.model-useraddress.change-form #content-main .field-address {
+        grid-column: auto;
+    }
+}
