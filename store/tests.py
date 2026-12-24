@@ -3,14 +3,18 @@ from io import BytesIO
 from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 import json
+import tempfile
+import threading
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone
 from django.urls import reverse
 from openpyxl import load_workbook
+from PIL import Image
 
-from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, ProductImage, Review, User, UserAddress
+from .models import Brand, ContactMessage, Order, OrderItem, PaymentTransaction, Product, ProductFavorite, ProductImage, Review, ReviewMedia, User, UserAddress
 from .services.chatbot_ai import (
     generate_admin_ai_reply,
     get_quick_admin_reply,
@@ -32,7 +36,81 @@ class AdminAiChatServiceTests(SimpleTestCase):
     def test_quick_reply_normalizes_vietnamese_greetings_and_thanks(self):
         self.assertIn("Xin chào", get_quick_admin_reply("  XIN CHÀO!  "))
         self.assertIn("Rất vui", get_quick_admin_reply("Cảm ơn bạn"))
+        self.assertIn("chưa có dữ liệu thời tiết trực tiếp", get_quick_admin_reply("Thời tiết hôm nay thế nào?"))
+        self.assertIn("phản hồi khách nhanh", get_quick_admin_reply("Nêu 3 việc cải thiện chăm sóc khách hàng"))
+        self.assertIn("chưa lưu thời hạn bảo hành", get_quick_admin_reply("Hàng bảo hành bao lâu?"))
+        self.assertIn("COD", get_quick_admin_reply("Khách có thể thanh toán bằng cách nào?"))
         self.assertIsNone(get_quick_admin_reply("Tôi nên cải thiện chất lượng ra sao?"))
+
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
+    def test_warranty_question_is_answered_without_gemini_or_inventing_a_duration(
+        self,
+        _get_ai_status,
+        genai_mock,
+    ):
+        result = generate_admin_ai_reply("Hàng bảo hành bao lâu?", {})
+
+        self.assertEqual(result["status"], "active")
+        self.assertIn("chưa lưu thời hạn bảo hành", result["reply"])
+        self.assertNotRegex(result["reply"], r"\d+\s*(tháng|năm)")
+        genai_mock.Client.assert_not_called()
+
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
+    def test_admin_can_get_internal_metrics_without_gemini(self, _get_ai_status, genai_mock):
+        context = {
+            "average_rating": 4.25,
+            "total_reviews": 8,
+            "rating_distribution": {"4": 6, "5": 2},
+            "total_products": 12,
+            "products_by_category": {"Điện thoại": 7, "Laptop": 5},
+            "orders_by_status": {"Hoàn thành": 4, "Đang giao hàng": 2},
+            "completed_revenue": 32000000,
+            "best_selling_products": [{"name": "Phone X", "units_sold": 3}],
+        }
+
+        answers = {
+            "Điểm đánh giá hiện tại thế nào?": "4.25/5",
+            "Có bao nhiêu sản phẩm trong danh mục?": "12 sản phẩm",
+            "Có bao nhiêu đơn hàng?": "Hoàn thành: 4",
+            "Doanh thu đơn hoàn thành là bao nhiêu?": "32,000,000 đ",
+            "Sản phẩm nào bán chạy?": "Phone X (3 sản phẩm)",
+        }
+        for question, expected in answers.items():
+            with self.subTest(question=question):
+                result = generate_admin_ai_reply(question, context)
+                self.assertEqual(result["status"], "active")
+                self.assertIn(expected, result["reply"])
+
+        genai_mock.Client.assert_not_called()
+
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
+    def test_unrecognized_question_gets_honest_local_guidance_without_gemini(
+        self,
+        _get_ai_status,
+        genai_mock,
+    ):
+        result = generate_admin_ai_reply("Hàng này bảo hành tới khi nào?", {})
+
+        self.assertEqual(result["status"], "active")
+        self.assertIn("chưa lưu thời hạn bảo hành", result["reply"])
+        genai_mock.Client.assert_not_called()
+
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status")
+    def test_weather_question_gets_fast_honest_reply_without_gemini(
+        self,
+        get_ai_status_mock,
+        genai_mock,
+    ):
+        result = generate_admin_ai_reply("Thời tiết hôm nay thế nào?", {})
+
+        self.assertEqual(result["status"], "active")
+        self.assertIn("chưa có dữ liệu thời tiết trực tiếp", result["reply"])
+        get_ai_status_mock.assert_not_called()
+        genai_mock.Client.assert_not_called()
 
     @patch("store.services.chatbot_ai.genai")
     @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
@@ -57,6 +135,9 @@ class AdminAiChatServiceTests(SimpleTestCase):
         self.assertEqual(request["model"], "gemini-3.7-flash")
         self.assertEqual(request["config"]["max_output_tokens"], 220)
         self.assertEqual(request["config"]["thinking_config"]["thinking_level"], "low")
+        http_options = genai_mock.Client.call_args.kwargs["http_options"]
+        self.assertEqual(http_options["timeout"], 10000)
+        self.assertEqual(http_options["retry_options"]["attempts"], 1)
         self.assertNotIn("tools", request)
         self.assertIn("Điểm đánh giá hiện tại thế nào?", request["contents"])
         self.assertIn('"average_rating": 3.5', request["contents"])
@@ -65,8 +146,8 @@ class AdminAiChatServiceTests(SimpleTestCase):
     def test_chat_reports_when_ai_is_not_configured(self, _get_ai_status):
         result = generate_admin_ai_reply("Nên cải thiện gì trước?", {})
 
-        self.assertEqual(result["status"], "missing_key")
-        self.assertIn("đang tắt", result["error"])
+        self.assertEqual(result["status"], "active")
+        self.assertIn("chưa tìm thấy thông tin", result["reply"])
 
 
 class ProductPerformanceRecommendationTests(SimpleTestCase):
@@ -79,6 +160,33 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
         self.assertIn("3.40/5", result["analysis"])
         self.assertIn("3 lượt (60%)", result["analysis"])
         self.assertTrue(any("cải thiện" in item.lower() for item in result["items"]))
+
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
+    def test_force_refresh_rotates_local_suggestions_when_gemini_is_unavailable(self, _get_ai_status):
+        current = get_product_performance_recommendations({5: 2, 3: 1, 2: 2})
+        refreshed = get_product_performance_recommendations({5: 2, 3: 1, 2: 2}, force_refresh=True)
+
+        self.assertNotEqual(refreshed["items"], current["items"])
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
+    def test_each_offline_refresh_rotates_to_a_different_suggestion_set(
+        self,
+        _get_ai_status,
+        cache_mock,
+    ):
+        cached_values = {}
+        cache_mock.get.side_effect = lambda key: cached_values.get(key)
+        cache_mock.set.side_effect = lambda key, value, timeout: cached_values.__setitem__(key, value)
+
+        results = [
+            get_product_performance_recommendations({5: 2, 3: 1, 2: 2}, force_refresh=True)
+            for _ in range(4)
+        ]
+
+        self.assertTrue(all(left["items"] != right["items"] for left, right in zip(results, results[1:])))
+        self.assertEqual(len({tuple(result["items"]) for result in results}), 4)
+        self.assertTrue(all("Gemini không khả dụng" in result["message"] for result in results))
 
     @patch("store.services.chatbot_ai.get_ai_status", return_value="missing_key")
     def test_recommends_maintenance_when_overall_rating_is_at_least_four(self, _get_ai_status):
@@ -123,91 +231,125 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
     @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
-    def test_refresh_uses_google_search_and_keeps_citations(
+    def test_refresh_generates_targeted_recommendations_without_web_search(
         self,
         _get_ai_status,
         genai_mock,
         cache_mock,
     ):
-        citation = SimpleNamespace(
-            type="url_citation",
-            title="Hướng dẫn chất lượng",
-            url="https://example.com/quality",
-        )
-        interaction = SimpleNamespace(
-            output_text=(
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=(
                 '{"analysis":"Điểm trung bình dưới 4 sao, cần cải thiện.","recommendations":'
                 '["Rà soát đánh giá.","Kiểm tra quy trình.","Theo dõi kết quả."]}'
-            ),
-            steps=[
-                SimpleNamespace(
-                    type="model_output",
-                    content=[SimpleNamespace(type="text", annotations=[citation])],
-                ),
-            ],
+            )
         )
-        genai_mock.Client.return_value.interactions.create.return_value = interaction
 
         result = get_product_performance_recommendations({5: 2, 3: 1, 2: 2}, force_refresh=True)
 
         self.assertEqual(result["status"], "active")
-        self.assertEqual(result["source"], "google")
-        self.assertEqual(result["status_label"], "AI đã tra cứu Google")
-        self.assertEqual(result["sources"], [{
-            "title": "Hướng dẫn chất lượng",
-            "url": "https://example.com/quality",
-        }])
-        request = genai_mock.Client.return_value.interactions.create.call_args.kwargs
-        self.assertEqual(request["tools"], [{"type": "google_search"}])
-        self.assertFalse(request["store"])
-        self.assertIn("tra cứu Google Search", request["input"])
-        self.assertIn("3.40/5", request["input"])
+        self.assertEqual(result["source"], "gemini")
+        self.assertEqual(result["status_label"], "AI đã cập nhật")
+        self.assertEqual(result["sources"], [])
+        request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
+        self.assertEqual(request["model"], "gemini-3.7-flash")
+        self.assertIn("3.40/5", request["contents"])
+        self.assertNotIn("google_search", str(request))
+        http_options = genai_mock.Client.call_args.kwargs["http_options"]
+        self.assertEqual(http_options["timeout"], 10000)
+        self.assertEqual(http_options["retry_options"]["attempts"], 1)
 
     @patch("store.services.chatbot_ai.cache")
     @patch("store.services.chatbot_ai.genai")
     @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
-    def test_stream_refresh_reports_real_search_and_analysis_milestones(
+    def test_refresh_asks_ai_to_avoid_previous_recommendations(
         self,
         _get_ai_status,
         genai_mock,
         cache_mock,
     ):
-        citation = SimpleNamespace(
-            type="url_citation",
-            title="Nguồn tham khảo",
-            url="https://example.com/guide",
+        cache_mock.get.return_value = {
+            "source": "gemini",
+            "items": ["Đề xuất cũ một.", "Đề xuất cũ hai.", "Đề xuất cũ ba."],
+        }
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=(
+                '{"analysis":"Phân tích mới.","recommendations":'
+                '["Đề xuất mới một.","Đề xuất mới hai.","Đề xuất mới ba."]}'
+            )
         )
-        final_interaction = SimpleNamespace(
-            output_text=(
+
+        result = get_product_performance_recommendations({5: 1}, force_refresh=True)
+
+        self.assertEqual(result["status"], "active")
+        prompt = genai_mock.Client.return_value.models.generate_content.call_args.kwargs["contents"]
+        self.assertIn("Đề xuất cũ một.", prompt)
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_refresh_replaces_identical_gemini_recommendations_with_a_new_set(
+        self,
+        _get_ai_status,
+        genai_mock,
+        cache_mock,
+    ):
+        previous_items = ["Gợi ý cũ một.", "Gợi ý cũ hai.", "Gợi ý cũ ba."]
+        cache_mock.get.return_value = {"source": "gemini", "items": previous_items}
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=json.dumps(
+                {"analysis": "Phân tích lặp.", "recommendations": previous_items},
+                ensure_ascii=False,
+            )
+        )
+
+        result = get_product_performance_recommendations({5: 1}, force_refresh=True)
+
+        self.assertEqual(result["source"], "local")
+        self.assertEqual(result["status_label"], "Gợi ý đã được đổi mới")
+        self.assertNotEqual(result["items"], previous_items)
+        self.assertIn("giống lần trước", result["message"])
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_force_refresh_does_not_stop_at_a_cached_api_error(
+        self,
+        _get_ai_status,
+        genai_mock,
+        cache_mock,
+    ):
+        cache_mock.get.return_value = {
+            "status": "error",
+            "message": "Gateway timeout",
+            "items": ["Gợi ý trước 1.", "Gợi ý trước 2.", "Gợi ý trước 3."],
+        }
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=(
+                '{"analysis":"Phân tích mới.","recommendations":'
+                '["Gợi ý mới 1.","Gợi ý mới 2.","Gợi ý mới 3."]}'
+            )
+        )
+
+        result = get_product_performance_recommendations({5: 1}, force_refresh=True)
+
+        self.assertEqual(result["status"], "active")
+        genai_mock.Client.return_value.models.generate_content.assert_called_once()
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_stream_refresh_reports_model_request_and_completion_milestones(
+        self,
+        _get_ai_status,
+        genai_mock,
+        cache_mock,
+    ):
+        genai_mock.Client.return_value.models.generate_content.return_value = SimpleNamespace(
+            text=(
                 '{"analysis":"Phân tích đánh giá.","recommendations":'
                 '["Đề xuất một.","Đề xuất hai.","Đề xuất ba."]}'
-            ),
-            steps=[
-                SimpleNamespace(
-                    type="model_output",
-                    content=[SimpleNamespace(type="text", annotations=[citation])],
-                ),
-            ],
+            )
         )
-        genai_mock.Client.return_value.interactions.create.return_value = iter([
-            SimpleNamespace(event_type="interaction.created"),
-            SimpleNamespace(
-                event_type="step.start",
-                step=SimpleNamespace(type="google_search_call"),
-            ),
-            SimpleNamespace(
-                event_type="step.start",
-                step=SimpleNamespace(type="google_search_result"),
-            ),
-            SimpleNamespace(
-                event_type="step.start",
-                step=SimpleNamespace(type="model_output"),
-            ),
-            SimpleNamespace(
-                event_type="interaction.completed",
-                interaction=final_interaction,
-            ),
-        ])
         progress_callback = Mock()
 
         result = get_product_performance_recommendations(
@@ -216,12 +358,11 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
             progress_callback=progress_callback,
         )
 
-        request = genai_mock.Client.return_value.interactions.create.call_args.kwargs
-        self.assertTrue(request["stream"])
-        self.assertEqual(request["tools"], [{"type": "google_search"}])
+        request = genai_mock.Client.return_value.models.generate_content.call_args.kwargs
+        self.assertEqual(request["model"], "gemini-3.7-flash")
         self.assertEqual(result["status"], "active")
-        self.assertIn(40, [call.args[0] for call in progress_callback.call_args_list])
-        self.assertIn(60, [call.args[0] for call in progress_callback.call_args_list])
+        self.assertIn(10, [call.args[0] for call in progress_callback.call_args_list])
+        self.assertIn(82, [call.args[0] for call in progress_callback.call_args_list])
         self.assertEqual(progress_callback.call_args.args[0], 100)
 
     @patch("store.services.chatbot_ai.cache")
@@ -235,14 +376,70 @@ class ProductPerformanceRecommendationTests(SimpleTestCase):
     ):
         quota_error = RuntimeError("quota exceeded")
         quota_error.code = 429
-        genai_mock.Client.return_value.interactions.create.side_effect = quota_error
+        genai_mock.Client.return_value.models.generate_content.side_effect = quota_error
 
         result = get_product_performance_recommendations({5: 1}, force_refresh=True)
 
         self.assertEqual(result["status"], "error")
-        self.assertEqual(result["status_label"], "Vượt hạn mức Google AI")
+        self.assertEqual(result["status_label"], "Đã đổi gợi ý · quota Gemini")
         self.assertIn("HTTP 429", result["message"])
         self.assertIn("quota", result["message"].lower())
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_refresh_retries_once_after_temporary_gemini_gateway_error(
+        self,
+        _get_ai_status,
+        genai_mock,
+        _cache_mock,
+    ):
+        gateway_error = RuntimeError("gateway timeout")
+        gateway_error.code = 504
+        genai_mock.Client.return_value.models.generate_content.side_effect = [
+            gateway_error,
+            SimpleNamespace(
+                text=(
+                    '{"analysis":"Phân tích mới.","recommendations":'
+                    '["Gợi ý mới một.","Gợi ý mới hai.","Gợi ý mới ba."]}'
+                )
+            ),
+        ]
+
+        result = get_product_performance_recommendations({5: 1}, force_refresh=True)
+
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(result["source"], "gemini")
+        self.assertEqual(
+            genai_mock.Client.return_value.models.generate_content.call_count,
+            2,
+        )
+
+    @patch("store.services.chatbot_ai.cache")
+    @patch("store.services.chatbot_ai.genai")
+    @patch("store.services.chatbot_ai.get_ai_status", return_value="active")
+    def test_repeated_gemini_quota_errors_still_rotate_fallback_suggestions(
+        self,
+        _get_ai_status,
+        genai_mock,
+        cache_mock,
+    ):
+        cached_values = {}
+        cache_mock.get.side_effect = lambda key: cached_values.get(key)
+        cache_mock.set.side_effect = lambda key, value, timeout: cached_values.__setitem__(key, value)
+        quota_error = RuntimeError("quota exceeded")
+        quota_error.code = 429
+        genai_mock.Client.return_value.models.generate_content.side_effect = quota_error
+
+        results = [
+            get_product_performance_recommendations({5: 2, 3: 1, 2: 2}, force_refresh=True)
+            for _ in range(4)
+        ]
+
+        self.assertTrue(all(result["status"] == "error" for result in results))
+        self.assertTrue(all(left["items"] != right["items"] for left, right in zip(results, results[1:])))
+        self.assertEqual(len({tuple(result["items"]) for result in results}), 4)
+        self.assertTrue(all("HTTP 429" in result["message"] for result in results))
 
 
 class RegistrationAddressTests(TestCase):
@@ -786,7 +983,7 @@ class AdminDashboardProductStatsTests(TestCase):
         self.ai_recommendations_mock = self.ai_recommendations_patcher.start()
         self.addCleanup(self.ai_recommendations_patcher.stop)
 
-    def test_dashboard_refresh_button_posts_to_protected_google_search_endpoint(self):
+    def test_dashboard_refresh_button_posts_to_protected_ai_refresh_endpoint(self):
         staff_user = get_user_model().objects.create_user(
             username="admin_dashboard_refresh",
             password="admin-refresh-test-password",
@@ -853,14 +1050,14 @@ class AdminDashboardProductStatsTests(TestCase):
         self.client.login(username=staff_user.username, password="test-password")
 
         def fake_refresh(rating_counts, force_refresh, progress_callback):
-            progress_callback(40, "Đang tra cứu Google", "Đang tìm nguồn.")
+            progress_callback(40, "Gemini đang phân tích", "Đang xử lý số liệu.")
             return {
                 "status": "active",
-                "status_label": "AI đã tra cứu Google",
+                "status_label": "AI đã cập nhật",
                 "message": "Hoàn tất.",
                 "analysis": "Phân tích mới.",
                 "items": ["Đề xuất."],
-                "sources": [{"title": "Nguồn", "url": "https://example.com"}],
+                "sources": [],
             }
 
         with patch("store.admin.get_product_performance_recommendations", side_effect=fake_refresh):
@@ -875,6 +1072,63 @@ class AdminDashboardProductStatsTests(TestCase):
         self.assertIn('"percent": 40', stream_content)
         self.assertIn('"type": "result"', stream_content)
         self.assertIn("Phân tích mới.", stream_content)
+
+    def test_background_refresh_does_not_block_admin_chat(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_dashboard_ai_independent",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username=staff_user.username, password="test-password")
+        refresh_started = threading.Event()
+        finish_refresh = threading.Event()
+        refresh_finished = threading.Event()
+
+        def slow_refresh(rating_counts, force_refresh, progress_callback):
+            refresh_started.set()
+            finish_refresh.wait(timeout=5)
+            refresh_finished.set()
+            return {
+                "status": "active",
+                "status_label": "AI đã cập nhật",
+                "message": "Hoàn tất.",
+                "analysis": "Phân tích mới.",
+                "items": ["Đề xuất."],
+                "sources": [],
+            }
+
+        with patch("store.admin.get_product_performance_recommendations", side_effect=slow_refresh):
+            try:
+                refresh_response = self.client.post(
+                    reverse("admin:refresh_product_ai"),
+                    {},
+                    HTTP_X_AI_REFRESH_MODE="background",
+                )
+                self.assertEqual(refresh_response.status_code, 202)
+                self.assertTrue(refresh_started.wait(timeout=2))
+
+                with patch(
+                    "store.admin.generate_admin_ai_reply",
+                    return_value={"status": "active", "reply": "Câu trả lời chat."},
+                ):
+                    chat_response = self.client.post(
+                        reverse("admin:admin_ai_chat"),
+                        data=json.dumps({"message": "Làm sao để tăng thu nhập?"}),
+                        content_type="application/json",
+                    )
+
+                self.assertEqual(chat_response.status_code, 200)
+                self.assertEqual(chat_response.json()["reply"], "Câu trả lời chat.")
+                status_response = self.client.get(
+                    reverse("admin:refresh_product_ai_status"),
+                    {"job_id": refresh_response.json()["job_id"]},
+                )
+                self.assertEqual(status_response.status_code, 200)
+                self.assertEqual(status_response.json()["state"], "running")
+            finally:
+                finish_refresh.set()
+                self.assertTrue(refresh_finished.wait(timeout=2))
 
     def test_admin_ai_chat_posts_limited_history_and_aggregated_store_stats(self):
         staff_user = get_user_model().objects.create_user(
@@ -908,6 +1162,10 @@ class AdminDashboardProductStatsTests(TestCase):
         self.assertEqual(context["average_rating"], 4.0)
         self.assertEqual(context["rating_distribution"], {"3": 1, "5": 1})
         self.assertEqual(context["top_rated_products"][0]["name"], "Rated Product")
+        self.assertEqual(context["total_products"], 1)
+        self.assertEqual(context["products_by_category"], {"Điện thoại": 1})
+        self.assertEqual(context["orders_by_status"], {})
+        self.assertIsNone(context["completed_revenue"])
         self.assertEqual(
             chat_mock.call_args.args[2],
             [{"role": "user", "text": "Điểm hiện tại?"}],
@@ -931,6 +1189,26 @@ class AdminDashboardProductStatsTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Xin chào", response.json()["reply"])
+        chat_mock.assert_not_called()
+
+    def test_admin_ai_chat_answers_current_weather_limit_immediately(self):
+        staff_user = get_user_model().objects.create_user(
+            username="admin_ai_chat_weather",
+            password="test-password",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username=staff_user.username, password="test-password")
+
+        with patch("store.admin.generate_admin_ai_reply") as chat_mock:
+            response = self.client.post(
+                reverse("admin:admin_ai_chat"),
+                data=json.dumps({"message": "Thời tiết hôm nay thế nào?"}),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("chưa có dữ liệu thời tiết trực tiếp", response.json()["reply"])
         chat_mock.assert_not_called()
 
     def test_admin_ai_chat_rejects_bad_requests_and_requires_post(self):
@@ -1095,9 +1373,19 @@ class AdminDashboardProductStatsTests(TestCase):
             password="test-password",
             phone="0123456789",
         )
-        start_date = timezone.localdate().replace(day=1)
+        end_date = timezone.localdate()
+        start_date = end_date - timedelta(days=2)
         second_date = start_date + timedelta(days=1)
-        end_date = start_date + timedelta(days=2)
+        smartphone = Product.objects.create(
+            name="Period Smartphone",
+            category="smartphone",
+            price=100000,
+        )
+        laptop = Product.objects.create(
+            name="Period Laptop",
+            category="laptop",
+            price=100000,
+        )
         for index, order_date in enumerate((start_date, second_date), start=1):
             order = Order.objects.create(
                 user=customer,
@@ -1109,7 +1397,16 @@ class AdminDashboardProductStatsTests(TestCase):
                 status="completed",
             )
             Order.objects.filter(pk=order.pk).update(
-                created_at=timezone.make_aware(datetime.combine(order_date, time.min))
+                created_at=timezone.make_aware(datetime.combine(order_date, time(hour=12)))
+            )
+            product = smartphone if index == 1 else laptop
+            OrderItem.objects.create(
+                order=order,
+                product=product,
+                product_name=product.name,
+                price=100000,
+                quantity=index + 1,
+                subtotal=(index + 1) * 100000,
             )
 
         date_params = {
@@ -1131,16 +1428,73 @@ class AdminDashboardProductStatsTests(TestCase):
         })
 
         self.assertEqual(len(daily_response.context["period_stats"]), 3)
+        chart_data = json.loads(daily_response.context["chart_data_json"])
+        self.assertEqual(len(chart_data["period_stats"]), 3)
+        daily_breakdown = chart_data["completed_revenue"]["daily_breakdown"]
+        self.assertEqual(len(daily_breakdown), 3)
+        self.assertEqual(
+            [point["revenue"] for point in daily_breakdown.values()],
+            [100000, 200000, 0],
+        )
+        self.assertEqual(chart_data["period_stats"][0]["date"], start_date.isoformat())
+        self.assertEqual(
+            daily_response.context["kpi_data"]["today_revenue"],
+            300000,
+        )
+        self.assertEqual(daily_response.context["kpi_data"]["today_orders"], 2)
+        self.assertEqual(daily_response.context["kpi_data"]["today_products_sold"], 5)
+        self.assertEqual(daily_response.context["kpi_data"]["range_new_products"], 2)
+        self.assertEqual(daily_response.context["selected_stats_scope"], "custom")
+        self.assertEqual(daily_response.context["from_date_str"], start_date.isoformat())
+        self.assertEqual(daily_response.context["to_date_str"], end_date.isoformat())
+        self.assertEqual(chart_data["period_stats"][0]["products_sold"], 2)
+        self.assertEqual(chart_data["period_stats"][1]["products_sold"], 3)
+        self.assertEqual(chart_data["period_stats"][2]["products_sold"], 0)
+        product_chart = chart_data["products"]
+        self.assertEqual(product_chart["center"]["value"], "2")
+        self.assertEqual(
+            {category["label"]: category["value"] for category in product_chart["categories"]},
+            {
+                "Điện thoại": 1,
+                "Laptop": 1,
+                "Tablet": 0,
+                "Phụ kiện": 0,
+                "Khác": 0,
+            },
+        )
+        self.assertEqual(
+            {segment["label"]: segment["count"] for segment in product_chart["segments"]},
+            {
+                "Điện thoại": 1,
+                "Laptop": 1,
+                "Tablet": 0,
+                "Phụ kiện": 0,
+                "Khác": 0,
+            },
+        )
+        sales_chart = chart_data["phones"]
+        self.assertEqual(
+            {category["label"]: category["value"] for category in sales_chart["categories"]},
+            {"Điện thoại": 2, "Laptop": 3, "Tablet": 0, "Phụ kiện di động": 0, "Khác": 0},
+        )
+        self.assertEqual(
+            sum(segment["value"] for segment in chart_data["users"]["segments"]),
+            daily_response.context["total_users"],
+        )
         self.assertEqual(len(weekly_response.context["period_stats"]), 1)
         self.assertEqual(weekly_response.context["period_stats"][0]["orders"], 2)
         self.assertEqual(weekly_response.context["period_stats"][0]["revenue"], 300000)
+        self.assertEqual(weekly_response.context["kpi_data"]["today_products_sold"], 5)
+        self.assertEqual(weekly_response.context["kpi_data"]["range_new_products"], 2)
         self.assertEqual(len(monthly_response.context["period_stats"]), 1)
+        self.assertEqual(monthly_response.context["kpi_data"]["today_products_sold"], 5)
+        self.assertEqual(monthly_response.context["kpi_data"]["range_new_products"], 2)
         self.assertEqual(
             monthly_response.context["period_stats"][0]["label"],
             start_date.strftime("Tháng %m/%Y"),
         )
 
-    def test_dashboard_quick_periods_use_today_current_week_and_current_month(self):
+    def test_dashboard_quick_periods_use_rolling_day_week_and_month_ranges(self):
         staff_user = get_user_model().objects.create_user(
             username="admin_quick_periods",
             password="test-password",
@@ -1149,12 +1503,12 @@ class AdminDashboardProductStatsTests(TestCase):
         )
         self.client.login(username=staff_user.username, password="test-password")
         today = timezone.localdate()
-        week_start = today - timedelta(days=today.weekday())
-        month_start = today.replace(day=1)
+        previous_month_end = today.replace(day=1) - timedelta(days=1)
+        month_start = previous_month_end.replace(day=min(today.day, previous_month_end.day))
 
         for time_unit, expected_start in (
             ("day", today),
-            ("week", week_start),
+            ("week", today - timedelta(days=7)),
             ("month", month_start),
         ):
             with self.subTest(time_unit=time_unit):
@@ -1167,7 +1521,13 @@ class AdminDashboardProductStatsTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.context["from_date_str"], expected_start.isoformat())
                 self.assertEqual(response.context["to_date_str"], today.isoformat())
-                self.assertEqual(len(response.context["period_stats"]), 1)
+                self.assertTrue(response.context["period_stats"])
+                chart_data = json.loads(response.context["chart_data_json"])
+                expected_days = (today - expected_start).days + 1
+                self.assertEqual(
+                    len(chart_data["completed_revenue"]["daily_breakdown"]),
+                    expected_days,
+                )
 
 
 class OrderReceiptConfirmationTests(TestCase):
@@ -1976,3 +2336,348 @@ class ProductComparisonTests(TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, f'data-product-id="{self.phones[0].id}"')
+
+
+class ProductFavoriteAndRecentlyViewedTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(
+            name="Favorite User",
+            email="favorite@example.com",
+            password="password",
+            phone="0900000000",
+        )
+        self.product = Product.objects.create(
+            name="Favorite Phone",
+            price=1000000,
+            category="smartphone",
+        )
+        self.other_product = Product.objects.create(
+            name="Recently Viewed Tablet",
+            price=2000000,
+            category="tablet",
+        )
+        session = self.client.session
+        session["user_id"] = self.user.id
+        session["user_name"] = self.user.name
+        session.save()
+
+    def test_user_can_add_and_remove_favorite(self):
+        toggle_url = reverse("toggle_favorite", args=[self.product.id])
+
+        add_response = self.client.post(toggle_url, {"next": reverse("product_list")})
+        self.assertRedirects(add_response, reverse("product_list"))
+        self.assertTrue(
+            ProductFavorite.objects.filter(user=self.user, product=self.product).exists()
+        )
+
+        favorites_response = self.client.get(reverse("favorite_products"))
+        self.assertContains(favorites_response, self.product.name)
+        self.assertContains(favorites_response, "Đã yêu thích")
+
+        remove_response = self.client.post(toggle_url, {"next": reverse("favorite_products")})
+        self.assertRedirects(remove_response, reverse("favorite_products"))
+        self.assertFalse(
+            ProductFavorite.objects.filter(user=self.user, product=self.product).exists()
+        )
+
+    def test_favorite_toggle_requires_login(self):
+        self.client.cookies.clear()
+        session = self.client.session
+        session.flush()
+
+        response = self.client.post(reverse("toggle_favorite", args=[self.product.id]))
+
+        self.assertRedirects(response, reverse("login"))
+        self.assertFalse(ProductFavorite.objects.exists())
+
+    def test_product_detail_tracks_recently_viewed_products_in_session(self):
+        self.client.get(reverse("product_detail", args=[self.product.id]))
+        response = self.client.get(reverse("product_detail", args=[self.other_product.id]))
+
+        self.assertContains(response, "Sản phẩm đã xem gần đây")
+        self.assertContains(response, self.product.name)
+        self.assertEqual(
+            self.client.session["recently_viewed_product_ids"],
+            [self.other_product.id, self.product.id],
+        )
+
+
+class ProductListingSortTests(TestCase):
+    def test_best_selling_sort_uses_completed_order_quantities(self):
+        best_seller = Product.objects.create(
+            name="Best Seller",
+            price=1000000,
+            category="smartphone",
+        )
+        lower_seller = Product.objects.create(
+            name="Lower Seller",
+            price=1000000,
+            category="smartphone",
+        )
+        cancelled_order = Order.objects.create(
+            user=User.objects.create(
+                name="Sort Customer",
+                email="sort-customer@example.com",
+                password="password",
+                phone="0900000000",
+            ),
+            customer_name="Sort Customer",
+            customer_email="sort-customer@example.com",
+            customer_phone="0900000000",
+            customer_address="Test address",
+            total_amount=1000000,
+            status="cancelled",
+        )
+        completed_order = Order.objects.create(
+            user=cancelled_order.user,
+            customer_name="Sort Customer",
+            customer_email="sort-customer@example.com",
+            customer_phone="0900000000",
+            customer_address="Test address",
+            total_amount=1000000,
+            status="completed",
+        )
+        OrderItem.objects.create(
+            order=cancelled_order,
+            product=best_seller,
+            product_name=best_seller.name,
+            price=best_seller.price,
+            quantity=20,
+            subtotal=best_seller.price * 20,
+        )
+        OrderItem.objects.create(
+            order=completed_order,
+            product=best_seller,
+            product_name=best_seller.name,
+            price=best_seller.price,
+            quantity=4,
+            subtotal=best_seller.price * 4,
+        )
+        OrderItem.objects.create(
+            order=completed_order,
+            product=lower_seller,
+            product_name=lower_seller.name,
+            price=lower_seller.price,
+            quantity=2,
+            subtotal=lower_seller.price * 2,
+        )
+
+        response = self.client.get(
+            reverse("product_list"),
+            {"category": "smartphone", "sort": "best_selling"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context["products"].values_list("pk", flat=True))[:2],
+            [best_seller.pk, lower_seller.pk],
+        )
+
+
+class ProductReviewEligibilityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(
+            name="Review Customer",
+            email="review-customer@example.com",
+            password="password",
+            phone="0900000000",
+        )
+        self.product = Product.objects.create(
+            name="Review Phone",
+            price=1000000,
+            category="smartphone",
+        )
+        self.order = Order.objects.create(
+            user=self.user,
+            customer_name=self.user.name,
+            customer_email=self.user.email,
+            customer_phone=self.user.phone,
+            customer_address="Test address",
+            total_amount=self.product.price,
+        )
+        OrderItem.objects.create(
+            order=self.order,
+            product=self.product,
+            product_name=self.product.name,
+            price=self.product.price,
+            quantity=1,
+            subtotal=self.product.price,
+        )
+        session = self.client.session
+        session["user_id"] = self.user.pk
+        session["user_name"] = self.user.name
+        session.save()
+
+    def test_customer_cannot_review_before_delivery(self):
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {"rating": "5", "comment": "Good phone"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "sau khi đã nhận sản phẩm này")
+
+    def test_customer_can_review_after_delivery(self):
+        self.order.status = "delivered_received_payment"
+        self.order.save(update_fields=["status"])
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {"rating": "5", "comment": "Good phone"},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("product_detail", args=[self.product.pk]),
+        )
+        self.assertTrue(
+            Review.objects.filter(
+                product=self.product,
+                user=self.user,
+                rating=5,
+                comment="Good phone",
+            ).exists()
+        )
+
+
+class ReviewMediaUploadTests(TestCase):
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media_dir.cleanup)
+        self.settings(MEDIA_ROOT=self.media_dir.name)
+
+        self.user = User.objects.create(
+            name="Review Media Customer",
+            email="review-media@example.com",
+            password="password",
+            phone="0900000000",
+        )
+        self.product = Product.objects.create(
+            name="Review Media Phone",
+            price=1000000,
+            category="smartphone",
+        )
+        self.order = Order.objects.create(
+            user=self.user,
+            customer_name=self.user.name,
+            customer_email=self.user.email,
+            customer_phone=self.user.phone,
+            customer_address="Test address",
+            total_amount=self.product.price,
+            status="completed",
+        )
+        OrderItem.objects.create(
+            order=self.order,
+            product=self.product,
+            product_name=self.product.name,
+            price=self.product.price,
+            quantity=1,
+            subtotal=self.product.price,
+        )
+        session = self.client.session
+        session["user_id"] = self.user.pk
+        session["user_name"] = self.user.name
+        session.save()
+
+    @staticmethod
+    def make_image_upload(name="review.jpg"):
+        image_buffer = BytesIO()
+        Image.new("RGB", (4, 4), color="blue").save(image_buffer, format="JPEG")
+        return SimpleUploadedFile(
+            name,
+            image_buffer.getvalue(),
+            content_type="image/jpeg",
+        )
+
+    def test_customer_can_attach_images_and_video_to_review(self):
+        image = self.make_image_upload()
+        video = SimpleUploadedFile(
+            "review.mp4",
+            b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isom",
+            content_type="video/mp4",
+        )
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "images": [image],
+                "videos": [video],
+            },
+            follow=True,
+        )
+
+        review = Review.objects.get(product=self.product, user=self.user)
+        video_media = review.media_files.get(media_type="video")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(review.media_files.order_by("media_type").values_list("media_type", flat=True)),
+            ["image", "video"],
+        )
+        self.assertContains(response, "review-media-gallery")
+        self.assertContains(response, "review-media-trigger")
+        self.assertContains(response, 'data-review-media-kind="video"', html=False)
+        self.assertContains(response, "review-media-dialog")
+        self.assertContains(response, "review-media-dialog-stage")
+        self.assertContains(response, 'aria-label="Ảnh hoặc video trước"', html=False)
+        self.assertContains(response, 'aria-label="Ảnh hoặc video tiếp theo"', html=False)
+        self.assertContains(response, "data-review-video-duration")
+        self.assertContains(response, "<video", html=False)
+        self.assertTrue(video_media.file.name.endswith(".mp4"))
+        self.assertContains(response, ".mp4")
+
+    def test_review_rejects_non_image_upload(self):
+        invalid_image = SimpleUploadedFile(
+            "not-an-image.jpg",
+            b"not an image",
+            content_type="image/jpeg",
+        )
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "images": [invalid_image],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "Ảnh tải lên không hợp lệ hoặc đã bị hỏng.")
+
+    def test_review_rejects_video_with_invalid_file_signature(self):
+        invalid_video = SimpleUploadedFile(
+            "review.mp4",
+            b"not a real video",
+            content_type="video/mp4",
+        )
+
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "videos": [invalid_video],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "Video phải là tệp MP4 hoặc WebM hợp lệ.")
+
+    def test_review_rejects_more_than_five_images(self):
+        response = self.client.post(
+            reverse("product_detail", args=[self.product.pk]),
+            {
+                "rating": "5",
+                "comment": "Good phone",
+                "images": [self.make_image_upload(f"review-{index}.jpg") for index in range(6)],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Review.objects.filter(product=self.product).exists())
+        self.assertContains(response, "Bạn chỉ có thể tải lên tối đa 5 ảnh.")

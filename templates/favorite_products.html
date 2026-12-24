@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load money_filters %}
+
+{% block title %}Sản phẩm yêu thích - HUY PHÁT STORE{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/product_list.css' %}">
+<section class="favorite-page">
+    <div class="container">
+        <div class="product-header">
+            <h1>Sản phẩm yêu thích</h1>
+            <p class="subtitle">Danh sách sản phẩm bạn đã lưu.</p>
+        </div>
+        {% if products %}
+        <div class="products-grid">
+            {% for product in products %}
+            <div class="product-card homepage-product-card">
+                {% if product.discount_percent > 0 %}
+                <div class="discount-badge">-{{ product.discount_percent }}%</div>
+                {% endif %}
+                <div class="product-image">
+                    <a href="{% url 'product_detail' product.id %}" class="homepage-card-image-link" aria-label="Chi tiết {{ product.name }}">
+                        {% if product.image %}
+                        <img src="{{ product.image.url }}" alt="{{ product.name }}">
+                        {% else %}
+                        <img src="{% static 'img/default.svg' %}" alt="{{ product.name }}">
+                        {% endif %}
+                    </a>
+                </div>
+                <div class="product-info">
+                    <h3 class="product-name"><a href="{% url 'product_detail' product.id %}">{{ product.name }}</a></h3>
+                    <div class="product-price"><span class="price-current">{{ product.price|money }}</span></div>
+                    <p class="product-stock-status">
+                        {% if product.sold_quantity %}Đã bán được {{ product.sold_quantity }} sản phẩm{% else %}Chưa có sản phẩm nào được bán{% endif %}
+                    </p>
+                    {% include 'favorite_button.html' with favorite_product=product %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="favorite-empty">
+            <i class="fa-regular fa-heart" aria-hidden="true"></i>
+            <p>Bạn chưa có sản phẩm yêu thích nào.</p>
+            <a class="homepage-detail-button" href="{% url 'product_list' %}">Khám phá sản phẩm</a>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

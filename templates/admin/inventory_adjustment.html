@@ -1,0 +1,149 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}Quản lý tồn kho | {{ site_title }}{% endblock %}
+
+{% block content %}
+<style>
+    .inventory-page { max-width: 1440px; margin: 0 auto; padding: 8px 0 36px; color: #172033; }
+    .inventory-hero, .inventory-panel { border: 1px solid #e2e8f0; border-radius: 18px; background: #fff; box-shadow: 0 10px 28px rgba(15, 23, 42, .05); }
+    .inventory-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 26px 30px; background: linear-gradient(120deg, #eff6ff, #fff 68%); }
+    .inventory-eyebrow { margin: 0 0 5px; color: #2563eb; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .inventory-hero h1 { margin: 0; color: #172554; font-size: clamp(24px, 3vw, 34px); }
+    .inventory-hero p:last-child { margin: 8px 0 0; color: #64748b; }
+    .inventory-link { display: inline-flex; align-items: center; justify-content: center; padding: 11px 16px; border-radius: 10px; background: #1d4ed8; color: #fff !important; font-weight: 750; text-decoration: none; white-space: nowrap; }
+    .inventory-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+    .inventory-kpi { padding: 17px 19px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+    .inventory-kpi span { display: block; color: #64748b; font-size: 13px; font-weight: 650; }
+    .inventory-kpi strong { display: block; margin-top: 5px; color: #172554; font-size: 28px; }
+    .inventory-layout { display: grid; grid-template-columns: minmax(300px, .75fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
+    .inventory-panel { padding: 22px; min-width: 0; }
+    .inventory-panel h2 { margin: 0 0 5px; color: #172554; font-size: 19px; }
+    .inventory-panel > p { margin: 0 0 17px; color: #64748b; font-size: 13px; }
+    .inventory-form label { display: block; margin: 13px 0 5px; font-weight: 700; }
+    .inventory-form input, .inventory-form select { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px; }
+    .inventory-form .helptext { display: block; margin-top: 5px; color: #64748b; }
+    .inventory-form .errorlist { color: #b91c1c; }
+    .inventory-submit { width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 10px; background: #1d4ed8; color: white; font-weight: 800; cursor: pointer; }
+    .inventory-callout { margin-top: 15px; padding: 12px 14px; border-radius: 10px; background: #eff6ff; color: #1e3a8a; font-size: 13px; line-height: 1.5; }
+    .inventory-table-wrap { overflow-x: auto; }
+    .inventory-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .inventory-table th, .inventory-table td { padding: 10px 9px; border-bottom: 1px solid #e8edf4; text-align: left; vertical-align: top; }
+    .inventory-table th { color: #475569; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+    .inventory-table tr:last-child td { border-bottom: 0; }
+    .inventory-stock-badge { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 750; white-space: nowrap; }
+    .inventory-stock-badge--out { background: #fee2e2; color: #991b1b; }
+    .inventory-positive { color: #15803d; font-weight: 800; }
+    .inventory-negative { color: #b91c1c; font-weight: 800; }
+    .inventory-empty { padding: 14px 0; color: #64748b; }
+    @media (max-width: 900px) { .inventory-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .inventory-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-hero { align-items: flex-start; flex-direction: column; padding: 22px; } }
+</style>
+
+<main class="inventory-page">
+    <header class="inventory-hero">
+        <div>
+            <p class="inventory-eyebrow">Kho sản phẩm</p>
+            <h1>Quản lý tồn kho</h1>
+            <p>Điều chỉnh tồn có kiểm soát, theo dõi cảnh báo và tra cứu lịch sử nhập/xuất.</p>
+        </div>
+        <a class="inventory-link" href="{% url 'admin:store_inventorymovement_changelist' %}">Xem toàn bộ lịch sử</a>
+    </header>
+
+    <section class="inventory-kpis" aria-label="Tổng quan tồn kho">
+        <article class="inventory-kpi"><span>Mặt hàng</span><strong>{{ total_products }}</strong></article>
+        <article class="inventory-kpi"><span>Tổng số lượng còn</span><strong>{{ total_units }}</strong></article>
+        <article class="inventory-kpi"><span>Sắp hết hàng</span><strong>{{ low_stock_count }}</strong></article>
+        <article class="inventory-kpi"><span>Đã hết hàng</span><strong>{{ out_of_stock_count }}</strong></article>
+    </section>
+
+    <div class="inventory-layout">
+        <section class="inventory-panel" aria-labelledby="inventory-adjust-title">
+            <h2 id="inventory-adjust-title">Nhập hàng / điều chỉnh tồn</h2>
+            <p>Số dương để nhập thêm; số âm để ghi giảm hoặc kiểm kê. Mọi thay đổi đều được lưu vào nhật ký.</p>
+            <form method="post" class="inventory-form" novalidate>
+                {% csrf_token %}
+                {{ form.non_field_errors }}
+                {% for field in form %}
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<small class="helptext">{{ field.help_text }}</small>{% endif %}
+                    {{ field.errors }}
+                {% endfor %}
+                <button class="inventory-submit" type="submit">Lưu thay đổi tồn kho</button>
+            </form>
+            <div class="inventory-callout">
+                Không thể điều chỉnh làm tồn kho âm. Số lượng tồn chỉ thay đổi sau khi server kiểm tra và ghi nhật ký thành công.
+            </div>
+        </section>
+
+        <div>
+            <section class="inventory-panel" aria-labelledby="inventory-low-title">
+                <h2 id="inventory-low-title">Cảnh báo tồn kho thấp</h2>
+                <p>Sản phẩm còn hàng nhưng bằng hoặc thấp hơn ngưỡng cảnh báo đã cấu hình.</p>
+                {% if low_stock_products %}
+                <div class="inventory-table-wrap">
+                    <table class="inventory-table">
+                        <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th>Tồn</th><th>Ngưỡng</th></tr></thead>
+                        <tbody>
+                            {% for product in low_stock_products %}
+                            <tr>
+                                <td><a href="{% url 'admin:store_product_change' product.pk %}">{{ product.name }}</a></td>
+                                <td>{{ product.get_category_display }}</td>
+                                <td><span class="inventory-stock-badge">{{ product.stock_quantity }}</span></td>
+                                <td>{{ product.low_stock_threshold }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}<p class="inventory-empty">Không có sản phẩm nào dưới ngưỡng tồn kho.</p>{% endif %}
+            </section>
+
+            <section class="inventory-panel" style="margin-top:18px;" aria-labelledby="inventory-out-title">
+                <h2 id="inventory-out-title">Sản phẩm đã hết hàng</h2>
+                <p>Các mặt hàng cần nhập thêm trước khi khách có thể đặt mua.</p>
+                {% if out_of_stock_products %}
+                <div class="inventory-table-wrap">
+                    <table class="inventory-table">
+                        <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th>Ngưỡng cảnh báo</th></tr></thead>
+                        <tbody>
+                            {% for product in out_of_stock_products %}
+                            <tr>
+                                <td><a href="{% url 'admin:store_product_change' product.pk %}">{{ product.name }}</a></td>
+                                <td>{{ product.get_category_display }}</td>
+                                <td><span class="inventory-stock-badge inventory-stock-badge--out">Hết hàng</span> · {{ product.low_stock_threshold }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}<p class="inventory-empty">Tất cả mặt hàng đều có tồn kho.</p>{% endif %}
+            </section>
+
+            <section class="inventory-panel" style="margin-top:18px;" aria-labelledby="inventory-movements-title">
+                <h2 id="inventory-movements-title">Biến động tồn kho gần đây</h2>
+                <p>Gồm lượt giữ hàng cho đơn, hoàn tồn khi hủy và điều chỉnh thủ công.</p>
+                {% if recent_movements %}
+                <div class="inventory-table-wrap">
+                    <table class="inventory-table">
+                        <thead><tr><th>Thời gian</th><th>Sản phẩm</th><th>Biến động</th><th>Tồn sau</th><th>Lý do</th></tr></thead>
+                        <tbody>
+                            {% for movement in recent_movements %}
+                            <tr>
+                                <td>{{ movement.created_at|date:"d/m/Y H:i" }}</td>
+                                <td>{{ movement.product.name }}</td>
+                                <td class="{% if movement.quantity_change > 0 %}inventory-positive{% else %}inventory-negative{% endif %}">{{ movement.quantity_change|stringformat:"+d" }}</td>
+                                <td>{{ movement.stock_after }}</td>
+                                <td>{{ movement.reason }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}<p class="inventory-empty">Chưa có lịch sử biến động tồn kho.</p>{% endif %}
+            </section>
+        </div>
+    </div>
+</main>
+{% endblock %}

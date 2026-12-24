@@ -5,10 +5,17 @@
 
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261104-revenue-date-card-1">
+    <link rel="stylesheet" href="{% static 'admin/css/dashboard_revenue.css' %}?v=20261105-ai-led-2">
 {% endblock %}
 
 {% block content %}
+<style>
+    .dashboard-inventory-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+    .dashboard-inventory-summary a { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border: 1px solid #dbeafe; border-radius: 14px; background: #fff; color: #1e3a8a; text-decoration: none; }
+    .dashboard-inventory-summary strong { font-size: 27px; }
+    .dashboard-inventory-summary span { color: #475569; font-weight: 700; }
+    @media (max-width: 600px) { .dashboard-inventory-summary { grid-template-columns: 1fr; } }
+</style>
 <div id="content-main" class="dashboard">
     <section class="dashboard-hero" aria-labelledby="dashboard-title">
         <div>
@@ -16,7 +23,6 @@
             <h1 id="dashboard-title">Xin chào, {{ user.get_short_name|default:user.username }}</h1>
             <p>Quản lý sản phẩm, tài khoản và hình ảnh bán hàng trong một không gian rõ ràng, nhanh và dễ thao tác.</p>
         </div>
-        <a class="hero-action" href="{% url 'admin:store_product_add' %}">Thêm sản phẩm</a>
     </section>
 
     {% block content_title %}{% endblock %}
@@ -26,18 +32,13 @@
         <div class="revenue-dashboard-header">
             <div class="revenue-dashboard-title">
                 <h2 style="color: #FFFFFF;">Thống kê tổng quan</h2>
-                <p class="revenue-dashboard-subtitle">Chọn chế độ thống kê để xem doanh thu, người dùng hoặc sản phẩm.</p>
-                <div class="dashboard-tabs" role="tablist" aria-label="Chế độ thống kê">
-                    <button type="button" class="dashboard-mode-button{% if selected_mode == 'revenue' %} active{% endif %}" data-mode="revenue">Doanh thu</button>
-                    <button type="button" class="dashboard-mode-button{% if selected_mode == 'users' %} active{% endif %}" data-mode="users">Người dùng</button>
-                    <button type="button" class="dashboard-mode-button{% if selected_mode == 'products' %} active{% endif %}" data-mode="products">Sản phẩm</button>
-                </div>
+                <p class="revenue-dashboard-subtitle">Nhấn vào thẻ thống kê bên dưới để xem biểu đồ chi tiết.</p>
             </div>
             <div class="dashboard-top-actions">
                 <form id="dashboard-date-filter-form" class="dashboard-date-filter" method="get" action="">
                     <input type="hidden" name="mode" value="{{ selected_mode }}">
                     <input type="hidden" name="stats_date" id="stats_date" value="{{ selected_date_str }}">
-                    <input type="hidden" name="stats_scope" id="stats_scope" value="quick">
+                    <input type="hidden" name="stats_scope" id="stats_scope" value="{{ selected_stats_scope }}">
                     <div class="date-range-wrapper">
                         <div class="date-input-group">
                             <label for="from_date_display">Từ ngày</label>
@@ -62,12 +63,12 @@
                         <div class="date-input-group time-unit-group">
                             <label for="time_unit">Phân loại thời gian</label>
                             <select id="time_unit" name="time_unit" aria-label="Phân loại thời gian thống kê">
-                                <option value="day"{% if selected_time_unit == 'day' %} selected{% endif %}>Hôm nay</option>
-                                <option value="week"{% if selected_time_unit == 'week' %} selected{% endif %}>Tuần này</option>
-                                <option value="month"{% if selected_time_unit == 'month' %} selected{% endif %}>Tháng này</option>
+                                <option value="day"{% if selected_time_unit == 'day' %} selected{% endif %}>{% if selected_stats_scope == 'custom' %}Theo ngày{% else %}Hôm nay{% endif %}</option>
+                                <option value="week"{% if selected_time_unit == 'week' %} selected{% endif %}>{% if selected_stats_scope == 'custom' %}Theo tuần{% else %}Tuần này{% endif %}</option>
+                                <option value="month"{% if selected_time_unit == 'month' %} selected{% endif %}>{% if selected_stats_scope == 'custom' %}Theo tháng{% else %}Tháng này{% endif %}</option>
                             </select>
                         </div>
-                        <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
+                        <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&time_unit={{ selected_time_unit }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
                             Xuất báo cáo Excel
                         </a>
                     </div>
@@ -87,26 +88,26 @@
                     {% else %}
                         →
                     {% endif %}
-                    {{ kpi_data.revenue_change_percent }}%
+                    {{ kpi_data.revenue_change_percent }}% so với kỳ trước
                 </div>
             </div>
 
             <div class="kpi-card clickable" data-chart-mode="orders">
                 <div class="kpi-card-label">Số đơn hoàn thành</div>
                 <div class="kpi-card-value">{{ kpi_data.today_orders }}</div>
-                <div class="kpi-card-change neutral">Đã hoàn thành</div>
+                <div class="kpi-card-change neutral">Trong kỳ đã chọn</div>
             </div>
 
             <div class="kpi-card clickable" data-chart-mode="phones">
-                <div class="kpi-card-label">Số điện thoại bán</div>
-                <div class="kpi-card-value">{{ kpi_data.today_phones_sold }}</div>
-                <div class="kpi-card-change neutral">Đơn hoàn thành</div>
+                <div class="kpi-card-label">Số sản phẩm bán</div>
+                <div class="kpi-card-value">{{ kpi_data.today_products_sold }}</div>
+                <div class="kpi-card-change neutral">Trong kỳ đã chọn</div>
             </div>
 
             <div class="kpi-card clickable" data-chart-mode="products">
-                <div class="kpi-card-label">Tổng sản phẩm</div>
-                <div class="kpi-card-value">{{ total_products }}</div>
-                <div class="kpi-card-change neutral">Kho hiện có</div>
+                <div class="kpi-card-label">Sản phẩm mới</div>
+                <div class="kpi-card-value">{{ kpi_data.range_new_products }}</div>
+                <div class="kpi-card-change neutral">Trong kỳ đã chọn</div>
             </div>
         </div>
 
@@ -137,7 +138,8 @@
 
                 <div class="dashboard-chart-container"
                      data-chart='{{ chart_data_json|safe }}'
-                     data-selected-mode="{{ selected_mode }}">
+                     data-selected-mode="{{ selected_mode }}"
+                     data-selected-date="{{ selected_date_str }}">
                     <div class="chart-empty-state">
                         <div class="chart-empty-icon">📊</div>
                         <div class="chart-empty-text">Đang tải biểu đồ...</div>
@@ -147,45 +149,6 @@
             </div>
         </div>
 
-        <section class="period-stats-section" aria-labelledby="period-stats-title">
-            <div class="section-heading">
-                <div>
-                    <p class="eyebrow">Chi tiết theo thời gian</p>
-                    <h3 id="period-stats-title">
-                        Thống kê {% if selected_time_unit == 'week' %}theo tuần{% elif selected_time_unit == 'month' %}theo tháng{% else %}theo ngày{% endif %}
-                    </h3>
-                </div>
-                <span class="product-rankings-caption">{{ from_date_display }} – {{ to_date_display }}</span>
-            </div>
-            <div class="period-stats-table-wrapper">
-                <table class="period-stats-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Thời gian</th>
-                            <th scope="col">Doanh thu hoàn thành</th>
-                            <th scope="col">Đơn hoàn thành</th>
-                            <th scope="col">Điện thoại bán</th>
-                            <th scope="col">Người dùng mới</th>
-                            <th scope="col">Sản phẩm mới</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for period in period_stats %}
-                        <tr>
-                            <th scope="row">{{ period.label }}</th>
-                            <td>{{ period.revenue|floatformat:0 }} đ</td>
-                            <td>{{ period.orders }}</td>
-                            <td>{{ period.phones_sold }}</td>
-                            <td>{{ period.new_users }}</td>
-                            <td>{{ period.new_products }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="6" class="product-ranking-empty">Không có dữ liệu trong khoảng thời gian này.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </section>
     </div>
 
     <section class="dashboard-section product-rankings-section">
@@ -232,7 +195,7 @@
                         </div>
                         <div class="product-ai-progress-copy">
                             <strong data-progress-title>Đang chuẩn bị</strong>
-                            <span data-progress-detail>Tiến trình cập nhật theo các bước thực tế từ Gemini và Google Search.</span>
+                            <span data-progress-detail>Gemini phân tích nhanh từ số liệu đánh giá tổng hợp.</span>
                             <span data-progress-elapsed>Đã chạy 0 giây</span>
                         </div>
                     </div>
@@ -242,14 +205,14 @@
                             <h3 id="product-ai-recommendations-title">Đề xuất cải thiện &amp; duy trì</h3>
                         </div>
                         <div class="product-ai-controls">
-                            <span class="product-ai-status product-ai-status--{{ product_performance_ai.status }}" title="{{ product_performance_ai.message }}">
+                            <span class="product-ai-status product-ai-status--{{ product_performance_ai.status_class|default:product_performance_ai.status }}" title="{{ product_performance_ai.message }}">
                                 <span aria-hidden="true"></span>{{ product_performance_ai.status_label }}
                             </span>
-                            <form method="post" action="{% url 'admin:refresh_product_ai' %}" class="product-ai-refresh-form" data-ai-refresh-form>
+                            <form method="post" action="{% url 'admin:refresh_product_ai' %}" class="product-ai-refresh-form" data-ai-refresh-form data-ai-refresh-status-url="{% url 'admin:refresh_product_ai_status' %}">
                                 {% csrf_token %}
                                 <input type="hidden" name="return_query" value="{{ request.GET.urlencode }}">
-                                <button type="submit" class="product-ai-refresh-button" title="Tạo đề xuất mới với Gemini và Google Search; mỗi lần làm mới có thể phát sinh phí API.">
-                                    <span aria-hidden="true">↻</span> Làm mới &amp; tra cứu Google
+                                <button type="submit" class="product-ai-refresh-button" title="Tạo ba đề xuất mới từ số liệu đánh giá; mỗi lần làm mới có thể phát sinh phí API.">
+                                    <span aria-hidden="true">↻</span> Làm mới gợi ý AI
                                 </button>
                             </form>
                         </div>
@@ -382,6 +345,16 @@
         </div>
     </section>
 
+    <section class="dashboard-inventory-summary" aria-label="Tình hình tồn kho">
+        <a href="{% url 'admin:inventory_adjustment' %}">
+            <strong>{{ inventory_low_stock_count }}</strong>
+            <span>Sản phẩm sắp hết</span>
+        </a>
+        <a href="{% url 'admin:inventory_adjustment' %}?stock=out">
+            <strong>{{ inventory_out_of_stock_count }}</strong>
+            <span>Sản phẩm hết hàng</span>
+        </a>
+    </section>
 
     {% block app_list %}
     <section class="dashboard-section">
@@ -490,31 +463,7 @@
     {% endblock %}
 </div>
 
-<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=4"></script>
-<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261104-2"></script>
-<script src="{% static 'admin/js/product_ai_refresh.js' %}?v=20261104-ai-progress-1"></script>
-<script>
-// Debug: Check if external script loads
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('[Dashboard] DOMContentLoaded fired');
-    console.log('[Dashboard] DashboardDonutChart type:', typeof DashboardDonutChart);
-    console.log('[Dashboard] Window keys with Dashboard:', Object.keys(window).filter(k => k.includes('Dashboard')));
-    
-    if (typeof DashboardDonutChart !== 'undefined') {
-        const chartContainer = document.querySelector('.dashboard-chart-container');
-        if (chartContainer) {
-            try {
-                const chartData = JSON.parse(chartContainer.dataset.chart || '{}');
-                const selectedMode = chartContainer.dataset.selectedMode || 'revenue';
-                const chart = new DashboardDonutChart(chartContainer, chartData, selectedMode);
-                console.log('[Dashboard] Chart initialized successfully');
-            } catch (e) {
-                console.error('[Dashboard] Error initializing chart:', e);
-            }
-        }
-    } else {
-        console.warn('[Dashboard] DashboardDonutChart not defined, external script may not have loaded');
-    }
-});
-</script>
+<script src="{% static 'admin/js/dashboard_revenue.js' %}?v=21"></script>
+<script src="{% static 'admin/js/product_ai_chat.js' %}?v=20261104-3"></script>
+<script src="{% static 'admin/js/product_ai_refresh.js' %}?v=20261104-ai-status-green-1"></script>
 {% endblock %}

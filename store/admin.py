@@ -1,8 +1,10 @@
-﻿from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 import json
 import logging
 import queue
 import threading
+import time as time_module
+import uuid
 
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
@@ -12,36 +14,50 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import AdminSite
 from django.contrib.admin.filters import DateFieldListFilter
-from django.core.exceptions import RequestDataTooBig
-from django.db.models import Avg, Count, Sum
-from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
+from django.core.exceptions import RequestDataTooBig, ValidationError
+from django.db import close_old_connections, transaction
+from django.db.models import Avg, Count, F, Sum
+from django.db.models.functions import TruncDate
 from django.http import HttpResponse, JsonResponse, QueryDict, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import escape, format_html, format_html_join
 from django.utils.safestring import mark_safe
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from urllib.parse import urlencode
 
 from .models import (
     CATEGORY_CHOICES,
     Brand,
     ContactMessage,
+    Coupon,
+    CustomerCoupon,
+    InventoryMovement,
+    LoyaltyPointTransaction,
     Order,
     OrderItem,
     PaymentTransaction,
     Product,
     ProductImage,
     Review,
+    ReviewMedia,
     User,
     UserAddress,
 )
 from .services.order_payments import (
     PAYMENT_TIMEOUT_REASON,
+    VIETQR_PAYMENT_EXPIRED_REASON,
     VIETQR_RETRY_EXPIRED_REASON,
     confirm_reported_payment,
     expire_unpaid_online_orders,
+)
+from .services.inventory import (
+    InsufficientStock,
+    adjust_product_stock,
+    finalize_order_stock,
+    release_order_stock,
+    reserve_order_stock,
 )
 from .services.chatbot_ai import (
     generate_admin_ai_reply,
@@ -50,6 +66,38 @@ from .services.chatbot_ai import (
 )
 
 logger = logging.getLogger(__name__)
+
+_PRODUCT_AI_REFRESH_JOBS = {}
+_PRODUCT_AI_REFRESH_JOBS_LOCK = threading.Lock()
+_PRODUCT_AI_REFRESH_JOB_TTL = 1800
+
+
+class InventoryAdjustmentForm(forms.Form):
+    product = forms.ModelChoiceField(
+        queryset=Product.objects.order_by("name"),
+        label="Sản phẩm",
+    )
+    quantity_change = forms.IntegerField(
+        label="Số lượng thay đổi",
+        help_text="Nhập số dương để nhập thêm; số âm để ghi giảm hoặc kiểm kê.",
+    )
+    reason = forms.CharField(
+        max_length=255,
+        label="Lý do",
+        widget=forms.TextInput(attrs={"placeholder": "Ví dụ: Nhập hàng theo phiếu PN-001"}),
+    )
+
+    def clean_quantity_change(self):
+        quantity_change = self.cleaned_data["quantity_change"]
+        if quantity_change == 0:
+            raise forms.ValidationError("Số lượng thay đổi phải khác 0.")
+        return quantity_change
+
+    def clean_reason(self):
+        reason = self.cleaned_data["reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Vui lòng nhập lý do điều chỉnh.")
+        return reason
 
 
 class HuyPhatAdminSite(AdminSite):
@@ -69,9 +117,56 @@ class HuyPhatAdminSite(AdminSite):
             path("export-report-page/", self.admin_view(self.export_report_page), name="export_report_page"),
             path("export-report/", self.admin_view(self.export_report), name="export_report"),
             path("refresh-product-ai/", self.admin_view(require_POST(self.refresh_product_ai)), name="refresh_product_ai"),
+            path("refresh-product-ai/status/", self.admin_view(require_GET(self.product_ai_refresh_status)), name="refresh_product_ai_status"),
             path("admin-ai-chat/", self.admin_view(require_POST(self.admin_ai_chat)), name="admin_ai_chat"),
+            path("inventory/", self.admin_view(self.inventory_adjustment), name="inventory_adjustment"),
         ]
         return custom_urls + urls
+
+    def inventory_adjustment(self, request):
+        form = InventoryAdjustmentForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                product = adjust_product_stock(
+                    product_id=form.cleaned_data["product"].pk,
+                    quantity_change=form.cleaned_data["quantity_change"],
+                    reason=form.cleaned_data["reason"],
+                    actor=request.user,
+                )
+            except InsufficientStock as error:
+                form.add_error("quantity_change", str(error))
+            except Product.DoesNotExist:
+                form.add_error("product", "Sản phẩm không còn tồn tại. Vui lòng tải lại trang.")
+            else:
+                change = form.cleaned_data["quantity_change"]
+                messages.success(
+                    request,
+                    f"Đã {'nhập' if change > 0 else 'điều chỉnh'} {abs(change)} sản phẩm "
+                    f"{product.name}. Tồn hiện tại: {product.stock_quantity}.",
+                )
+                return redirect("admin:inventory_adjustment")
+
+        products = Product.objects.order_by("stock_quantity", "name")
+        low_stock_products = products.filter(
+            stock_quantity__gt=0,
+            stock_quantity__lte=F("low_stock_threshold"),
+        )
+        out_of_stock_products = products.filter(stock_quantity=0)
+        context = {
+            **self.each_context(request),
+            "title": "Quản lý tồn kho",
+            "form": form,
+            "total_products": products.count(),
+            "total_units": products.aggregate(total=Sum("stock_quantity"))["total"] or 0,
+            "low_stock_count": low_stock_products.count(),
+            "out_of_stock_count": out_of_stock_products.count(),
+            "low_stock_products": low_stock_products[:10],
+            "out_of_stock_products": out_of_stock_products[:10],
+            "recent_movements": InventoryMovement.objects.select_related(
+                "product", "order", "created_by"
+            )[:20],
+        }
+        return render(request, "admin/inventory_adjustment.html", context)
 
     def admin_ai_chat(self, request):
         try:
@@ -138,6 +233,18 @@ class HuyPhatAdminSite(AdminSite):
             .order_by("-units_sold", "name")
             .values("name", "units_sold")[:5]
         )
+        category_labels = dict(CATEGORY_CHOICES)
+        products_by_category = {
+            category_labels.get(item["category"], item["category"]): item["count"]
+            for item in Product.objects.values("category").annotate(count=Count("id"))
+        }
+        orders_by_status = {
+            dict(Order.STATUS_CHOICES).get(item["status"], item["status"]): item["count"]
+            for item in Order.objects.values("status").annotate(count=Count("id"))
+        }
+        completed_revenue = Order.objects.filter(status="completed").aggregate(
+            total=Sum("total_amount")
+        )["total"]
         performance_context = {
             "total_reviews": review_stats["total_reviews"],
             "average_rating": (
@@ -155,6 +262,12 @@ class HuyPhatAdminSite(AdminSite):
                 for item in top_rated
             ],
             "best_selling_products": best_selling,
+            "total_products": Product.objects.count(),
+            "products_by_category": products_by_category,
+            "orders_by_status": orders_by_status,
+            "completed_revenue": (
+                float(completed_revenue) if completed_revenue is not None else None
+            ),
         }
         result = generate_admin_ai_reply(
             message.strip(),
@@ -173,6 +286,37 @@ class HuyPhatAdminSite(AdminSite):
             item["rating"]: item["count"]
             for item in Review.objects.values("rating").annotate(count=Count("id"))
         }
+        if request.headers.get("X-AI-Refresh-Mode") == "background":
+            job_id = uuid.uuid4().hex
+            now = time_module.monotonic()
+            with _PRODUCT_AI_REFRESH_JOBS_LOCK:
+                expired_jobs = [
+                    key
+                    for key, job in _PRODUCT_AI_REFRESH_JOBS.items()
+                    if now - job["created_at"] > _PRODUCT_AI_REFRESH_JOB_TTL
+                ]
+                for key in expired_jobs:
+                    del _PRODUCT_AI_REFRESH_JOBS[key]
+                _PRODUCT_AI_REFRESH_JOBS[job_id] = {
+                    "owner_id": request.user.pk,
+                    "created_at": now,
+                    "state": "running",
+                    "progress": {
+                        "percent": 0,
+                        "title": "Đang gửi yêu cầu",
+                        "detail": "Gemini đang phân tích số liệu đánh giá tổng hợp.",
+                    },
+                    "result": None,
+                }
+
+            worker = threading.Thread(
+                target=self.run_product_ai_refresh_job,
+                args=(job_id, rating_counts),
+                daemon=True,
+            )
+            worker.start()
+            return JsonResponse({"job_id": job_id, "state": "running"}, status=202)
+
         if request.headers.get("Accept", "").startswith("text/event-stream"):
             return self.stream_product_ai_refresh(rating_counts)
 
@@ -182,10 +326,10 @@ class HuyPhatAdminSite(AdminSite):
             result.setdefault("sources", [])
             return JsonResponse(result)
 
-        if result["source"] == "google":
+        if result["source"] == "gemini":
             messages.success(
                 request,
-                "AI đã tra cứu Google và cập nhật đề xuất. Nguồn tham khảo được hiển thị trong khung AI.",
+                "Gemini đã tạo đề xuất mới từ số liệu đánh giá.",
             )
         else:
             messages.warning(request, result["message"])
@@ -201,6 +345,62 @@ class HuyPhatAdminSite(AdminSite):
         if query_parameters:
             redirect_url += "?" + urlencode(query_parameters)
         return redirect(redirect_url)
+
+    def product_ai_refresh_status(self, request):
+        job_id = request.GET.get("job_id", "")
+        with _PRODUCT_AI_REFRESH_JOBS_LOCK:
+            job = _PRODUCT_AI_REFRESH_JOBS.get(job_id)
+            if (
+                not job
+                or time_module.monotonic() - job["created_at"] > _PRODUCT_AI_REFRESH_JOB_TTL
+                or job["owner_id"] != request.user.pk
+            ):
+                return JsonResponse({"error": "Không tìm thấy yêu cầu làm mới này."}, status=404)
+            response_data = {
+                "state": job["state"],
+                "progress": job["progress"],
+                "result": job["result"],
+            }
+        return JsonResponse(response_data)
+
+    def run_product_ai_refresh_job(self, job_id, rating_counts):
+        close_old_connections()
+
+        def report_progress(percent, title, detail):
+            with _PRODUCT_AI_REFRESH_JOBS_LOCK:
+                job = _PRODUCT_AI_REFRESH_JOBS.get(job_id)
+                if job:
+                    job["progress"] = {
+                        "percent": percent,
+                        "title": title,
+                        "detail": detail,
+                    }
+
+        try:
+            result = get_product_performance_recommendations(
+                rating_counts,
+                force_refresh=True,
+                progress_callback=report_progress,
+            )
+        except Exception:
+            logger.exception("Background product AI refresh failed unexpectedly.")
+            result = {
+                "status": "error",
+                "status_label": "Cập nhật chưa thành công",
+                "message": "Không thể hoàn tất yêu cầu AI. Vui lòng kiểm tra log máy chủ.",
+                "source": "local",
+                "analysis": "",
+                "items": [],
+                "sources": [],
+            }
+        finally:
+            close_old_connections()
+
+        with _PRODUCT_AI_REFRESH_JOBS_LOCK:
+            job = _PRODUCT_AI_REFRESH_JOBS.get(job_id)
+            if job:
+                job["result"] = result
+                job["state"] = "complete"
 
     def stream_product_ai_refresh(self, rating_counts):
         events = queue.Queue()
@@ -889,9 +1089,10 @@ class HuyPhatAdminSite(AdminSite):
         if stats_scope == "quick":
             to_date = today
             if selected_time_unit == "week":
-                from_date = today - timedelta(days=today.weekday())
+                from_date = today - timedelta(days=7)
             elif selected_time_unit == "month":
-                from_date = today.replace(day=1)
+                previous_month_end = today.replace(day=1) - timedelta(days=1)
+                from_date = previous_month_end.replace(day=min(today.day, previous_month_end.day))
             else:
                 from_date = today
             from_date_str = from_date.isoformat()
@@ -899,78 +1100,91 @@ class HuyPhatAdminSite(AdminSite):
             selected_date = today
             selected_date_str = today.isoformat()
 
-        period_truncation = {
-            "day": TruncDate,
-            "week": TruncWeek,
-            "month": TruncMonth,
-        }[selected_time_unit]
-
+        range_start = timezone.make_aware(datetime.combine(from_date, time.min))
+        range_end = timezone.make_aware(datetime.combine(to_date + timedelta(days=1), time.min))
         # Calculate range statistics
         completed_orders_range = Order.objects.filter(
-            status="completed", 
-            created_at__date__gte=from_date,
-            created_at__date__lte=to_date
+            status="completed",
+            created_at__gte=range_start,
+            created_at__lt=range_end,
         )
         range_revenue = completed_orders_range.aggregate(total=Sum("total_amount"))["total"] or 0
         range_orders = completed_orders_range.count()
-        range_phones_sold = (
+        range_products_sold = (
             OrderItem.objects.filter(
                 order__status="completed",
-                order__created_at__date__gte=from_date,
-                order__created_at__date__lte=to_date,
-                product__category="smartphone",
+                order__created_at__gte=range_start,
+                order__created_at__lt=range_end,
             )
             .aggregate(total=Sum("quantity"))["total"]
             or 0
         )
+        range_new_products = Product.objects.filter(
+            created_at__gte=range_start,
+            created_at__lt=range_end,
+        ).count()
+        category_sales_counts = {}
+        for item in OrderItem.objects.filter(
+            order__status="completed",
+            order__created_at__gte=range_start,
+            order__created_at__lt=range_end,
+        ).values("product__category").annotate(quantity=Sum("quantity")):
+            category = item["product__category"] or "other"
+            category_sales_counts[category] = category_sales_counts.get(category, 0) + item["quantity"]
+        category_sales = [
+            {
+                "label": "Phụ kiện di động" if key == "accessory" else label,
+                "value": category_sales_counts.get(key, 0),
+            }
+            for key, label in CATEGORY_CHOICES
+        ]
 
         def period_start(value):
             if selected_time_unit == "week":
-                return value - timedelta(days=value.weekday())
+                elapsed_days = (value - from_date).days
+                return from_date + timedelta(days=(elapsed_days // 7) * 7)
             if selected_time_unit == "month":
                 return value.replace(day=1)
             return value
 
-        revenue_by_period = {
-            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row
-            for row in completed_orders_range.annotate(
-                period=period_truncation("created_at")
-            ).values("period").annotate(
-                revenue=Sum("total_amount"),
-                orders=Count("id"),
-            ).order_by("period")
-        }
-        phones_by_period = {
-            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row["quantity"]
-            for row in OrderItem.objects.filter(
+        revenue_by_period = {}
+        revenue_by_day = {}
+        for created_at, amount in completed_orders_range.values_list("created_at", "total_amount").iterator(
+            chunk_size=2000
+        ):
+            created_date = timezone.localtime(created_at).date()
+            key = period_start(created_date)
+            period_data = revenue_by_period.setdefault(key, {"revenue": 0, "orders": 0})
+            period_data["revenue"] += amount
+            period_data["orders"] += 1
+            day_data = revenue_by_day.setdefault(created_date, {"revenue": 0, "orders": 0})
+            day_data["revenue"] += amount
+            day_data["orders"] += 1
+
+        products_sold_by_period = {}
+        for created_at, quantity in OrderItem.objects.filter(
                 order__status="completed",
-                order__created_at__date__gte=from_date,
-                order__created_at__date__lte=to_date,
-                product__category="smartphone",
-            ).annotate(
-                period=period_truncation("order__created_at")
-            ).values("period").annotate(
-                quantity=Sum("quantity")
-            ).order_by("period")
-        }
-        users_by_period = {
-            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row["count"]
-            for row in User.objects.filter(
-                created_at__date__gte=from_date,
-                created_at__date__lte=to_date,
-            ).annotate(
-                period=period_truncation("created_at")
-            ).values("period").annotate(count=Count("id")).order_by("period")
-        }
-        products_by_period = {
-            row["period"].date() if isinstance(row["period"], datetime) else row["period"]: row["count"]
-            for row in Product.objects.filter(
-                created_at__date__gte=from_date,
-                created_at__date__lte=to_date,
-            ).annotate(
-                period=period_truncation("created_at")
-            ).values("period").annotate(count=Count("id")).order_by("period")
-        }
+                order__created_at__gte=range_start,
+                order__created_at__lt=range_end,
+            ).values_list("order__created_at", "quantity").iterator(chunk_size=2000):
+            key = period_start(timezone.localtime(created_at).date())
+            products_sold_by_period[key] = products_sold_by_period.get(key, 0) + quantity
+
+        users_by_period = {}
+        for created_at in User.objects.filter(
+            created_at__gte=range_start,
+            created_at__lt=range_end,
+        ).values_list("created_at", flat=True).iterator(chunk_size=2000):
+            key = period_start(timezone.localtime(created_at).date())
+            users_by_period[key] = users_by_period.get(key, 0) + 1
+
+        products_by_period = {}
+        for created_at in Product.objects.filter(
+            created_at__gte=range_start,
+            created_at__lt=range_end,
+        ).values_list("created_at", flat=True).iterator(chunk_size=2000):
+            key = period_start(timezone.localtime(created_at).date())
+            products_by_period[key] = products_by_period.get(key, 0) + 1
 
         period_stats = []
         current_period = period_start(from_date)
@@ -992,27 +1206,25 @@ class HuyPhatAdminSite(AdminSite):
 
             order_data = revenue_by_period.get(current_period, {})
             period_stats.append({
+                "date": current_period.isoformat(),
                 "label": period_label,
                 "revenue": int(order_data.get("revenue") or 0),
                 "orders": order_data.get("orders", 0),
-                "phones_sold": phones_by_period.get(current_period, 0) or 0,
+                "products_sold": products_sold_by_period.get(current_period, 0) or 0,
                 "new_users": users_by_period.get(current_period, 0),
                 "new_products": products_by_period.get(current_period, 0),
             })
             current_period = next_period
 
-        completed_orders_today = Order.objects.filter(status="completed", created_at__date=selected_date)
+        selected_day_start = timezone.make_aware(datetime.combine(selected_date, time.min))
+        selected_day_end = timezone.make_aware(datetime.combine(selected_date + timedelta(days=1), time.min))
+        completed_orders_today = Order.objects.filter(
+            status="completed",
+            created_at__gte=selected_day_start,
+            created_at__lt=selected_day_end,
+        )
         today_revenue = completed_orders_today.aggregate(total=Sum("total_amount"))["total"] or 0
         today_orders = completed_orders_today.count()
-        today_phones_sold = (
-            OrderItem.objects.filter(
-                order__status="completed",
-                order__created_at__date=selected_date,
-                product__category="smartphone",
-            )
-            .aggregate(total=Sum("quantity"))["total"]
-            or 0
-        )
 
         target_revenue = 50000000
         # Tính revenue_percent dựa trên ngày hiện tại
@@ -1022,38 +1234,30 @@ class HuyPhatAdminSite(AdminSite):
         revenue_percent = int(min(100, (range_revenue / target_revenue * 100) if target_revenue else 0))
         revenue_status = "success" if revenue_percent >= 80 else "warning" if revenue_percent >= 50 else "danger"
 
-        yesterday = selected_date - timedelta(days=1)
-        yesterday_revenue = (
-            Order.objects.filter(status="completed", created_at__date=yesterday)
-            .aggregate(total=Sum("total_amount"))["total"]
-            or 0
+        period_days = (to_date - from_date).days + 1
+        previous_period_start = from_date - timedelta(days=period_days)
+        previous_period_start_datetime = timezone.make_aware(
+            datetime.combine(previous_period_start, time.min)
         )
-
-        if yesterday_revenue > 0:
-            revenue_change_percent = ((today_revenue - yesterday_revenue) / yesterday_revenue) * 100
+        previous_period_revenue = Order.objects.filter(
+            status="completed",
+            created_at__gte=previous_period_start_datetime,
+            created_at__lt=range_start,
+        ).aggregate(total=Sum("total_amount"))["total"] or 0
+        if previous_period_revenue > 0:
+            revenue_change_percent = ((range_revenue - previous_period_revenue) / previous_period_revenue) * 100
         else:
-            revenue_change_percent = 100 if today_revenue > 0 else 0
+            revenue_change_percent = 100 if range_revenue > 0 else 0
 
         # Tính doanh thu từng ngày trong khoảng
         daily_revenue_data = {}
         current_date = from_date
         while current_date <= to_date:
-            day_revenue = (
-                Order.objects.filter(
-                    status="completed",
-                    created_at__date=current_date
-                )
-                .aggregate(total=Sum("total_amount"))["total"]
-                or 0
-            )
-            day_orders = Order.objects.filter(
-                status="completed",
-                created_at__date=current_date
-            ).count()
+            day_data = revenue_by_day.get(current_date, {})
             daily_revenue_data[current_date.isoformat()] = {
                 "date": current_date.strftime("%d/%m/%Y"),
-                "revenue": int(day_revenue),
-                "orders": day_orders,
+                "revenue": int(day_data.get("revenue") or 0),
+                "orders": day_data.get("orders", 0),
             }
             current_date += timedelta(days=1)
 
@@ -1080,6 +1284,28 @@ class HuyPhatAdminSite(AdminSite):
                 "percent": round(count * 100 / total_products, 1) if total_products else 0,
                 "color": category_colors.get(key, "#9CA3AF"),
             })
+        range_product_category_counts = {
+            item["category"]: item["count"]
+            for item in Product.objects.filter(
+                created_at__gte=range_start,
+                created_at__lt=range_end,
+            )
+            .values("category")
+            .annotate(count=Count("id"))
+        }
+        range_product_categories = [
+            {
+                "key": key,
+                "label": category_labels.get(key, key),
+                "count": range_product_category_counts.get(key, 0),
+                "percent": round(
+                    range_product_category_counts.get(key, 0) * 100 / range_new_products,
+                    1,
+                ) if range_new_products else 0,
+                "color": category_colors.get(key, "#9CA3AF"),
+            }
+            for key in category_order
+        ]
 
         top_rated_products = list(
             Product.objects.annotate(
@@ -1120,15 +1346,16 @@ class HuyPhatAdminSite(AdminSite):
             product.sales_percent = round(product.units_sold * 100 / max_units_sold) if max_units_sold else 0
 
         order_target = 20
-        phone_target = 20
 
         order_percent = int(min(100, (range_orders / order_target * 100) if order_target else 0))
-        phone_percent = int(min(100, (range_phones_sold / phone_target * 100) if phone_target else 0))
 
+        new_users_in_range = sum(period["new_users"] for period in period_stats)
         chart_data = {
+            "period_stats": period_stats,
+            "selected_time_unit": selected_time_unit,
             "revenue": {
                 "title": "Doanh thu",
-                "subtitle": f"Đơn hoàn thành ngày {selected_date.strftime('%d/%m/%Y')}",
+                "subtitle": f"Doanh thu theo thời gian đã chọn",
                 "segments": [
                     {
                         "label": "Đã hoàn thành",
@@ -1151,7 +1378,8 @@ class HuyPhatAdminSite(AdminSite):
             },
             "orders": {
                 "title": "Số đơn hoàn thành",
-                "subtitle": f"Đơn hoàn thành từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "subtitle": f"Mức độ hoàn thành mục tiêu từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "target": order_target,
                 "segments": [
                     {
                         "label": "Hoàn thành",
@@ -1172,36 +1400,26 @@ class HuyPhatAdminSite(AdminSite):
                 },
             },
             "phones": {
-                "title": "Điện thoại bán",
-                "subtitle": f"Điện thoại bán từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
-                "segments": [
-                    {
-                        "label": "Đã bán",
-                        "value": phone_percent,
-                        "color": "#10B981",
-                        "count": range_phones_sold,
-                    },
-                    {
-                        "label": "Còn lại đến mục tiêu",
-                        "value": max(0, 100 - phone_percent),
-                        "color": "#E5E7EB",
-                    },
-                ],
-                "center": {
-                    "value": str(range_phones_sold),
-                    "label": "Điện thoại bán",
-                    "note": f"Mục tiêu: {phone_target} cái",
-                },
+                "title": "Số sản phẩm bán",
+                "subtitle": f"Số lượng sản phẩm bán theo danh mục từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "categories": category_sales,
+                "total": int(range_products_sold),
             },
             "users": {
                 "title": "Người dùng",
-                "subtitle": "Số lượng tài khoản đã đăng ký",
+                "subtitle": "Cơ cấu tài khoản mới và tài khoản hiện có",
                 "segments": [
                     {
-                        "label": "Đã đăng ký",
-                        "value": 100,
+                        "label": "Đăng ký trong khoảng thời gian",
+                        "value": new_users_in_range,
                         "color": "#3B82F6",
-                        "count": total_users,
+                        "count": new_users_in_range,
+                    },
+                    {
+                        "label": "Tài khoản hiện có trước đó",
+                        "value": max(0, total_users - new_users_in_range),
+                        "color": "#A855F7",
+                        "count": max(0, total_users - new_users_in_range),
                     },
                 ],
                 "center": {
@@ -1211,8 +1429,16 @@ class HuyPhatAdminSite(AdminSite):
                 },
             },
             "products": {
-                "title": "Sản phẩm",
-                "subtitle": "Tỷ lệ sản phẩm theo danh mục",
+                "title": "Sản phẩm mới trong kỳ",
+                "subtitle": f"Sản phẩm được tạo từ {from_date.strftime('%d/%m/%Y')} đến {to_date.strftime('%d/%m/%Y')}",
+                "categories": [
+                    {
+                        "label": label,
+                        "value": range_product_category_counts.get(key, 0),
+                        "color": category_colors.get(key, "#9CA3AF"),
+                    }
+                    for key, label in CATEGORY_CHOICES
+                ],
                 "segments": [
                     {
                         "label": item["label"],
@@ -1220,11 +1446,11 @@ class HuyPhatAdminSite(AdminSite):
                         "color": item["color"],
                         "count": item["count"],
                     }
-                    for item in product_categories
+                    for item in range_product_categories
                 ],
                 "center": {
-                    "value": str(total_products),
-                    "label": "Tổng số sản phẩm",
+                    "value": str(range_new_products),
+                    "label": "Sản phẩm mới",
                     "note": "",
                 },
             },
@@ -1252,7 +1478,8 @@ class HuyPhatAdminSite(AdminSite):
             "today_revenue": int(range_revenue),
             "today_revenue_display": f"{int(range_revenue):,d} đ",
             "today_orders": range_orders,
-            "today_phones_sold": int(range_phones_sold),
+            "today_products_sold": int(range_products_sold),
+            "range_new_products": range_new_products,
             "revenue_change_percent": round(revenue_change_percent, 1),
             "revenue_change_type": "increase" if revenue_change_percent > 0 else "decrease" if revenue_change_percent < 0 else "neutral",
             "revenue_status": revenue_status,
@@ -1270,6 +1497,7 @@ class HuyPhatAdminSite(AdminSite):
             "to_date_display": to_date.strftime('%d/%m/%Y'),
             "selected_mode": selected_mode,
             "selected_time_unit": selected_time_unit,
+            "selected_stats_scope": stats_scope,
             "period_stats": period_stats,
             "product_categories": product_categories,
             "top_rated_products": top_rated_products,
@@ -1277,11 +1505,137 @@ class HuyPhatAdminSite(AdminSite):
             "total_review_count": total_review_count,
             "product_performance_ai": product_performance_ai,
             "best_selling_products": best_selling_products,
+            "inventory_low_stock_count": Product.objects.filter(
+                stock_quantity__gt=0,
+                stock_quantity__lte=F("low_stock_threshold"),
+            ).count(),
+            "inventory_out_of_stock_count": Product.objects.filter(stock_quantity=0).count(),
         })
         return super().index(request, extra_context=extra_context)
 
 
 admin_site = HuyPhatAdminSite(name="admin")
+
+
+@admin.register(Coupon, site=admin_site)
+class CouponAdmin(admin.ModelAdmin):
+    list_display = (
+        "code",
+        "title",
+        "discount_type",
+        "discount_value",
+        "applicable_category",
+        "points_cost",
+        "exchanged_count",
+        "exchange_limit",
+        "max_exchange_per_user",
+        "minimum_order_amount",
+        "uses_count",
+        "usage_limit",
+        "is_active",
+        "ends_at",
+    )
+    list_filter = ("is_active", "discount_type", "starts_at", "ends_at")
+    search_fields = ("code", "title", "description")
+    readonly_fields = ("uses_count", "exchanged_count", "created_at")
+    list_per_page = 50
+
+    class Media:
+        js = ("js/admin_coupon_validation.js",)
+
+
+@admin.register(CustomerCoupon, site=admin_site)
+class CustomerCouponAdmin(admin.ModelAdmin):
+    list_display = ("user", "coupon", "status", "created_at")
+    list_filter = ("status", "coupon")
+    search_fields = ("user__name", "user__email", "coupon__code")
+    list_select_related = ("user", "coupon")
+    readonly_fields = ("user", "coupon", "status", "created_at")
+    list_per_page = 50
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(LoyaltyPointTransaction, site=admin_site)
+class LoyaltyPointTransactionAdmin(admin.ModelAdmin):
+    list_display = (
+        "created_at",
+        "user",
+        "order",
+        "customer_coupon",
+        "transaction_type",
+        "points",
+        "qualifying_amount",
+    )
+    search_fields = (
+        "user__name",
+        "user__email",
+        "order__id",
+        "customer_coupon__coupon__code",
+    )
+    list_select_related = ("user", "order", "customer_coupon__coupon")
+    readonly_fields = (
+        "user",
+        "order",
+        "customer_coupon",
+        "points",
+        "qualifying_amount",
+        "created_at",
+    )
+    list_per_page = 50
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(InventoryMovement, site=admin_site)
+class InventoryMovementAdmin(admin.ModelAdmin):
+    list_display = (
+        "created_at",
+        "product",
+        "movement_type",
+        "quantity_change_display",
+        "stock_after",
+        "order",
+        "created_by",
+        "reason",
+    )
+    list_filter = ("movement_type",)
+    list_display_links = None
+    search_fields = ("product__name", "reason", "order__id")
+    list_select_related = ("product", "order", "created_by")
+    list_per_page = 50
+
+    @admin.display(description="Thay đổi")
+    def quantity_change_display(self, obj):
+        color = "#15803d" if obj.quantity_change > 0 else "#b91c1c"
+        return format_html(
+            '<strong style="color:{};">{}</strong>',
+            color,
+            f"{obj.quantity_change:+d}",
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(UserAddress, site=admin_site)
@@ -1529,6 +1883,30 @@ class ProductAdminForm(forms.ModelForm):
         self.fields['brand'].initial = selected_brand
 
 
+class StockStatusFilter(admin.SimpleListFilter):
+    title = "tình trạng tồn kho"
+    parameter_name = "stock_status"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("out", "Hết hàng"),
+            ("low", "Sắp hết"),
+            ("available", "Còn hàng"),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == "out":
+            return queryset.filter(stock_quantity=0)
+        if self.value() == "low":
+            return queryset.filter(
+                stock_quantity__gt=0,
+                stock_quantity__lte=F("low_stock_threshold"),
+            )
+        if self.value() == "available":
+            return queryset.filter(stock_quantity__gt=F("low_stock_threshold"))
+        return queryset
+
+
 @admin.register(Product, site=admin_site)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductAdminForm
@@ -1543,14 +1921,17 @@ class ProductAdmin(admin.ModelAdmin):
         "price_display",
         "original_price_display",
         "discount_display",
+        "stock_quantity",
+        "stock_status_display",
         "review_count",
         "average_rating",
         "created_at_formatted",
     )
     list_display_links = ("id", "name")
     search_fields = ("name", "brand", "category", "description")
-    list_filter = ("category", "brand", "created_at")
+    list_filter = ("category", "brand", StockStatusFilter, "created_at")
     readonly_fields = (
+        "stock_quantity",
         "created_at",
         "updated_at",
         "formatted_created_at",
@@ -1571,6 +1952,10 @@ class ProductAdmin(admin.ModelAdmin):
         ("Gi\u00e1 b\u00e1n v\u00e0 khuy\u1ebfn m\u00e3i", {
             "fields": ("price", "original_price", "discount_percent"),
             "description": "C\u1ea5u h\u00ecnh gi\u00e1 b\u00e1n, gi\u00e1 g\u1ed1c v\u00e0 ph\u1ea7n tr\u0103m gi\u1ea3m gi\u00e1.",
+        }),
+        ("Qu\u1ea3n l\u00fd t\u1ed3n kho", {
+            "fields": ("stock_quantity", "low_stock_threshold"),
+            "description": "Điều chỉnh số lượng tại trang Quản lý tồn kho để lưu đầy đủ lịch sử nhập, xuất và kiểm kê.",
         }),
         ("\u1ea2nh ch\u00ednh", {
             "fields": ("image",),
@@ -1601,6 +1986,22 @@ class ProductAdmin(admin.ModelAdmin):
             discount,
         )
     discount_display.short_description = "Chiết khấu"
+
+    @admin.display(description="Tồn kho", ordering="stock_quantity")
+    def stock_status_display(self, obj):
+        if obj.stock_quantity == 0:
+            label, color, background = "Hết hàng", "#991b1b", "#fee2e2"
+        elif obj.is_low_stock:
+            label, color, background = "Sắp hết", "#92400e", "#fef3c7"
+        else:
+            label, color, background = "Còn hàng", "#166534", "#dcfce7"
+        return format_html(
+            '<span style="display:inline-block;padding:4px 9px;border-radius:999px;'
+            'font-weight:700;color:{};background:{};">{}</span>',
+            color,
+            background,
+            label,
+        )
 
     @admin.display(description="Danh mục", ordering="category")
     def category_display(self, obj):
@@ -1846,6 +2247,35 @@ class ProductImageAdmin(admin.ModelAdmin):
     formatted_created_at.short_description = "Ng\u00e0y t\u1ea1o chi ti\u1ebft"
 
 
+class ReviewMediaInline(admin.TabularInline):
+    model = ReviewMedia
+    fields = ("media_type", "file", "media_preview")
+    readonly_fields = fields
+    extra = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Xem trước")
+    def media_preview(self, obj):
+        if not obj or not obj.file:
+            return "-"
+        if obj.media_type == "image":
+            return format_html(
+                '<a href="{}" target="_blank" rel="noopener noreferrer">'
+                '<img src="{}" style="max-width:180px;max-height:140px;"></a>',
+                obj.file.url,
+                obj.file.url,
+            )
+        return format_html(
+            '<video controls preload="metadata" style="max-width:240px;">'
+            '<source src="{}" type="{}"></video>',
+            obj.file.url,
+            "video/webm" if obj.is_webm else "video/mp4",
+        )
+
+
 @admin.register(Review, site=admin_site)
 class ReviewAdmin(admin.ModelAdmin):
     list_display = (
@@ -1860,6 +2290,7 @@ class ReviewAdmin(admin.ModelAdmin):
     search_fields = ("product__name", "user__name", "comment")
     list_filter = ("rating", "created_at")
     readonly_fields = ("product", "user", "rating", "comment", "created_at")
+    inlines = [ReviewMediaInline]
     save_on_top = False
     save_as = False
     list_per_page = 25
@@ -1910,8 +2341,8 @@ class ReviewAdmin(admin.ModelAdmin):
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
-    readonly_fields = ("subtotal", "created_at")
-    can_delete = True
+    readonly_fields = ("product", "product_name", "price", "quantity", "subtotal", "created_at")
+    can_delete = False
     show_change_link = True
 
 
@@ -2066,6 +2497,25 @@ def payment_proof_preview(obj):
 
 @admin.register(Order, site=admin_site)
 class OrderAdmin(admin.ModelAdmin):
+    class OrderForm(forms.ModelForm):
+        class Meta:
+            model = Order
+            fields = "__all__"
+
+        def clean_status(self):
+            status = self.cleaned_data["status"]
+            if (
+                self.instance.pk
+                and self.instance.status == "cancelled"
+                and status != "cancelled"
+            ):
+                raise ValidationError(
+                    "Không thể mở lại đơn đã hủy bằng cách sửa trạng thái. "
+                    "Hãy dùng thao tác xác nhận thanh toán nếu đã đối soát được tiền."
+                )
+            return status
+
+    form = OrderForm
     list_display = (
         "id",
         "customer_name",
@@ -2085,6 +2535,14 @@ class OrderAdmin(admin.ModelAdmin):
         "customer_email",
         "customer_phone",
         "customer_address",
+        "subtotal_amount",
+        "rank_discount_percent",
+        "rank_discount_amount",
+        "coupon",
+        "customer_coupon",
+        "coupon_discount_amount",
+        "points_redeemed",
+        "points_discount_amount",
         "customer_confirmation_status",
         "paid_at",
         "created_at",
@@ -2097,12 +2555,47 @@ class OrderAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
+    def save_model(self, request, obj, form, change):
+        previous_status = (
+            Order.objects.filter(pk=obj.pk).values_list("status", flat=True).first()
+            if change
+            else None
+        )
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            if obj.status == "cancelled" and previous_status != "cancelled":
+                release_order_stock(
+                    obj.pk,
+                    obj.cancel_reason or f"Đơn #{obj.pk} bị hủy bởi quản trị viên.",
+                )
+            elif (
+                obj.status in {"delivered_received_payment", "completed"}
+                and previous_status != obj.status
+            ):
+                finalize_order_stock(obj.pk)
+
     fieldsets = (
         ("Thông tin khách hàng", {
             "fields": ("user", "customer_name", "customer_email", "customer_phone", "customer_address"),
         }),
         ("Thanh toán và trạng thái", {
-            "fields": ("payment_method", "payment_status", "status", "customer_confirmation_status", "total_amount", "paid_at", "cancel_reason"),
+            "fields": (
+                "subtotal_amount",
+                "rank_discount_percent",
+                "rank_discount_amount",
+                "coupon",
+                "customer_coupon",
+                "coupon_discount_amount",
+                "points_redeemed",
+                "points_discount_amount",
+                "payment_method",
+                "payment_status",
+                "status",
+                "customer_confirmation_status",
+                "total_amount",
+                "paid_at",
+                "cancel_reason",
+            ),
         }),
         ("Thông tin thời gian", {
             "fields": ("created_at", "updated_at"),
@@ -2174,33 +2667,49 @@ class OrderAdmin(admin.ModelAdmin):
     def mark_payment_paid(self, request, queryset):
         expire_unpaid_online_orders()
         updated = 0
+        stock_errors = 0
         now = timezone.now()
         for order in queryset.filter(payment_status='unpaid'):
-            order.payment_status = 'paid'
-            order.paid_at = now
-            update_fields = {'payment_status', 'paid_at', 'updated_at'}
-            if order.status == 'cancelled' and order.cancel_reason in {
-                PAYMENT_TIMEOUT_REASON,
-                VIETQR_RETRY_EXPIRED_REASON,
-            }:
-                order.status = 'processing'
-                order.cancel_reason = ''
-                update_fields.update({'status', 'cancel_reason'})
-            order.save(update_fields=update_fields)
-            latest_payment = order.payment_transactions.order_by('-created_at', '-pk').first()
-            if latest_payment and latest_payment.status != 'successful':
-                latest_payment.status = 'successful'
-                latest_payment.failure_reason = 'Đã được cửa hàng đối soát và xác nhận.'
-                latest_payment.result_code = 'MANUAL'
-                latest_payment.completed_at = now
-                latest_payment.save(update_fields=[
-                    'status',
-                    'failure_reason',
-                    'result_code',
-                    'completed_at',
-                ])
-            updated += 1
-        self.message_user(request, f'{updated} đơn hàng đã được đánh dấu là đã thanh toán.')
+            try:
+                with transaction.atomic():
+                    if order.status == 'cancelled' and order.cancel_reason in {
+                        PAYMENT_TIMEOUT_REASON,
+                        VIETQR_PAYMENT_EXPIRED_REASON,
+                        VIETQR_RETRY_EXPIRED_REASON,
+                    }:
+                        reserve_order_stock(order.pk, actor=request.user)
+                        order.refresh_from_db(fields=["stock_reserved"])
+                        order.status = 'processing'
+                        order.cancel_reason = ''
+
+                    order.payment_status = 'paid'
+                    order.paid_at = now
+                    update_fields = {'payment_status', 'paid_at', 'updated_at'}
+                    if order.status == 'processing' and order.cancel_reason == '':
+                        update_fields.update({'status', 'cancel_reason'})
+                    order.save(update_fields=update_fields)
+                    latest_payment = order.payment_transactions.order_by('-created_at', '-pk').first()
+                    if latest_payment and latest_payment.status != 'successful':
+                        latest_payment.status = 'successful'
+                        latest_payment.failure_reason = 'Đã được cửa hàng đối soát và xác nhận.'
+                        latest_payment.result_code = 'MANUAL'
+                        latest_payment.completed_at = now
+                        latest_payment.save(update_fields=[
+                            'status',
+                            'failure_reason',
+                            'result_code',
+                            'completed_at',
+                        ])
+                    updated += 1
+            except (InsufficientStock, ValueError, Product.DoesNotExist) as error:
+                stock_errors += 1
+                self.message_user(request, f"Không thể xác nhận đơn #{order.pk}: {error}", level=messages.ERROR)
+        self.message_user(
+            request,
+            f'{updated} đơn hàng đã được đánh dấu là đã thanh toán.'
+            + (f' {stock_errors} đơn không cập nhật được vì không đủ tồn kho.' if stock_errors else ''),
+            level=messages.SUCCESS if not stock_errors else messages.WARNING,
+        )
     mark_payment_paid.short_description = "Đánh dấu: Đã thanh toán"
 
     def mark_payment_unpaid(self, request, queryset):

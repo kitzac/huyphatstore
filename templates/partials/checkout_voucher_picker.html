@@ -1,0 +1,47 @@
+{% load money_filters %}
+
+<dialog class="checkout-voucher-picker" id="checkout-voucher-picker" aria-labelledby="checkout-voucher-picker-title">
+    <div class="checkout-voucher-picker__header">
+        <h2 id="checkout-voucher-picker-title">Voucher của tôi</h2>
+        <button class="checkout-voucher-picker__close" type="button" aria-label="Đóng danh sách voucher">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+    </div>
+    <div class="checkout-voucher-picker__list">
+        {% for customer_coupon in available_checkout_vouchers %}
+            <article class="checkout-voucher-card">
+                <div class="checkout-voucher-card__details">
+                    <strong>{{ customer_coupon.coupon.title|default:customer_coupon.coupon.code }}</strong>
+                    <small>
+                        {% if customer_coupon.coupon.discount_type == "percent" %}
+                            Giảm {{ customer_coupon.coupon.discount_value }}%
+                            {% if customer_coupon.coupon.maximum_discount_amount %}
+                                · Tối đa {{ customer_coupon.coupon.maximum_discount_amount|money }}
+                            {% endif %}
+                        {% else %}
+                            Giảm {{ customer_coupon.coupon.discount_value|money }}
+                        {% endif %}
+                        · Mã {{ customer_coupon.coupon.code }}
+                    </small>
+                    {% if customer_coupon.coupon.minimum_order_amount %}
+                        <small>Đơn tối thiểu {{ customer_coupon.coupon.minimum_order_amount|money }}</small>
+                    {% endif %}
+                    {% if customer_coupon.coupon.applicable_category %}
+                        <small>Áp dụng cho: {{ customer_coupon.coupon.get_applicable_category_display }}</small>
+                    {% endif %}
+                    {% if customer_coupon.coupon.ends_at %}
+                        <small>Hạn dùng đến {{ customer_coupon.coupon.ends_at|date:"d/m/Y H:i" }}</small>
+                    {% endif %}
+                </div>
+                <button class="checkout-voucher-card__select" type="button" data-coupon-code="{{ customer_coupon.coupon.code }}">
+                    Chọn
+                </button>
+            </article>
+        {% empty %}
+            <p class="checkout-voucher-picker__empty">
+                Bạn chưa có voucher khả dụng cho đơn hàng này.
+                <a href="{% url 'info' %}">Đổi ưu đãi bằng điểm trong tài khoản</a>.
+            </p>
+        {% endfor %}
+    </div>
+</dialog>

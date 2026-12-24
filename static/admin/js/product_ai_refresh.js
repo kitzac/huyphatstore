@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const panel = document.querySelector('[data-ai-analysis-panel]');
     if (!form || !panel) return;
 
+    const statusUrl = form.dataset.aiRefreshStatusUrl;
     const button = form.querySelector('button[type="submit"]');
     const status = panel.querySelector('.product-ai-status');
     const analysis = panel.querySelector('.product-ai-analysis');
@@ -57,7 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         renderSources(result.sources || []);
         note.textContent = result.message || '';
-        status.className = `product-ai-status product-ai-status--${result.status || 'error'}`;
+        status.className = `product-ai-status product-ai-status--${result.status_class || result.status || 'error'}`;
         status.title = result.message || '';
         status.replaceChildren();
         const indicator = document.createElement('span');
@@ -77,10 +78,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (button.disabled) return;
+        if (button.disabled || !statusUrl) return;
 
         button.disabled = true;
-        button.textContent = 'Đang tra cứu…';
+        button.textContent = 'Đang tạo gợi ý…';
         status.textContent = 'AI đang cập nhật đề xuất';
         panel.setAttribute('aria-busy', 'true');
         progress.hidden = false;
@@ -88,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         progressRing.setAttribute('aria-valuenow', '0');
         progressPercent.textContent = '0%';
         progressTitle.textContent = 'Đang gửi yêu cầu';
-        progressDetail.textContent = 'Đang kết nối với Gemini và Google Search.';
+        progressDetail.textContent = 'Gemini đang phân tích số liệu đánh giá tổng hợp.';
         const startTime = performance.now();
         progressElapsed.textContent = 'Đã chạy 0 giây';
         const timer = window.setInterval(() => {
@@ -97,56 +98,48 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1000);
 
         let receivedResult = false;
-        let buffer = '';
-        const handleEvent = (block) => {
-            const dataLine = block.split(/\r?\n/).find((line) => line.startsWith('data:'));
-            if (!dataLine) return;
-            const event = JSON.parse(dataLine.slice(5).trim());
-            if (event.type === 'progress') {
-                showProgress(event);
-            } else if (event.type === 'result') {
-                renderResult(event.data);
-                receivedResult = true;
-                if (event.data.status === 'active') {
-                    showProgress({
-                        percent: 100,
-                        title: 'Hoàn tất tra cứu',
-                        detail: 'Đã xác thực phân tích và nguồn Google.',
-                    });
-                } else {
-                    progress.hidden = true;
-                }
-            }
-        };
 
         try {
-            const response = await fetch(form.action, {
+            const startResponse = await fetch(form.action, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
-                    'Accept': 'text/event-stream',
+                    'Accept': 'application/json',
+                    'X-AI-Refresh-Mode': 'background',
                     'X-CSRFToken': csrfToken,
                 },
                 body: new FormData(form),
             });
-            if (!response.ok || !response.body) {
-                throw new Error('Không thể kết nối để cập nhật đề xuất AI.');
+            const startData = await startResponse.json();
+            if (!startResponse.ok || !startData.job_id) {
+                throw new Error(startData.error || 'Không thể bắt đầu cập nhật đề xuất AI.');
             }
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const blocks = buffer.split(/\r?\n\r?\n/);
-                buffer = blocks.pop();
-                blocks.forEach(handleEvent);
-            }
-            buffer += decoder.decode();
-            if (buffer.trim()) handleEvent(buffer);
-            if (!receivedResult) {
-                throw new Error('Luồng cập nhật đã kết thúc trước khi nhận được kết quả.');
+            while (!receivedResult) {
+                const response = await fetch(
+                    `${statusUrl}?job_id=${encodeURIComponent(startData.job_id)}`,
+                    { credentials: 'same-origin' },
+                );
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Không thể theo dõi tiến trình cập nhật.');
+                }
+                showProgress(data.progress || {});
+                if (data.state === 'complete' && data.result) {
+                    renderResult(data.result);
+                    receivedResult = true;
+                    if (data.result.status === 'active') {
+                        showProgress({
+                            percent: 100,
+                            title: 'Đã cập nhật gợi ý',
+                            detail: 'Gemini đã hoàn tất phân tích số liệu.',
+                        });
+                    } else {
+                        progress.hidden = true;
+                    }
+                    break;
+                }
+                await new Promise((resolve) => window.setTimeout(resolve, 500));
             }
         } catch (error) {
             note.textContent = error.message || 'Không thể kết nối để cập nhật đề xuất AI.';

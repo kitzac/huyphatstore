@@ -1,0 +1,11 @@
+<form class="favorite-toggle-form" method="post" action="{% url 'toggle_favorite' favorite_product.id %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button class="favorite-toggle-button{% if favorite_product.id in favorite_product_ids %} is-favorite{% endif %}"
+            type="submit"
+            aria-pressed="{% if favorite_product.id in favorite_product_ids %}true{% else %}false{% endif %}"
+            aria-label="{% if favorite_product.id in favorite_product_ids %}Bỏ {{ favorite_product.name }} khỏi yêu thích{% else %}Thêm {{ favorite_product.name }} vào yêu thích{% endif %}">
+        <i class="fa-{% if favorite_product.id in favorite_product_ids %}solid{% else %}regular{% endif %} fa-heart" aria-hidden="true"></i>
+        <span>{% if favorite_product.id in favorite_product_ids %}Đã yêu thích{% else %}Yêu thích{% endif %}</span>
+    </button>
+</form>
