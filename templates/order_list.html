@@ -87,6 +87,12 @@
                                 </div>
                                 <div class="order-card__actions">
                                     <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--primary">Xem chi tiết</a>
+                                    {% if order.status == 'delivered_received_payment' and not order.customer_confirmed %}
+                                    <form method="post" action="{% url 'confirm_order_received' order.id %}" style="display:inline-block; margin-left:8px;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="orders-btn orders-btn--primary">Xác nhận đã nhận hàng</button>
+                                    </form>
+                                    {% endif %}
                                 </div>
                             </div>
                             {% endfor %}
@@ -131,6 +137,12 @@
                                 <div class="order-card__customer"><i class="fa-solid fa-phone"></i> {{ order.customer_phone }}</div>
                                 <div class="order-card__actions">
                                     <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--primary">Xem chi tiết</a>
+                                    {% if order.status == 'delivered_received_payment' and not order.customer_confirmed %}
+                                    <form method="post" action="{% url 'confirm_order_received' order.id %}" style="display:inline-block; margin-left:8px;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="orders-btn orders-btn--primary">Xác nhận đã nhận hàng</button>
+                                    </form>
+                                    {% endif %}
                                 </div>
                             </div>
                             {% endfor %}
@@ -174,6 +186,12 @@
                                 </div>
                                 <div class="order-card__actions">
                                     <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--ghost">Xem chi tiết</a>
+                                    {% if order.status == 'delivered_received_payment' and not order.customer_confirmed %}
+                                    <form method="post" action="{% url 'confirm_order_received' order.id %}" style="display:inline-block; margin-left:8px;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="orders-btn orders-btn--primary">Xác nhận đã nhận hàng</button>
+                                    </form>
+                                    {% endif %}
                                 </div>
                             </div>
                             {% endfor %}
@@ -217,6 +235,12 @@
                                 </div>
                                 <div class="order-card__actions">
                                     <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--ghost">Xem chi tiết</a>
+                                    {% if order.status == 'delivered_received_payment' and not order.customer_confirmed %}
+                                    <form method="post" action="{% url 'confirm_order_received' order.id %}" style="display:inline-block; margin-left:8px;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="orders-btn orders-btn--primary">Xác nhận đã nhận hàng</button>
+                                    </form>
+                                    {% endif %}
                                 </div>
                             </div>
                             {% endfor %}
@@ -260,6 +284,12 @@
                                 </div>
                                 <div class="order-card__actions">
                                     <a href="{% url 'order_status' order.id %}" class="orders-btn orders-btn--ghost">Xem chi tiết</a>
+                                    {% if order.status == 'delivered_received_payment' and not order.customer_confirmed %}
+                                    <form method="post" action="{% url 'confirm_order_received' order.id %}" style="display:inline-block; margin-left:8px;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="orders-btn orders-btn--primary">Xác nhận đã nhận hàng</button>
+                                    </form>
+                                    {% endif %}
                                 </div>
                             </div>
                             {% endfor %}

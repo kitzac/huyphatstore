@@ -50,6 +50,9 @@
                         <button type="submit" class="date-submit">Áp dụng</button>
                     </div>
                 </form>
+                <a class="export-report-btn" href="{% url 'admin:export_report_page' %}?from_date={{ from_date_str }}&to_date={{ to_date_str }}&stats_date={{ selected_date_str }}&mode={{ selected_mode }}" target="_blank" rel="noopener noreferrer">
+                    Xuất báo cáo Excel
+                </a>
             </div>
         </div>
 

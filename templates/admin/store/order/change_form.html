@@ -12,5 +12,23 @@
     .related-widget-wrapper .related-widget-wrapper-link {
         display: none !important;
     }
+
 </style>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const form = document.querySelector('#order_form');
+        const status = document.querySelector('#id_status');
+        const confirmed = document.querySelector('#id_customer_confirmation_status');
+        if (!form || !status || !confirmed) return;
+
+        form.addEventListener('submit', function (event) {
+            if (status.value === 'completed' && confirmed.dataset.confirmed !== 'true') {
+                const accepted = window.confirm(
+                    'Khách hàng chưa xác nhận đã nhận hàng. Bạn có chắc muốn chọn đơn hàng là Hoàn thành không?'
+                );
+                if (!accepted) event.preventDefault();
+            }
+        });
+    });
+</script>
 {% endblock %}

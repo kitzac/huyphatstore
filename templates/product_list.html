@@ -261,7 +261,7 @@
 
     // Modal controls
     function openFilterModal() {
-        document.getElementById('filter-modal').style.display = 'block';
+        document.getElementById('filter-modal').style.display = 'flex';
         initPriceControls();
     }
     function closeFilterModal() { document.getElementById('filter-modal').style.display = 'none'; }
@@ -490,8 +490,8 @@
     .sort-bar .sort-item { color:#333; text-decoration:none; padding:6px 8px; border-radius:6px; }
     .sort-bar .sort-item.active { background:#eef6ff; color:#0366d6; }
 
-    .filter-modal { position:fixed; inset:0; background: rgba(0,0,0,0.4); display:flex; align-items:flex-start; justify-content:center; padding-top:40px; z-index:9998; }
-    .filter-modal-content { background:#fff; width:680px; max-width:95%; border-radius:8px; padding:18px; box-shadow:0 8px 30px rgba(0,0,0,.2); }
+    .filter-modal { position:fixed; inset:0; background: rgba(0,0,0,0.4); display:flex; align-items:center; justify-content:center; padding:20px; z-index:9998; overflow-y:auto; }
+    .filter-modal-content { background:#fff; width:680px; max-width:95%; max-height:calc(100vh - 40px); overflow-y:auto; border-radius:8px; padding:18px; box-shadow:0 8px 30px rgba(0,0,0,.2); }
     .filter-modal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
     .close-modal {
         background: #f3f4f6;

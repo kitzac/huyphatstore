@@ -9,6 +9,7 @@ urlpatterns = [
     path('products/', views.product_list, name='product_list'),
     path('search/', views.search_products, name='search_products'),
     path('api/search-suggestions/', views.search_suggestions, name='search_suggestions'),
+    path('api/chatbot/', views.chatbot_response, name='chatbot_response'),
     path('products/<int:product_id>/', views.product_detail, name='product_detail'),
     path('logout/', views.logout, name='logout'),
     path('info/', views.info, name='info'),
@@ -20,6 +21,7 @@ urlpatterns = [
     path('orders/', views.order_list, name='order_list'),
     path('order/<int:order_id>/payment/', views.order_payment, name='order_payment'),
     path('order/<int:order_id>/status/', views.order_status, name='order_status'),
+    path('order/<int:order_id>/confirm-received/', views.confirm_order_received, name='confirm_order_received'),
     path('api/confirm-payment/', views.confirm_payment_api, name='confirm_payment_api'),
     # Cart URLs
     path('cart/', views.view_cart, name='view_cart'),

@@ -1,14 +1,20 @@
 ﻿from datetime import datetime, timedelta
 import json
 
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
 from django import forms
 from django.contrib import admin
 from django.contrib.admin import AdminSite
 from django.db.models import Avg, Count, Sum
-from django.shortcuts import redirect
+from django.http import HttpResponse
+from django.shortcuts import redirect, render
+from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
+from urllib.parse import urlencode
 
 from .models import CATEGORY_CHOICES, Brand, ContactMessage, Product, ProductImage, Review, User, Order, OrderItem
 
@@ -24,8 +30,182 @@ class HuyPhatAdminSite(AdminSite):
         context["site_title"] = self.site_title
         return context
 
+    def get_urls(self):
+        urls = super().get_urls()
+        custom_urls = [
+            path("export-report-page/", self.admin_view(self.export_report_page), name="export_report_page"),
+            path("export-report/", self.admin_view(self.export_report), name="export_report"),
+        ]
+        return custom_urls + urls
+
+    def export_report_page(self, request):
+        query = urlencode({
+            "from_date": request.GET.get("from_date", ""),
+            "to_date": request.GET.get("to_date", ""),
+            "stats_date": request.GET.get("stats_date", ""),
+            "mode": request.GET.get("mode", "revenue"),
+        })
+        return render(request, "admin/export_report.html", {
+            "export_url": f"{reverse('admin:export_report')}?{query}",
+            "admin_url": reverse("admin:index"),
+        })
+
     def app_index(self, request, app_label=None, extra_context=None):
         return redirect("admin:index")
+
+    def export_report(self, request):
+        today = timezone.localdate()
+        from_date_str = request.GET.get("from_date", today.isoformat())
+        to_date_str = request.GET.get("to_date", today.isoformat())
+
+        try:
+            from_date = datetime.strptime(from_date_str, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            from_date = today
+            from_date_str = today.isoformat()
+
+        try:
+            to_date = datetime.strptime(to_date_str, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            to_date = today
+            to_date_str = today.isoformat()
+
+        if from_date > to_date:
+            from_date, to_date = to_date, from_date
+            from_date_str = from_date.isoformat()
+            to_date_str = to_date.isoformat()
+
+        completed_orders = Order.objects.filter(
+            status="completed",
+            created_at__date__gte=from_date,
+            created_at__date__lte=to_date,
+        )
+        revenue = completed_orders.aggregate(total=Sum("total_amount"))["total"] or 0
+        order_count = completed_orders.count()
+        phones_sold = (
+            OrderItem.objects.filter(
+                order__status="completed",
+                order__created_at__date__gte=from_date,
+                order__created_at__date__lte=to_date,
+                product__category="smartphone",
+            )
+            .aggregate(total=Sum("quantity"))["total"]
+            or 0
+        )
+        total_products = Product.objects.count()
+        total_users = User.objects.count()
+
+        category_counts = {
+            item["category"]: item["count"]
+            for item in Product.objects.values("category").annotate(count=Count("id"))
+        }
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "BaoCaoThongKe"
+
+        header_fill = PatternFill("solid", fgColor="1F2937")
+        accent_fill = PatternFill("solid", fgColor="E0F2FE")
+        section_fill = PatternFill("solid", fgColor="F3F4F6")
+        table_fill = PatternFill("solid", fgColor="F8FAFC")
+        thin_border = Border(
+            left=Side(style="thin", color="D1D5DB"),
+            right=Side(style="thin", color="D1D5DB"),
+            top=Side(style="thin", color="D1D5DB"),
+            bottom=Side(style="thin", color="D1D5DB"),
+        )
+
+        sheet.sheet_view.showGridLines = True
+        sheet.freeze_panes = "A6"
+
+        sheet.merge_cells("A1:F1")
+        title_cell = sheet["A1"]
+        title_cell.value = "BÁO CÁO THỐNG KÊ HUY PHAT STORE"
+        title_cell.font = Font(size=16, bold=True, color="FFFFFF")
+        title_cell.fill = header_fill
+        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        title_cell.border = thin_border
+
+        info_rows = [
+            ("Từ ngày", from_date.strftime("%d/%m/%Y")),
+            ("Đến ngày", to_date.strftime("%d/%m/%Y")),
+            ("Ngày xuất", timezone.localtime().strftime("%d/%m/%Y %H:%M:%S")),
+        ]
+
+        for row_index, (label, value) in enumerate(info_rows, start=3):
+            sheet[f"A{row_index}"] = label
+            sheet[f"B{row_index}"] = value
+            sheet[f"A{row_index}"].font = Font(bold=True, color="111827")
+            sheet[f"A{row_index}"].fill = accent_fill
+            sheet[f"B{row_index}"].fill = table_fill
+            sheet[f"A{row_index}"].border = thin_border
+            sheet[f"B{row_index}"].border = thin_border
+
+        summary_start_row = 6
+        sheet[f"A{summary_start_row}"] = "Chỉ số"
+        sheet[f"B{summary_start_row}"] = "Giá trị"
+        for cell in [sheet[f"A{summary_start_row}"], sheet[f"B{summary_start_row}"]]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="2563EB")
+            cell.border = thin_border
+            cell.alignment = Alignment(horizontal="center")
+
+        summary_rows = [
+            ("Doanh thu hoàn thành", int(revenue)),
+            ("Số đơn hoàn thành", order_count),
+            ("Điện thoại đã bán", phones_sold),
+            ("Tổng sản phẩm", total_products),
+            ("Tổng người dùng", total_users),
+        ]
+
+        for row_offset, (label, value) in enumerate(summary_rows, start=summary_start_row + 1):
+            sheet[f"A{row_offset}"] = label
+            sheet[f"B{row_offset}"] = value
+            sheet[f"A{row_offset}"].font = Font(bold=True)
+            sheet[f"A{row_offset}"].fill = section_fill
+            sheet[f"B{row_offset}"].fill = table_fill
+            sheet[f"A{row_offset}"].border = thin_border
+            sheet[f"B{row_offset}"].border = thin_border
+            if isinstance(value, int):
+                sheet[f"B{row_offset}"].number_format = "#,##0"
+
+        category_start_row = summary_start_row + len(summary_rows) + 2
+        sheet[f"D{category_start_row}"] = "Danh mục"
+        sheet[f"E{category_start_row}"] = "Số lượng sản phẩm"
+        for cell in [sheet[f"D{category_start_row}"], sheet[f"E{category_start_row}"]]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="059669")
+            cell.border = thin_border
+            cell.alignment = Alignment(horizontal="center")
+
+        row_index = category_start_row + 1
+        for category_key, category_name in CATEGORY_CHOICES:
+            sheet[f"D{row_index}"] = category_name
+            sheet[f"E{row_index}"] = category_counts.get(category_key, 0)
+            sheet[f"D{row_index}"].fill = table_fill
+            sheet[f"E{row_index}"].fill = table_fill
+            sheet[f"D{row_index}"].border = thin_border
+            sheet[f"E{row_index}"].border = thin_border
+            sheet[f"E{row_index}"].number_format = "#,##0"
+            row_index += 1
+
+        for column in ["A", "B", "D", "E"]:
+            max_length = 0
+            for cell in sheet[column]:
+                if cell.value is not None:
+                    max_length = max(max_length, len(str(cell.value)))
+            sheet.column_dimensions[column].width = min(max(max_length + 2, 16), 30)
+
+        response = HttpResponse(
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        filename_from_date = from_date.strftime("%d-%m-%Y")
+        filename_to_date = to_date.strftime("%d-%m-%Y")
+        response["Content-Disposition"] = (
+            f'attachment; filename="bao-cao-thong-ke-{filename_from_date}-to-{filename_to_date}.xlsx"'
+        )
+        workbook.save(response)
+        return response
 
     def index(self, request, extra_context=None):
         extra_context = extra_context or {}
@@ -854,6 +1034,7 @@ class OrderAdmin(admin.ModelAdmin):
         "customer_email",
         "customer_phone",
         "customer_address",
+        "customer_confirmation_status",
         "created_at",
         "updated_at",
     )
@@ -868,7 +1049,7 @@ class OrderAdmin(admin.ModelAdmin):
             "fields": ("user", "customer_name", "customer_email", "customer_phone", "customer_address"),
         }),
         ("Thanh toán và trạng thái", {
-            "fields": ("payment_method", "payment_status", "status", "total_amount"),
+            "fields": ("payment_method", "payment_status", "status", "customer_confirmation_status", "total_amount"),
         }),
         ("Thông tin thời gian", {
             "fields": ("created_at", "updated_at"),
@@ -907,6 +1088,17 @@ class OrderAdmin(admin.ModelAdmin):
             label
         )
     payment_status_display.short_description = "Trạng thái thanh toán"
+
+    def customer_confirmation_status(self, obj):
+        label = "Đã xác nhận" if obj.customer_confirmed else "Chưa nhận xác nhận"
+        color = "#198754" if obj.customer_confirmed else "#dc3545"
+        return format_html(
+            '<span id="id_customer_confirmation_status" data-confirmed="{}" style="color: {}; font-weight: 700;">{}</span>',
+            str(obj.customer_confirmed).lower(),
+            color,
+            label,
+        )
+    customer_confirmation_status.short_description = "Xác nhận nhận hàng"
 
     def mark_payment_paid(self, request, queryset):
         updated = queryset.update(payment_status='paid')

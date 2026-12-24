@@ -184,6 +184,7 @@ class Order(models.Model):
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default="transfer", verbose_name="Phương thức thanh toán")
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default="unpaid", verbose_name="Trạng thái thanh toán")
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default="processing", verbose_name="Trạng thái đơn hàng")
+    customer_confirmed = models.BooleanField(default=False, verbose_name="Khách hàng xác nhận đã nhận hàng")
     transaction_id = models.CharField(max_length=100, blank=True, null=True, verbose_name="Mã giao dịch")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Cập nhật")
